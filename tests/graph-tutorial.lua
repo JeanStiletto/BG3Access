@@ -300,4 +300,69 @@ barks.children, messages.children = { line("Dialogue", "Over here.") }, { messag
 pass()
 check(last():find("Over here.", 1, true) and last():find("Lae'zel: Move.", 1, true) and not last():find("Sneaking", 1, true),
     "subtitles on: talk is spoken again, the status message still showing is not repeated: " .. last())
+-- Multiplayer: another player's character talks to someone; its portrait shows the ear
+-- (ListenToDialog), said once with the key, and the key joins through the button's command.
+do
+    local joined
+    local gale = node("VMCharacter", { Name = "Gale" })
+    local command = { Execute = function(_, who) joined = who end }
+    local ear = node("ls.LSButton", { Name = "ListenToDialog", DataContext = gale, Command = command, CommandParameter = gale })
+    local portraits = node("ls.UIWidget", { Name = "PlayerPortraits" }, { ear })
+    canvas.children[#canvas.children + 1] = portraits
+    pass()
+    check(last() == "Gale is talking to someone. Ctrl+Shift+L listens in.", "another player's conversation is said: " .. last())
+    count = #spoken
+    pass()
+    check(#spoken == count, "said once while it lasts")
+    local graphHost = _G.GraphHost
+    local traced = {}
+    _G.GraphHost = { ui = Host.ui, trace = function(message) traced[#traced + 1] = message end }
+    -- Review of the multiplayer branch (2026-12-20): the command runs through the fork's
+    -- RunCommand, which checks IsEnabled and CanExecute and passes the button's own parameter.
+    local ran, refuse = {}, false
+    function Ext.Graph.RunCommand(object)
+        ran[#ran + 1] = object
+        if refuse then return false end
+        object.props.Command:Execute(object.props.CommandParameter); return true
+    end
+    check(Notices.listenIn() == "Gale" and joined == gale and ran[1] == ear,
+        "listening in runs the game's own command for that character, through RunCommand")
+    joined, refuse = nil, true
+    local result, why = Notices.listenIn()
+    check(result == false and why == "refused" and joined == nil, "a command the game refuses is a refusal: " .. tostring(why))
+    refuse, ear.props.IsEnabled, ran = false, false, {}
+    result, why = Notices.listenIn()
+    check(result == false and why == "refused" and #ran == 0, "a disabled ear is not pressed, and is a refusal")
+    ear.props.IsEnabled = nil
+    -- Portraits too large to look through are "could not look", not "nobody is talking".
+    local crowd = {}
+    for i = 1, 8100 do crowd[i] = node("Border") end
+    local ears = portraits.children
+    portraits.children = { node("Grid", nil, crowd) }
+    result, why = Notices.listenIn()
+    check(result == false and why == "unread" and traced[#traced]:find("limit", 1, true),
+        "a walk that cannot finish is logged and is not 'nobody is talking': " .. tostring(why))
+    portraits.children = ears
+    -- Only the portraits are searched: an ear elsewhere is not a conversation shown there.
+    canvas.children[#canvas.children] = node("ls.UIWidget", { Name = "Elsewhere" }, { ear })
+    check(Notices.listenIn() == nil, "with no conversation shown there is nothing to join")
+    canvas.children[#canvas.children] = nil
+    check(Notices.listenIn() == nil, "no portraits, nothing to join")
+    Ext.Graph.RunCommand = nil
+    _G.GraphHost = graphHost
+end
+-- The two lines with a name in them fill [1] and [2] in every language: "%s" was spoken
+-- (review of the multiplayer branch, 2026-12-20).
+do
+    local Fixture = assert(loadfile(root .. "/tests/localization-fixture.lua"))()
+    for _, language in ipairs({ "English", "French", "German", "Polish", "Russian" }) do
+        local L = Fixture.install(root, language)
+        local talking = L.f("ListenInAvailable", "%s is talking to someone. %s listens in.", "Gale", "Ctrl+Shift+L")
+        local joining = L.f("ListeningIn", "Listening in: %s", "Gale")
+        check(talking:find("Gale", 1, true) and talking:find("Ctrl+Shift+L", 1, true) and not talking:find("%", 1, true),
+            language .. " says who talks and the key: " .. talking)
+        check(joining:find("Gale", 1, true) and not joining:find("%", 1, true), language .. " says whom it joins: " .. joining)
+        check(L.t("ListenInUnread", "x") ~= "x", language .. " has the line for portraits that could not be read")
+    end
+end
 print("graph-tutorial: " .. checks .. " checks passed")

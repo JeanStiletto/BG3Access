@@ -298,6 +298,8 @@ ponownie, żeby przejść do następnej pozycji; z Shiftem do poprzedniej.
   przywraca go do Twojej postaci.)
 - Ctrl+Shift+F: śledzenie wybranego zadania albo jego wyłączenie. Śledzone zadanie jest
   pierwsze w Celach zadań.
+- Ctrl+Shift+L: w grze wieloosobowej przysłuchiwanie się rozmowie innego gracza. Gdy rozmowa
+  się zaczyna, mod mówi, kto rozmawia, i podaje ten klawisz.
 - Ctrl+Shift+B: postawienie znacznika w miejscu kursora. Gdy w skanerze wybrany jest znacznik,
   usuwa go. Znaczniki zostają dla każdego obszaru między zapisami i ponownymi uruchomieniami.
 

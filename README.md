@@ -116,6 +116,32 @@ the folder below). The accepted mod terms stay accepted, since other mods need t
 
 The full list, with the controller: [All keys](docs/keys.md).
 
+## Multiplayer
+
+Every player needs BG3Access and the Script Extender build it comes with, the same version on
+every computer. The game insists on the same mods for everyone, and its own mod check cannot
+download BG3Access, so each player installs it with the installer before joining.
+
+- A sighted player turns the mod off with Ctrl+Shift+F11. It stays off on that computer at
+  every start until the key is pressed again. While it is off, the game's actions the installer
+  moved to Ctrl answer their plain key again.
+- The multiplayer pages are read: the game list, the lobby (players, ready, invite, kick and
+  the session settings), assigning characters to players, the session settings, crossplay
+  friends, the Larian account sign-up and reporting a player.
+- Your keys act on your own characters only. In a fight, other players' characters are said by
+  name, and a turn that holds only theirs is said as theirs, not as yours.
+- When another player starts a conversation the mod says who is talking; Ctrl+Shift+L listens
+  in. Answers are read only when they are yours to choose.
+- What the mod remembers (objects seen, ways back, marks, quests) is kept in the save, so it
+  goes back with an earlier save; in a multiplayer game it is the host's save, shared by all.
+- Not supported: two players on one computer (split screen).
+
+**Not yet tried with two computers.** All of this was built and tested offline and in single
+player. Expect problems, and please report them with a log bundle: a guest's walking, scanner,
+quest helper and door states; who is said in a shared turn; listening in; kick, ready and
+the assignment arrows; what the game says when the versions differ; and a large save's memory
+reaching a guest.
+
 ## Known problems
 
 - Not everything has been played through yet. Act 1 is tested the most; Acts 2 and 3 much less.

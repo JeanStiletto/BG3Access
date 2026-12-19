@@ -283,6 +283,8 @@ the next one; add Shift for the previous one.
   was while you walk; C brings it back to your character.)
 - Ctrl+Shift+F: follow the selected quest, or stop following it. A followed quest comes first
   in Quest targets.
+- Ctrl+Shift+L: in a multiplayer game, listen in on another player's conversation. When one
+  begins the mod says who is talking and this key.
 - Ctrl+Shift+B: put a mark where the cursor is. With a mark selected in the scanner, remove it.
   Marks stay for each area across saves and restarts.
 

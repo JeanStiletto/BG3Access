@@ -321,6 +321,8 @@ Appuyez de nouveau pour le suivant ; ajoutez Maj pour le précédent.
   personnage.)
 - Ctrl+Maj+F : suivre la quête sélectionnée, ou arrêter de la suivre. Une quête suivie passe
   en premier dans Cibles de quête.
+- Ctrl+Maj+L : dans une partie multijoueur, écouter la conversation d'un autre joueur. Quand
+  une conversation commence, le mod dit qui parle et donne cette touche.
 - Ctrl+Maj+B : poser un repère à l'emplacement du curseur. Avec un repère sélectionné dans le
   scanner, le supprimer. Les repères sont gardés pour chaque zone, d'une sauvegarde à l'autre et
   après un redémarrage.
