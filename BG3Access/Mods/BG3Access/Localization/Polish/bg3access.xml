@@ -375,6 +375,7 @@
   <content contentuid="BG3AccessNotSelected" version="1">niewybrane</content>
   <content contentuid="BG3AccessNotStoppingPressAgain" version="1">Nie zatrzymuje się, naciśnij ponownie</content>
   <content contentuid="BG3AccessStopUnsupported" version="1">Nie zatrzymuje się. Ta wersja nie potrafi wyczyścić kolejki, więc zatrzymanie jest niemożliwe</content>
+  <content contentuid="BG3AccessStopRefusedNotYours" version="1">Nie zatrzymuje się: nie sterujesz tą postacią</content>
   <content contentuid="BG3AccessNotTrained" version="1">bez biegłości</content>
   <content contentuid="BG3AccessNotWalkable" version="1">Nie da się przejść</content>
   <content contentuid="BG3AccessNotWalkingSelected" version="1">Nie idziemy. Wybrano: </content>

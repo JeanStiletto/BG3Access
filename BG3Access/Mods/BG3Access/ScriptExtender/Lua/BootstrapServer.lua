@@ -82,5 +82,8 @@ if world then
     local worldOk, worldError = pcall(world.listen)
     Ext.Utils.Print("[a11y] world sight " .. worldWhere .. ", listening: " .. tostring(worldOk and true or worldError))
 else
-    Ext.Utils.PrintError("[a11y] world sight bridge missing; world scanner remains unavailable")
+    -- Walking, stopping and the level index ask it whose character a message names
+    -- (a11y-nav-server, sendersCharacter), and refuse without it (review of the multiplayer
+    -- branch, 2026-12-20).
+    Ext.Utils.PrintError("[a11y] world sight bridge missing; world scanner remains unavailable, and walks, stops and the level index are refused")
 end

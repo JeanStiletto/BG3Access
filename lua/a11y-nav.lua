@@ -119,6 +119,12 @@ M.indexAt = 0
 --- request to build it goes out once rather than on each nameless barrel.
 M.indexMiss = 0
 M.indexAsked = false
+-- When the server last said it would build no index for this player (it could not tell the
+-- level, or the walk failed), and how long until it is asked again: once asked, the client
+-- never asked again, and a refusal left no index all level (review of the multiplayer branch,
+-- 2026-12-20). Not sooner, so a server that keeps refusing is not asked in a loop.
+M.indexRefusedAt = nil
+M.INDEX_RETRY_MS = 10000
 
 --- Which level the character is standing in, as the engine names it.
 function M.myLevel()
@@ -148,7 +154,7 @@ function M.levelWatch()
     M.levelSeen = lv
     if was == nil then return false end
     _P("[nav] level " .. tostring(was) .. " -> " .. lv .. ", dropping the index")
-    M.index, M.indexAsked, M.indexMiss = nil, false, 0
+    M.index, M.indexAsked, M.indexMiss, M.indexRefusedAt = nil, false, 0, nil
     M.anchors, M.anchorsAt = nil, 0
     soft(function() M.requestIndex(true) end)
     return true
@@ -158,6 +164,10 @@ local function levelIndex()
     if M.index ~= nil then return M.index end
     M.indexMiss = M.indexMiss + 1
     if M.indexMiss % 500 ~= 1 then return nil end
+    if M.indexAsked and M.indexRefusedAt ~= nil
+        and (soft(Ext.Utils.MonotonicTime) or 0) - M.indexRefusedAt >= M.INDEX_RETRY_MS then
+        M.indexAsked, M.indexRefusedAt = false, nil
+    end
     local src = soft(Ext.IO.LoadFile, "A11y/level_index.txt")
     if type(src) ~= "string" or src == "" then
         if not M.indexAsked then
@@ -214,12 +224,21 @@ local function levelIndex()
 end
 M.levelIndex = levelIndex
 
+--- Send the server half a request, naming the character this player steers. The server acts
+--- only for a character the sender owns: in a multiplayer game every player's layer talks to
+--- the one server on the host's computer, and it used to walk the host for everyone.
+function M.toServer(msg)
+    msg.actor = soft(function() return tostring(M.me().Uuid.EntityUuid) end)
+    local body = soft(Ext.Json.Stringify, msg)
+    if body == nil then return { ok = false, error = "not serialisable" } end
+    return try(function() Ext.Net.PostMessageToServer(M.CHANNEL, body) end)
+end
+
 --- Ask the server to build it. Cheap to call: the server ignores a second request while one
---- is already walking the level.
+--- is already walking the level, and sends the index back to this player when it is done.
 function M.requestIndex(force)
     M.index = nil
-    local body = soft(Ext.Json.Stringify, { cmd = "index", force = force == true })
-    return try(function() Ext.Net.PostMessageToServer(M.CHANNEL, body) end).ok
+    return M.toServer({ cmd = "index", force = force == true }).ok
 end
 
 local function nameOf(e)
@@ -1442,9 +1461,7 @@ M.wpUnlocked = nil
 --- state is rebuilt on every save load, and a level change is when the whole list is about to be
 --- read for the first time.
 function M.waypointsAsk()
-    local body = soft(Ext.Json.Stringify, { cmd = "waypointsAsk" })
-    if body == nil then return false end
-    return try(function() Ext.Net.PostMessageToServer(M.CHANNEL, body) end).ok
+    return M.toServer({ cmd = "waypointsAsk" }).ok
 end
 
 function M.waypointsKnown(ids, fresh)
@@ -2720,9 +2737,9 @@ function M.stop()
 
     local me = M.me()
     M.stopping = { at = now, pos = me and positionOf(me) }
+    M.stopRefused = nil
 
-    local body = soft(Ext.Json.Stringify, { cmd = "stop", hard = hard })
-    soft(function() Ext.Net.PostMessageToServer(M.CHANNEL, body) end)
+    M.toServer({ cmd = "stop", hard = hard })
     say(hard and T("StopHard", "Stop, hard") or T("Stop", "Stop"))
 end
 
@@ -2747,7 +2764,9 @@ function M.stopTick()
     -- Still moving. The arm stays on, which is the whole point: the next push of the stick has
     -- to reach the server, and under the old rule it could not - `M.stop` had already cleared
     -- the field the stick was reading.
-    if M.stopHow == "" then
+    if M.stopRefused ~= nil then
+        say(T("StopRefusedNotYours", "Not stopping: you do not steer this character"))
+    elseif M.stopHow == "" then
         -- The server answered and had nothing to answer with. Worth saying once in plain
         -- words, because no amount of pressing the key will change it.
         say(T("StopUnsupported", "Not stopping. This build cannot clear the queue, so a stop is impossible"))
@@ -3013,6 +3032,18 @@ local function onNet(channel, payload)
     if msg.cmd == "waypoints" then
         soft(function() M.waypointsKnown(msg.ids, msg.fresh) end)
     end
+    if msg.cmd == "index" and type(msg.text) == "string" then
+        -- The level's index, built by the server for this player and kept on this computer's
+        -- disk, where levelIndex reads it on its next pass.
+        soft(Ext.IO.SaveFile, "A11y/level_index.txt", msg.text)
+        M.index, M.indexMiss, M.indexRefusedAt = nil, 0, nil
+        _P("[nav] level index received for " .. tostring(msg.level))
+    end
+    if msg.cmd == "index" and msg.refused then
+        M.indexRefusedAt = soft(Ext.Utils.MonotonicTime) or 0
+        _P("[nav] the server built no index for " .. tostring(msg.level) .. " - asking again in " ..
+           (M.INDEX_RETRY_MS / 1000) .. " s")
+    end
     if msg.cmd == "ready" then
         soft(function() M.readySay(tostring(msg.id), tostring(msg.msg)) end)
     end
@@ -3033,7 +3064,10 @@ local function onNet(channel, payload)
         -- explanation for a stop key that answers and does nothing, and it should reach the
         -- player as a sentence rather than as a line in a log they cannot read.
         M.stopHow = tostring(msg.how or "")
-        _P("[nav] stop acknowledged, how=" .. M.stopHow)
+        -- A refusal is not a build without a queue clear: the server would not stop this
+        -- character for this player (review of the multiplayer branch, 2026-12-20).
+        M.stopRefused = msg.refused
+        _P("[nav] stop acknowledged, how=" .. M.stopHow .. (msg.refused and (", refused: " .. tostring(msg.refused)) or ""))
     end
 end
 
@@ -3315,8 +3349,7 @@ function M.approach()
         say(T("ThereIsNoWalkingToThatTarget", "There is no walking to that target"))
         return false
     end
-    local body = soft(Ext.Json.Stringify, { cmd = "gotoObject", uuid = uuid })
-    local r = try(function() Ext.Net.PostMessageToServer(M.CHANNEL, body) end)
+    local r = M.toServer({ cmd = "gotoObject", uuid = uuid })
     if not r.ok then say(T("CouldNotWalkThere", "Could not walk there")) return false end
     M.walkStarted(uuid, t.name)
     say(T("WalkingTo", "Walking to: ") .. tostring(t.name) ..
@@ -4190,8 +4223,7 @@ function M.approachEntry(it, parts, note)
         tail = T("Walking5774f7b3", "Walking: ") .. it.name .. ", " .. dm(d) .. ", " .. tostring(it.dir)
     end
 
-    local body = soft(Ext.Json.Stringify, msg)
-    local r = try(function() Ext.Net.PostMessageToServer(M.CHANNEL, body) end)
+    local r = M.toServer(msg)
     if not r.ok then
         _P("[nav] approach failed: " .. tostring(r.error))
         parts[#parts + 1] = T("CouldNotStartWalking", "Could not start walking")

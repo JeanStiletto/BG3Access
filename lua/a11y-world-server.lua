@@ -10,6 +10,17 @@ local function owns(owner,user)
     local peer=user>>16
     return peer>0 and peer<0xffff and user&0xffff==0 and owner>>16==peer
 end
+-- The character a message names, when the peer who sent it owns it; nil otherwise. In a
+-- multiplayer game every player's layer talks to this one server, so nothing here acts for a
+-- character its sender does not steer (a11y-nav-server asks the same).
+function M.sendersCharacter(actor,user)
+    if type(actor)=="string" then actor=soft(function() return Ext.Entity.Get(actor) end) end
+    if not actor then return nil end
+    local owner=soft(function() return actor.ServerCharacter.UserID end)
+    local partyUser=soft(function() return actor.PartyMember.UserId end)
+    if owns(owner,user) or owns(partyUser,user) then return actor end
+    return nil
+end
 -- Whether a body or container holds a story item, one container deep (a bag in a chest).
 function M.holdsStoryItem(entity,depth)
     depth=depth or 0

@@ -375,6 +375,7 @@
   <content contentuid="BG3AccessNotSelected" version="1">nicht ausgewählt</content>
   <content contentuid="BG3AccessNotStoppingPressAgain" version="1">Nicht angehalten, drückt erneut</content>
   <content contentuid="BG3AccessStopUnsupported" version="1">Nicht angehalten. Dieser Build kann die Warteschlange nicht leeren, daher ist Anhalten unmöglich</content>
+  <content contentuid="BG3AccessStopRefusedNotYours" version="1">Nicht angehalten: Diesen Charakter steuert ihr nicht</content>
   <content contentuid="BG3AccessNotTrained" version="1">nicht geübt</content>
   <content contentuid="BG3AccessNotWalkable" version="1">Nicht begehbar</content>
   <content contentuid="BG3AccessNotWalkingSelected" version="1">Gehe nicht. Ausgewählt: </content>

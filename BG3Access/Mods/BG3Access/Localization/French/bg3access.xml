@@ -375,6 +375,7 @@
   <content contentuid="BG3AccessNotSelected" version="1">non sélectionné</content>
   <content contentuid="BG3AccessNotStoppingPressAgain" version="1">Toujours en marche, appuyez à nouveau</content>
   <content contentuid="BG3AccessStopUnsupported" version="1">Toujours en marche. Cette version ne peut pas vider la file d'attente, l'arrêt est donc impossible</content>
+  <content contentuid="BG3AccessStopRefusedNotYours" version="1">Toujours en marche : vous ne dirigez pas ce personnage</content>
   <content contentuid="BG3AccessNotTrained" version="1">non maîtrisé</content>
   <content contentuid="BG3AccessNotWalkable" version="1">Non praticable</content>
   <content contentuid="BG3AccessNotWalkingSelected" version="1">Marche non lancée. Sélection : </content>

@@ -375,6 +375,7 @@
   <content contentuid="BG3AccessNotSelected" version="1">not selected</content>
   <content contentuid="BG3AccessNotStoppingPressAgain" version="1">Not stopping, press again</content>
   <content contentuid="BG3AccessStopUnsupported" version="1">Not stopping. This build cannot clear the queue, so a stop is impossible</content>
+  <content contentuid="BG3AccessStopRefusedNotYours" version="1">Not stopping: you do not steer this character</content>
   <content contentuid="BG3AccessNotTrained" version="1">not trained</content>
   <content contentuid="BG3AccessNotWalkable" version="1">Not walkable</content>
   <content contentuid="BG3AccessNotWalkingSelected" version="1">Not walking. Selected: </content>
