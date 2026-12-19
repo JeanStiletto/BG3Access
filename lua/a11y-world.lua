@@ -408,12 +408,33 @@ function M.new(host,keys,audio,combat,field)
         if item.open then text=text..", "..T("OpenState", "open")
         elseif item.locked then text=text..", "..T("h4dd067fegad9dg4b14gbb92g7e0633b95bbe", "locked")
         elseif item.closed then text=text..", "..T("h45dd6ce3g3693g410dga878g190758499fbb", "closed") end
+        -- Taking it is stealing: the game turns the name red, and its pad list says "Steal" in
+        -- this word of its own. Forbidden: it cannot be taken, but opening or using it is a crime
+        -- all the same (an owned chest), which the game shows only in the context menu, and a
+        -- keyboard player uses the default action without it (2026-12-20). Both are the game's
+        -- own checks (a11y-world-host, h.illegal).
+        if item.steal then text=text..", "..T("h884b6c13g5338g497dga91bg582640938cf9", "steal")
+        elseif item.forbidden then text=text..", "..T("ForbiddenUse", "forbidden") end
         -- What else a sighted player sees on it (docs/world-navigation.md, object state): where a
         -- lever, button or plate stands, a flame (only with sayLit: every torch would have it),
         -- a visible effect in the game's name or ours, and the facing of what the story turned.
         if item.switch then
             text=text..", "..(item.switch=="on" and T("On", "on") or item.switch=="off" and T("Off", "off")
                 or T("SwitchMoving", "moving"))
+        end
+        -- A lift's lever says its own place, then where its platform is, as a sighted player
+        -- sees both.
+        if item.liftEnd then
+            local ends={low={"LiftLowerEnd","lower end"},high={"LiftUpperEnd","upper end"},on={"LiftOnPlatform","on the platform"}}
+            local w=ends[item.liftEnd]
+            if w then text=text..", "..T(w[1],w[2]) end
+        end
+        if item.lift then
+            local words={here={"LiftHere","platform here"},above={"LiftAbove","platform above"},
+                below={"LiftBelow","platform below"},across={"LiftAcross","platform across"},
+                moving={"LiftMoving","platform moving"}}
+            local w=words[item.lift]
+            if w then text=text..", "..T(w[1],w[2]) end
         end
         if item.lit and n.config.sayLit then text=text..", "..T("LitState", "lit") end
         if item.effects then text=text..", "..table.concat(item.effects,", ") end
@@ -932,7 +953,8 @@ function M.new(host,keys,audio,combat,field)
             speak(p.name and F("GoingThroughPassageNamed","Going through %s",p.name) or T("GoingThroughPassage","Going through the passage"))
         end
         local now=host.time()
-        n.passageWatch={from=copy(n.actor.position),last=copy(n.actor.position),at=now,item=p.item,guide=p.guide,count=p.count,passage=p}
+        n.passageWatch={from=copy(n.actor.position),last=copy(n.actor.position),at=now,item=p.item,guide=p.guide,count=p.count,passage=p,
+            selected=p.item~=nil and p.item.id~=nil and n.selected==p.item.id or nil}
         journal("passage",{target=p.item and p.item.name,passage=p.id,count=p.count})
         if host.actChecked then host.actChecked(n.actor,thing.position,thing.entity,said)
         else said(host.act(n.actor,thing.position,thing.entity,false)) end
@@ -966,7 +988,20 @@ function M.new(host,keys,audio,combat,field)
         n.passageWatch=nil
         local item=pw.item
         if item and item.id then
-            for _,it in ipairs(n.items) do if it.id==item.id then item=it; break end end
+            local found
+            for _,it in ipairs(n.items) do if it.id==item.id then found=it; break end end
+            -- A door's row of unexplored places (host.unexploredPlaces) is gone on the far side,
+            -- where each place has its own row: its first place, else of the others behind it the
+            -- one nearest the cursor. A row the player had selected stays selected under its new id.
+            if not found and item.places then
+                for _,it in ipairs(n.items) do if it.id==item.placeId then found=it; break end end
+                if not found then for _,it in ipairs(n.items) do if item.places[it.id] then found=it; break end end end
+                if found and pw.selected and (n.selected==nil or n.selected==item.id) then
+                    for i,id in ipairs(n.tour or {}) do if id==item.id then n.tour[i]=found.id end end
+                    n.selected=found.id; n.tourAnchor=found.id
+                end
+            end
+            item=found or item
         end
         journal("arrive",{target=item and item.name,result="passageCrossed",passages=pw.count})
         n.passageChain=pw.count

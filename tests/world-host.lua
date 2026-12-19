@@ -291,10 +291,93 @@ do
     check(seenItem and seenItem.lit and seenItem.glow and not seenItem.effect and seenItem.effects
         and seenItem.effects[1]=="Force Curtain" and #seenItem.effects==1,"a flame, a glow and a named effect are read, a surface status is not")
     check(seenItem.switch=="off" and seenItem.facing=="east","a moved object faces a compass direction, a lever says where it stands")
+    -- Stealing is the game's own answer (Ext.Navigation.IllegalInteraction): Take says Steal,
+    -- Use alone (a chest someone owns) says forbidden; without the extender's answer nothing.
+    check(not seenItem.steal and not seenItem.forbidden and not h.stealing("item"),"without the game's answer nothing is said")
+    local answers,asked={},{}
+    local navigation=Ext.Navigation
+    Ext.Navigation=setmetatable({IllegalInteraction=function(entity)
+        local id=entity and entity.Uuid and entity.Uuid.EntityUuid
+        asked[#asked+1]=id
+        if answers[id] then return answers[id] end
+        return nil,"not an item"
+    end},{__index=navigation})
+    answers.item={Take=true,Use=true,PickUp=true}
+    check(find("item").steal==true and h.stealing("item"),"someone's thing that can be picked up says Steal")
+    answers.item={Take=true,Use=true,PickUp=false}
+    local chest=find("item")
+    check(not chest.steal and chest.forbidden==true and not h.stealing("item"),"someone's chest that cannot be taken says forbidden")
+    answers.item={Take=true,Use=false,PickUp=false}
+    local bench=find("item")
+    check(not bench.steal and not bench.forbidden,"someone's bench, free to sit on and not to be taken, says neither")
+    answers.item={Take=false,Use=false,PickUp=true}
+    check(not find("item").steal and not find("item").forbidden,"a thing nobody owns says neither")
+    answers.item=nil
+    Ext.Navigation.IllegalInteraction=function() return nil,"missing symbol ecl::IsItemLegal" end
+    local unread,diagnostic=0,h.diagnostic
+    h.diagnostic=function(kind,...) if kind=="illegal-interaction-unread" then unread=unread+1 end return diagnostic(kind,...) end
+    find("item"); find("item")
+    h.diagnostic=diagnostic
+    check(unread==1,"a reason the extender cannot answer is logged once: "..unread)
+    Ext.Navigation=navigation
     item.StatusContainer={Statuses={a="PLAIN"}}; h.states={item={}}
     seenItem=find("item")
     check(seenItem.effect and not seenItem.glow and not seenItem.lit and not seenItem.facing,
         "an unnamed visual status is a visible effect; an unmoved object says no facing")
+    -- A light outside the light group, told by the status's own id (the nautiloid's stalk bulbs).
+    stats.Lightsource_Quest_Bulb={StatusEffect="fx",StatusPropertyFlags={"DisablePortraitIndicator"}}
+    item.StatusContainer={Statuses={a="Lightsource_Quest_Bulb"}}
+    seenItem=find("item")
+    check(seenItem.glow and not seenItem.effect,"a status the game calls a light source glows, with or without the light group")
+    -- A lift's lever says where its platform stands, read from the moving platform's level
+    -- instance (the lever "item" stands at height 0).
+    do
+        local platform={LevelInstanceState={MovingPlatform=true,LevelInstanceID="S_PLT_Test_platform-1",
+            WorldBound={Min={-1,0,0},Max={1,0,4}}},Transform={Transform={Translate={0,6,2}}}}
+        local query=Ext.Entity.GetAllEntitiesWithComponent
+        Ext.Entity.GetAllEntitiesWithComponent=function(kind)
+            if kind=="LevelInstanceState" then return {platform} end
+            return query(kind)
+        end
+        -- Time moves on between samples; the sight answer is kept fresh, as the game's would be.
+        local startNow,startSight=now,h.sightAt
+        local function later() now=now+300; h.sightAt=h.time() end
+        Host.LIFT_LEVERS.item={"platform-1","low"}
+        item.StatusContainer=nil; h.states={item={}}
+        check(find("item").lift=="above" and find("item").liftEnd=="low","a platform 6 m higher is above the lever, which says its own end")
+        platform.Transform.Transform.Translate={0,0.2,2}
+        later()
+        check(find("item").lift=="moving","a platform whose height changed since the last sample is moving")
+        -- A second lever of the same platform read in the same moment hears the same: the
+        -- sample serves every lever (two levers in view used to compare with each other).
+        check(find("item").lift=="moving","a second read in the same moment still says moving")
+        later()
+        check(find("item").lift=="here","a platform level with the lever and beside it is here")
+        -- A platform that moves level (a raft, a hanging platform) is moving too.
+        platform.Transform.Transform.Translate={3,0.2,2}
+        later()
+        check(find("item").lift=="moving","a platform that moved sideways is moving")
+        platform.Transform.Transform.Translate={0,0.2,2}
+        later(); find("item"); later()
+        Host.LIFT_LEVERS.item={"platform-1","on"}
+        check(find("item").liftEnd=="on" and not find("item").lift,"the lever on the platform says its place and no state")
+        -- A platform not loaded yet is asked for again after a few seconds, not given up on.
+        local second={LevelInstanceState={MovingPlatform=true,LevelInstanceID="S_PLT_Test_platform-2",
+            WorldBound={Min={-1,0,0},Max={1,0,4}}},Transform={Transform={Translate={0,0,2}}}}
+        local loaded=false
+        Ext.Entity.GetAllEntitiesWithComponent=function(kind)
+            if kind=="LevelInstanceState" then return loaded and {second} or {} end
+            return query(kind)
+        end
+        Host.LIFT_LEVERS.item={"platform-2","low"}
+        check(find("item").lift==nil,"a platform not found says no state")
+        loaded=true; later()
+        check(find("item").lift==nil,"it is not asked again at once")
+        now=now+5000; h.sightAt=h.time()
+        check(find("item").lift=="here","but after a few seconds, and then found")
+        Host.LIFT_LEVERS.item=nil; Ext.Entity.GetAllEntitiesWithComponent=query
+        now,h.sightAt=startNow,startSight
+    end
     -- The game's placeholder name is no name: "%%% EMPTY", or its text in the player's language
     -- ("LEER"), read from the placeholder's handle.
     stats.EMPTY_EN={StatusEffect="fx",DisplayName="hEmptyEn;1"}
@@ -1186,14 +1269,70 @@ do
         regionOf=function(p) return p[1]<50 and 2 or 1 end,
         levelIndex=function() return {door={x=1,y=0,z=0},hatch={x=5,y=0,z=5}} end},{__index=nav})
     h.noteJump({100,0,101},{0,0,1})
-    check(reports["A11y/way-back.json"],"the way back is saved")
-    local back,hatch
-    for _,entry in ipairs(h.scan({40,0,40},10,actor,{})) do
-        if entry.id=="door" then back=entry end
-        if entry.id=="hatch" then hatch=entry end
+    local saved=reports["A11y/way-back-hero.json"]
+    check(saved and saved.A and saved.A["2"] and saved.A["2"].row==2,"the way back is saved per playthrough, for the island arrived on")
+    local function wayBackRow()
+        local back,hatch
+        for _,entry in ipairs(h.scan({40,0,40},10,actor,{})) do
+            if entry.id=="door" and entry.leads=="the way you came in" then back=entry end
+            if entry.id=="hatch" then hatch=entry end
+        end
+        return back,hatch
     end
-    check(back and back.roomExit and back.leads=="the way you came in","the way back is an exit wherever the cursor is: "..tostring(back and back.leads))
+    local back,hatch=wayBackRow()
+    check(back and back.roomExit,"the way back is an exit wherever the cursor is")
     check(not hatch,"an unseen portal door is not listed")
+    -- Out of the cave through its entrance: the island outside has its own way back now, and
+    -- the cave keeps its own (2026-12-13: one per level, and a save loaded in the cave had none).
+    h.noteJump({1,0,1},{100,0,99})
+    check(saved.A["1"] and saved.A["1"].row==1 and saved.A["2"].row==2,"leaving the cave leaves the cave's way back alone")
+    local load=Ext.IO.LoadFile
+    Ext.IO.LoadFile=function(name) if name:find("way-back",1,true) then return reports[name] end return load(name) end
+    h.wayBackStore=nil
+    check(wayBackRow(),"a save loaded in the cave lists its way back")
+    -- Another hero (a new game) has none of the first one's.
+    avatars={{Uuid={EntityUuid="otherhero"}}}; h.wayBackStore.scene=nil
+    check(not wayBackRow(),"another playthrough has no way back of the first one's")
+    -- The old shared file (one door per level, with its island) is taken over once by the next
+    -- playthrough file written, and emptied; a door the file already has wins.
+    reports["A11y/way-back.json"]={A={row=2,region=2,source={1,0,0}},B={row=7}}
+    avatars={{Uuid={EntityUuid="thirdhero"}}}; h.wayBackStore.scene=nil
+    check(wayBackRow(),"an old way back is taken over into the playthrough")
+    local third=reports["A11y/way-back-thirdhero.json"]
+    check(third and third.A["2"].row==2 and not third.B and reports["A11y/way-back.json"]=="{}",
+        "it is saved at once, a row without its island is left, and the old file is emptied")
+    -- The old file is emptied only after the new one is written, and kept when that fails.
+    local order,save={},Ext.IO.SaveFile
+    Ext.IO.SaveFile=function(name,data) order[#order+1]=name; return false end
+    reports["A11y/way-back.json"]={C={row=2,region=2,source={1,0,0}}}
+    avatars={{Uuid={EntityUuid="fifthhero"}}}; h.wayBackStore.scene=nil
+    wayBackRow()
+    check(#order==1 and order[1]=="A11y/way-back-fifthhero.json" and type(reports["A11y/way-back.json"])=="table",
+        "the old file is kept when the playthrough file could not be written: "..table.concat(order,","))
+    Ext.IO.SaveFile=function(name,data) order[#order+1]=name; return save(name,data) end
+    order={}; avatars={{Uuid={EntityUuid="sixthhero"}}}; h.wayBackStore.scene=nil
+    wayBackRow()
+    check(order[1]=="A11y/way-back-sixthhero.json" and order[2]=="A11y/way-back.json" and reports["A11y/way-back.json"]=="{}",
+        "the playthrough file is written before the old one is emptied: "..table.concat(order,","))
+    Ext.IO.SaveFile=save
+    reports["A11y/way-back.json"]="{}"
+    -- Noted before the avatar is known: kept in memory, and written as soon as it is.
+    avatars={}; h.wayBackStore=nil
+    h.noteJump({100,0,101},{0,0,1})
+    check(not reports["A11y/way-back-.json"],"no file without an avatar")
+    avatars={{Uuid={EntityUuid="fourthhero"}}}; h.wayBackStore.scene=nil
+    wayBackRow()
+    local fourth=reports["A11y/way-back-fourthhero.json"]
+    check(fourth and fourth.A and fourth.A["2"] and fourth.A["2"].row==2,"a way back noted before the avatar is saved once it is known")
+    -- An arrival on no known island keeps none.
+    local regionless=_G.Nav
+    _G.Nav=setmetatable({portalTables=function() return {{100,0,100,0,0,0,1,nil},{1,0,0,100,0,100,nil,1}} end},{__index=regionless})
+    local before=fourth.A["nil"]
+    h.noteJump({100,0,101},{0,0,1})
+    check(before==nil and fourth.A["nil"]==nil,"an arrival on no island keeps no way back")
+    _G.Nav=regionless
+    avatars={{Uuid={EntityUuid="hero"}}}; h.wayBackStore=nil
+    Ext.IO.LoadFile=load
     _G.Nav=nav
 end
 entities.chest=nil
@@ -1886,7 +2025,8 @@ do
     ph.scene="TST_A/hero"; ph.markers={}
     local function rows(options,at)
         local out={}; ph.unexploredPlaces(out,{position=at or {-50,0,-50}},options or {})
-        local by={}; for _,item in ipairs(out) do by[item.id:match("[^/]+$")]=item end
+        -- A nameless row behind a door carries the door's id: "door".
+        local by={}; for _,item in ipairs(out) do by[item.id:find("^placedoor/") and "door" or item.id:match("[^/]+$")]=item end
         return by,out
     end
     local by,out=rows()
@@ -1912,11 +2052,11 @@ do
             return routed and {first={30,0,30,490,0,490,1,2},firstIndex=1} or nil end,
         levelIndex=function() return {hatch={x=30,y=0,z=30,kind="hatch"}} end},{__index=nav})
     by=rows(nil,{10,0,10})
-    check(by.CAVE and by.CAVE.entrance and by.CAVE.position[1]==30 and by.CAVE.leads=="entrance",
-        "a place on another island is led to its door: "..tostring(by.CAVE and by.CAVE.leads))
+    check(by.door and by.door.entrance and by.door.position[1]==30 and by.door.leads=="entrance",
+        "a place on another island is led to its door: "..tostring(by.door and by.door.leads))
     ph.seenStore.rows.hatch=true
     by=rows(nil,{10,0,10})
-    check(by.CAVE.leads=="entrance: hatch","a door the party has seen is named by what it is: "..tostring(by.CAVE.leads))
+    check(by.door.leads=="entrance: hatch","a door the party has seen is named by what it is: "..tostring(by.door.leads))
     ph.placeVia={}; routed=false
     by=rows(nil,{10,0,10})
     check(by.CAVE and not by.CAVE.entrance and by.CAVE.leads=="no known way in",
@@ -1947,8 +2087,22 @@ do
     for _,item in ipairs(out) do if item.entrance then door=item elseif item.id:find("YARD") then yard=item end end
     check(#out==2 and door and yard and door.name=="2 unexplored places" and door.leads=="entrance",
         "two nameless places behind one door are one row: "..tostring(door and door.name).." of "..#out)
+    -- The row keeps the ids of the places behind it, for the walk on the far side (watchPassage).
+    local behind={}; for place in pairs(door.places or {}) do behind[#behind+1]=place:match("[^/]+$") end
+    table.sort(behind)
+    check(table.concat(behind,",")=="HALL,VAULT" and door.places[door.placeId or ""],
+        "the door's row keeps the places behind it and its first: "..table.concat(behind,",").." / "..tostring(door.placeId))
+    local id=door.id
+    local named={}; ph.unexploredPlaces(named,{position={-50,0,-50}},{placeNames=true})
+    check(#named==3,"named, each place behind the door keeps its row: "..#named)
+    -- Once one of them is explored the row stays, with its id, for the other.
+    ph.unexploredPlaces({},{position={500,0,500}},{})
+    out={}; ph.unexploredPlaces(out,{position={-50,0,-50}},{})
+    door=nil; for _,item in ipairs(out) do if item.entrance then door=item end end
+    check(door and door.id==id and door.name~="2 unexplored places" and ph.markers[id]==door,
+        "the row behind the door keeps its id when one of its places is explored: "..tostring(door and door.id))
     out={}; ph.unexploredPlaces(out,{position={-50,0,-50}},{placeNames=true})
-    check(#out==3,"named, each place behind the door keeps its row: "..#out)
+    check(#out==2,"and with one of them explored, the other two: "..#out)
     _G.PlaceData,_G.Nav=places,nav
 end
 -- A place's point is the floor nearest the place's own height, inside it; a place in a cave

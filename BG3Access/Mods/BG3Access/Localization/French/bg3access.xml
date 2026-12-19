@@ -402,6 +402,7 @@
   <content contentuid="BG3AccessOncePerShortRest" version="1">une fois par repos court</content>
   <content contentuid="BG3AccessOncePerTurn" version="1">une fois par tour</content>
   <content contentuid="BG3AccessOpenState" version="1">ouvert</content>
+  <content contentuid="BG3AccessForbiddenUse" version="1">interdit</content>
   <content contentuid="BG3AccessOneOClock" version="1">à une heure</content>
   <content contentuid="BG3AccessOption" version="1">option</content>
   <content contentuid="BG3AccessOverloaded" version="1">surchargé</content>
@@ -1284,4 +1285,12 @@
   <content contentuid="BG3AccessGlossaryIllusion" version="1">Position prévue : le sort d'illusion choisi atteint un ennemi</content>
   <content contentuid="BG3AccessGlossaryNecromancy" version="1">Position prévue : le sort de nécromancie choisi atteint un ennemi</content>
   <content contentuid="BG3AccessGlossaryTransmutation" version="1">Position prévue : le sort de transmutation choisi atteint un ennemi</content>
+  <content contentuid="BG3AccessLiftHere" version="1">plateforme ici</content>
+  <content contentuid="BG3AccessLiftAbove" version="1">plateforme au-dessus</content>
+  <content contentuid="BG3AccessLiftBelow" version="1">plateforme en dessous</content>
+  <content contentuid="BG3AccessLiftAcross" version="1">plateforme en face</content>
+  <content contentuid="BG3AccessLiftMoving" version="1">plateforme en mouvement</content>
+  <content contentuid="BG3AccessLiftLowerEnd" version="1">extrémité basse</content>
+  <content contentuid="BG3AccessLiftUpperEnd" version="1">extrémité haute</content>
+  <content contentuid="BG3AccessLiftOnPlatform" version="1">sur la plateforme</content>
 </contentList>

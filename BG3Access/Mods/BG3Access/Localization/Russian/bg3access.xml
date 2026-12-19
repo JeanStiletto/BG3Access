@@ -402,6 +402,7 @@
   <content contentuid="BG3AccessOncePerShortRest" version="1">раз до короткого отдыха</content>
   <content contentuid="BG3AccessOncePerTurn" version="1">раз за ход</content>
   <content contentuid="BG3AccessOpenState" version="1">открыто</content>
+  <content contentuid="BG3AccessForbiddenUse" version="1">запрещено</content>
   <content contentuid="BG3AccessOneOClock" version="1">на час</content>
   <content contentuid="BG3AccessOption" version="1">вариант</content>
   <content contentuid="BG3AccessOverloaded" version="1">перегружен</content>
@@ -1141,6 +1142,14 @@
   <content contentuid="BG3AccessPartyGroup" version="1">связанная группа [1]</content>
   <content contentuid="BG3AccessWorldSettinghideTargetless" version="1">Скрывать задания без цели</content>
   <content contentuid="BG3AccessSwitchMoving" version="1">движется</content>
+  <content contentuid="BG3AccessLiftHere" version="1">платформа здесь</content>
+  <content contentuid="BG3AccessLiftAbove" version="1">платформа наверху</content>
+  <content contentuid="BG3AccessLiftBelow" version="1">платформа внизу</content>
+  <content contentuid="BG3AccessLiftAcross" version="1">платформа на той стороне</content>
+  <content contentuid="BG3AccessLiftMoving" version="1">платформа движется</content>
+  <content contentuid="BG3AccessLiftLowerEnd" version="1">нижняя остановка</content>
+  <content contentuid="BG3AccessLiftUpperEnd" version="1">верхняя остановка</content>
+  <content contentuid="BG3AccessLiftOnPlatform" version="1">на платформе</content>
   <content contentuid="BG3AccessLitState" version="1">горит</content>
   <content contentuid="BG3AccessGlowing" version="1">светится</content>
   <content contentuid="BG3AccessVisibleEffect" version="1">с видимым эффектом</content>
