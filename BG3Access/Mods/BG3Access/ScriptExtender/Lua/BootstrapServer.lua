@@ -16,6 +16,8 @@ local NAME = "a11y-nav-server"
 local EXTRA = {
     { name = "a11y-lang", global = "Lang" },
     { name = "a11y-log", global = "Log" },
+    -- What the layer remembers of a game, kept in the save (a11y-knowledge).
+    { name = "a11y-knowledge", global = "Knowledge" },
 }
 
 local ENV = _ENV
@@ -63,6 +65,14 @@ for _, m in ipairs(EXTRA) do
     if got == nil then
         Ext.Utils.PrintWarning("[a11y] " .. m.name .. " did not load - going on without it")
     end
+end
+
+-- The save's store is registered while the module loads, before any session: the extender
+-- reads a mod variable out of a save only when it is known by then.
+if G.Knowledge then
+    local registered = G.Knowledge.register()
+    local listening = pcall(G.Knowledge.listen)
+    Ext.Utils.Print("[a11y] knowledge in the save: registered " .. tostring(registered) .. ", listening " .. tostring(listening))
 end
 
 local mod, where = loadOne(NAME)

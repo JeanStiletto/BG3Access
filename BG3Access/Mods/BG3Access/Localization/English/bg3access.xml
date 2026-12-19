@@ -1304,4 +1304,5 @@
   <content contentuid="BG3AccessGlossaryIllusion" version="1">Planned spot: the readied illusion spell reaches an enemy</content>
   <content contentuid="BG3AccessGlossaryNecromancy" version="1">Planned spot: the readied necromancy spell reaches an enemy</content>
   <content contentuid="BG3AccessGlossaryTransmutation" version="1">Planned spot: the readied transmutation spell reaches an enemy</content>
+  <content contentuid="BG3AccessKnowledgeImported" version="1">Memory from before the update copied into this save</content>
 </contentList>

@@ -2707,108 +2707,85 @@ function M.new()
         elseif cache and cache.scene==h.scene then list,journal=cache.list,cache.journal end
         return list or {},journal
     end
-    -- Quests the player follows (Ctrl+Shift+F on a quest row), by quest id, for every save:
-    -- a quest no longer open simply has no row.
-    local FOLLOW="A11y/quest-follow.json"
-    function h.followed()
-        if not h.follow then
-            local saved=soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(FOLLOW)) end)
-            h.follow=type(saved)=="table" and type(saved.quests)=="table" and saved.quests or {}
-        end
-        return h.follow
-    end
+    -- What the layer remembers of this game lives in the save (a11y-knowledge, 2026-12-19): it
+    -- goes back with an earlier save, and in a multiplayer game every player shares the party's.
+    -- Until then each was a file on this computer, kept per level or per avatar, and an earlier
+    -- save heard the quest targets and saw the ways out of later play.
+    local function known(...) return _G.Knowledge.get(...) end
+    local function remember(path,value) return _G.Knowledge.set(path,value) end
+    -- Quests the player follows (Ctrl+Shift+F on a quest row), by quest id: a quest no longer
+    -- open simply has no row.
+    function h.followed() return known("follow") end
     function h.setFollowed(quest,on)
-        local set=h.followed(); set[quest]=on and true or nil
-        soft(function() Ext.IO.SaveFile(FOLLOW,Ext.Json.Stringify({quests=set})) end)
+        remember({"follow",quest},on and true or nil)
         return on
     end
     -- Remembered objects and the player's own marks (2026-11-27), each optional in the
-    -- navigation settings. Kept per level in A11y/seen-<level>.json and A11y/marks-<level>.json
-    -- and shown only where the game's map is explored in this save, so another playthrough of
-    -- the same level does not inherit them.
+    -- navigation settings. Kept per level and shown only where the game's map is explored.
     local REMEMBER={doors=true,containers=true,objects=true,items=true,exits=true,traps=true,corpses=true}
-    local function store(prefix)
-        local level=roomLevel(); local key=prefix.."/"..level
-        h.stores=h.stores or {}
-        if h.stores[key] then return h.stores[key] end
-        local file="A11y/"..prefix.."-"..level..".json"
-        local saved=soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(file)) end)
-        local s={file=file,rows=type(saved)=="table" and type(saved.rows)=="table" and saved.rows or {},
-            next=type(saved)=="table" and tonumber(saved.next) or 1,dirty=false,savedAt=h.time()}
-        h.stores[key]=s; return s
+    local function store(name)
+        local level=roomLevel()
+        local s=known(name,level)
+        if type(s.rows)~="table" then s.rows={} end
+        return s,level
     end
-    local function flush(s,force)
-        if not s.file or not s.dirty or (not force and h.time()-s.savedAt<5) then return end
-        soft(function() Ext.IO.SaveFile(s.file,Ext.Json.Stringify({next=s.next,rows=s.rows,levels=s.levels,
-            places=s.places,regions=s.regions})) end)
-        s.dirty=false; s.savedAt=h.time()
-    end
-    -- Everything the party has had in sight, on any level, kept across sessions. The quest
-    -- helper names only what is in here (the player's no-spoilers rule, 2026-11-30): a
-    -- character not met yet is "someone", an item not seen is "item", a story item in a chest
-    -- or on a body is the place to search and never what lies in it.
-    -- One file per playthrough, named by the party's avatar (the eoc::tag Avatar component):
-    -- a new hero is a new list, so a second game does not name what only the first one met.
-    -- An origin hero has the same UUID in every game and shares the list (2026-11-30).
-    local function avatarKey()
-        local ids={}
-        for _,e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("Avatar") end) or {}) do
-            local id=uuid(e); if id then ids[#ids+1]=id end
-        end
-        table.sort(ids)
-        return ids[1]
-    end
+    -- Everything the party has had in sight, on any level. The quest helper names only what is
+    -- in here (the player's no-spoilers rule, 2026-11-30): a character not met yet is "someone",
+    -- an item not seen is "item", a story item in a chest or on a body is the place to search
+    -- and never what lies in it.
     local function seenEver()
-        local s=h.seenStore
-        if s and s.scene==h.scene and s.key then return s end
-        local key=avatarKey()
-        if s and s.key==key then s.scene=h.scene; return s end
-        if s and s.file then flush(s,true) end
-        -- No avatar yet (a load in progress): a list kept in memory only, asked again later.
-        local file=key and ("A11y/seen-" .. key .. ".json") or nil
-        local saved=file and soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(file)) end)
-        h.seenStore={file=file,key=key,scene=h.scene,rows=type(saved)=="table" and type(saved.rows)=="table" and saved.rows or {},
-            levels=type(saved)=="table" and type(saved.levels)=="table" and saved.levels or {},
-            places=type(saved)=="table" and type(saved.places)=="table" and saved.places or {},
-            regions=type(saved)=="table" and type(saved.regions)=="table" and saved.regions or {},
-            next=1,dirty=false,savedAt=h.time()}
-        if s and not s.key then
-            for id in pairs(s.rows) do h.seenStore.rows[id]=true end
-            for level in pairs(s.levels or {}) do h.seenStore.levels[level]=true end
-            for key in pairs(s.places or {}) do h.seenStore.places[key]=true end
-            for key in pairs(s.regions or {}) do h.seenStore.regions[key]=true end
-            h.seenStore.dirty=true
-        end
-        return h.seenStore
+        return {rows=known("seen"),levels=known("levels"),places=known("places"),regions=known("regions")}
     end
     function h.noteSeen(entities)
-        local s=seenEver()
+        local rows=known("seen")
         for id in pairs(entities) do
-            if type(id)=="string" and s.rows[id]~=true then s.rows[id]=true; s.dirty=true end
+            if type(id)=="string" and rows[id]~=true then remember({"seen",id},true) end
         end
-        flush(s)
     end
-    -- The levels this playthrough has been on: an area is named only once visited.
+    -- The levels this game has been on: an area is named only once visited.
     function h.noteLevel(level)
-        local s=seenEver()
-        if type(level)=="string" and not s.levels[level] then s.levels[level]=true; s.dirty=true; flush(s,true) end
+        if type(level)=="string" and not known("levels")[level] then remember({"levels",level},true) end
     end
     function h.visitedLevel(level) return type(level)=="string" and seenEver().levels[level]==true end
     function h.seen(id)
         return type(id)=="string" and (h.visible[id]~=nil or seenEver().rows[id]==true)
     end
     local function onMap(position) return h.fogAt(position)~=false end
-    function h.marks() return store("marks").rows end
+    -- A mark is filed under its own id, one row at a time (review of the multiplayer branch,
+    -- 2026-12-20). The first version filed the level's whole list with a counter, and a mark
+    -- set before the save's store had come replaced the save's marks of that level, numbered 1
+    -- again. The id is no counter: two players, or a mark set before the store came, never
+    -- meet on one. The number spoken is one more than the highest the layer holds; set before
+    -- the store came it may repeat one of the save's, but neither mark replaces the other.
+    local function markNumber(row)
+        return tonumber(row.number) or tonumber(type(row.id)=="string" and row.id:match("^mark/(%d+)$")) or 0
+    end
+    function h.marks()
+        local list={}
+        for _,row in pairs(store("marks").rows) do
+            if type(row)=="table" and type(row.id)=="string" then list[#list+1]=row end
+        end
+        table.sort(list,function(a,b)
+            local x,y=markNumber(a),markNumber(b)
+            if x~=y then return x<y end
+            return a.id<b.id
+        end)
+        return list
+    end
     function h.addMark(position,label)
-        local s=store("marks"); local number=s.next; s.next=number+1
+        local s,level=store("marks"); local number=1
+        for _,row in pairs(s.rows) do
+            if type(row)=="table" then number=math.max(number,markNumber(row)+1) end
+        end
         local name=label and h.format("MarkNamed","Mark %s, %s",number,label) or h.format("MarkNumber","Mark %s",number)
-        local row={id="mark/"..number,name=name,position=copy(position)}
-        s.rows[#s.rows+1]=row; s.dirty=true; flush(s,true); return row
+        local id="mark/"..number.."-"..math.floor(h.time()*1000).."-"..math.random(1,1e6)
+        local row={id=id,number=number,name=name,position=copy(position)}
+        remember({"marks",level,"rows",id},row); return row
     end
     function h.removeMark(id)
-        local s=store("marks")
-        for i,row in ipairs(s.rows) do
-            if row.id==id then table.remove(s.rows,i); s.dirty=true; flush(s,true); return row end
+        local s,level=store("marks")
+        for key,row in pairs(s.rows) do
+            if type(row)=="table" and row.id==id then remember({"marks",level,"rows",key},nil); return row end
         end
     end
     -- Quest targets, one row per open quest (2026-11-28, the player's design): the row says the
@@ -3116,56 +3093,10 @@ function M.new()
     -- Kept per island, not per level: a cave is often an island of the level outside it. Until
     -- 2026-12-13 one way back per level was kept, so leaving the Blighted Village's cave through
     -- its entrance made the outside island's door the level's way back; a save loaded in the
-    -- cave then had none, and the cave's one way out was lost from the exits. And per
-    -- playthrough, named by the party's avatar as the seen list is (A11y/way-back-<avatar>.json):
-    -- one file for every save had another game's door as this one's way back. The old shared
-    -- A11y/way-back.json (one door per level, with its island) is taken over once, into the
-    -- first playthrough file written after it, and then emptied: its doors may be another
-    -- game's, but each is checked against the level's portals before it is offered, and a
-    -- player who updates would otherwise lose every way back at once. Emptied only once the
-    -- playthrough file is written (blindadventurer, review of #8, 2026-12-19: emptied first, a
-    -- game closed between the two lost every way back).
+    -- cave then had none, and the cave's one way out was lost from the exits. Kept in the save
+    -- (a11y-knowledge) since 2026-12-19, so an earlier save does not know a later one's door.
     -- rows[level][island]={row=portal row,source=its door end}, the island as a string key.
-    local OLD_WAY_BACK="A11y/way-back.json"
-    -- True once the file is written (SaveFile answers false when it could not be).
-    local function saveWayBack(s)
-        return s.file~=nil and soft(function() return Ext.IO.SaveFile(s.file,Ext.Json.Stringify(s.rows))~=false end)==true
-    end
-    local function wayBack()
-        local s=h.wayBackStore
-        if s and s.scene==h.scene and s.key then return s.rows end
-        local key=avatarKey()
-        if s and s.key==key then s.scene=h.scene; return s.rows end
-        -- No avatar yet (a load in progress): kept in memory only, asked again later.
-        local file=key and ("A11y/way-back-"..key..".json") or nil
-        local saved=file and soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(file)) end)
-        local rows=type(saved)=="table" and saved or {}
-        local store={file=file,key=key,scene=h.scene,rows=rows}
-        local changed,retire=false,false
-        if file then
-            local old=soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(OLD_WAY_BACK)) end)
-            for level,back in pairs(type(old)=="table" and old or {}) do
-                if type(back)=="table" and back.region~=nil and type(back.row)=="number" then
-                    rows[level]=rows[level] or {}
-                    local island=tostring(back.region)
-                    if rows[level][island]==nil then rows[level][island]={row=back.row,source=back.source}; changed=true end
-                end
-            end
-            retire=type(old)=="table" and next(old)~=nil
-        end
-        -- What was noted before the avatar was known goes into the file now, not only at the
-        -- next jump.
-        if s and not s.key then
-            for level,islands in pairs(s.rows) do
-                rows[level]=rows[level] or {}
-                for island,back in pairs(islands) do rows[level][island]=back; changed=true end
-            end
-        end
-        h.wayBackStore=store
-        local written=not changed or saveWayBack(store)
-        if retire and written then soft(function() Ext.IO.SaveFile(OLD_WAY_BACK,"{}") end) end
-        return rows
-    end
+    local function wayBack() return known("wayBack") end
     function h.noteJump(from,to)
         local rows=_G.Nav and _G.Nav.portalTables and _G.Nav.portalTables()
         if not rows or not from or not to then return end
@@ -3186,11 +3117,8 @@ function M.new()
         -- An arrival on no known island keeps no way back: there is no island to keep it for.
         if not back or a[8]==nil then return end
         local level=roomLevel()
-        local all=wayBack()
-        all[level]=all[level] or {}
-        all[level][tostring(a[8])]={row=back,source={rows[back][1],rows[back][2],rows[back][3]}}
-        h.diagnostic("way-back",{level=level,row=back,region=a[8],from=copy(from),to=copy(to),file=h.wayBackStore.file})
-        saveWayBack(h.wayBackStore)
+        remember({"wayBack",level,tostring(a[8])},{row=back,source={rows[back][1],rows[back][2],rows[back][3]}})
+        h.diagnostic("way-back",{level=level,row=back,region=a[8],from=copy(from),to=copy(to)})
     end
     -- Ways off the character's island, listed among the exits wherever the cursor is: the way
     -- back always while on that island, and any other portal whose door or ladder the party
@@ -3555,8 +3483,7 @@ function M.new()
     function h.placeVisited(id)
         local level,gid=tostring(id or ""):match("^place/(.+)/([^/]+)$")
         if not level then return false end
-        local s=seenEver()
-        if not s.places[level.."/"..gid] then s.places[level.."/"..gid]=true; s.dirty=true; flush(s) end
+        if not known("places")[level.."/"..gid] then remember({"places",level.."/"..gid},true) end
         return true
     end
     function h.unexploredPlaces(out,actor,options)
@@ -3568,16 +3495,15 @@ function M.new()
         local s=seenEver()
         -- Where the party stands now is explored, with every place around it.
         local region=placeRegion(here)
-        if region and not s.regions[level.."/"..tostring(region)] then s.regions[level.."/"..tostring(region)]=true; s.dirty=true end
+        if region and not s.regions[level.."/"..tostring(region)] then remember({"regions",level.."/"..tostring(region)},true) end
         for _,g in ipairs(groups) do
             local key=level.."/"..g.id
             if not s.places[key] then
                 for _,row in ipairs(g.rows) do
-                    if inRing(row,here) then s.places[key]=true; s.dirty=true; break end
+                    if inRing(row,here) then remember({"places",key},true); break end
                 end
             end
         end
-        flush(s)
         local open={}
         for _,g in ipairs(groups) do open[g]=not placeExplored(level,g,s) end
         h.placeVia=h.placeVia or {}
@@ -3704,7 +3630,7 @@ function M.new()
         -- 2026-12-01: the door back out of a cave dropped from the scanner once out of sight,
         -- and the party never found it again); a sighted player keeps them on the map.
         local everything=options and options.rememberSeen
-        local memory=store("seen")
+        local memory,memoryLevel=store("objects")
         local function kept(kind) return REMEMBER[kind] and (everything or kind=="doors" or kind=="exits") end
         if memory then
             -- What is in sight now is what will be remembered: name, kind, place, story mark.
@@ -3715,9 +3641,8 @@ function M.new()
                         or distance(old.position,item.position)>0.5
                         or old.story~=item.story or old.storyInside~=item.storyInside
                         or old.clutter~=item.clutter then
-                        memory.rows[item.id]={name=item.name,kind=item.kind,position=copy(item.position),
-                            story=item.story,storyInside=item.storyInside,clutter=item.clutter}
-                        memory.dirty=true
+                        remember({"objects",memoryLevel,"rows",item.id},{name=item.name,kind=item.kind,position=copy(item.position),
+                            story=item.story,storyInside=item.storyInside,clutter=item.clutter})
                     end
                 end
             end
@@ -3742,7 +3667,7 @@ function M.new()
                     -- of a time that is gone: forgotten, never re-read live. Creatures are only
                     -- listed while in sight.
                     if item and not REMEMBER[item.kind] then item=nil end
-                    if entity and not item and not gone then memory.rows[id]=nil; memory.dirty=true
+                    if entity and not item and not gone then remember({"objects",memoryLevel,"rows",id},nil)
                     elseif not gone then
                         item=item or {id=id,name=row.name,kind=row.kind,position=copy(row.position),visible=true,
                             clutter=row.clutter}
@@ -3754,11 +3679,10 @@ function M.new()
                     end
                 end
             end
-            flush(memory)
         end
         part("remembered")
         if options and options.marks then
-            for _,row in ipairs(store("marks").rows) do
+            for _,row in ipairs(h.marks()) do
                 if type(row.position)=="table" and onMap(row.position) then
                     local marker={id=row.id,name=row.name,position=copy(row.position),kind="marks",
                         visible=true,marker=true,mark=true,near=1.5}

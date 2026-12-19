@@ -56,8 +56,15 @@ local released=0; local throwPath=false; local failPath=false
 local rayBlocked,rayFail,rayCalls=false,false,0
 local rayTransparent,rayFloor,rayOpaqueBehind=false,false,false
 local fire=false
--- The party's avatar names the seen list's file (one per playthrough).
-avatars={{Uuid={EntityUuid="hero"}}}
+-- What the layer remembers lives in the save, through the knowledge module (a11y-knowledge).
+_G.Knowledge=module("a11y-knowledge")
+local function savedLater(path)
+    for _,entry in ipairs(_G.Knowledge.unsent()) do
+        local same=#entry.path==#path
+        for i=1,#path do same=same and entry.path[i]==path[i] end
+        if same then return true end
+    end
+end
 Ext={
     Utils={MonotonicTime=function() return now end,PrintWarning=function() end},
     Entity={Get=function(id) reads[#reads+1]=id; return entities[id] end,
@@ -1168,13 +1175,12 @@ do
     -- Seen by the party at some time: the thrall's body, the book, the loose item (no-spoilers
     -- rule, 2026-11-30: the helper names only what was seen).
     h.noteSeen({thrall="corpses",book="visible",loose="visible"})
-    check(h.seen("thrall") and h.seenStore.file=="A11y/seen-hero.json" and h.seenStore.dirty,
-        "what the party sees is remembered in one file per playthrough, named by the avatar")
-    -- Another hero (a new game): another list, so the first game's names are not given.
-    local keepStore=h.seenStore
-    avatars={{Uuid={EntityUuid="otherhero"}}}; h.seenStore.scene=nil
-    check(not h.seen("thrall") and h.seenStore.file=="A11y/seen-otherhero.json", "a new hero starts an empty seen list")
-    avatars={{Uuid={EntityUuid="hero"}}}; h.seenStore=keepStore
+    check(h.seen("thrall") and savedLater({"seen","thrall"}),"what the party sees is remembered, and goes to the save")
+    -- Another save (another game, or an earlier one): its own memory, so this one's names are not given.
+    local keepData=_G.Knowledge.data
+    _G.Knowledge.data={}
+    check(not h.seen("thrall"),"another save starts with its own seen list")
+    _G.Knowledge.data=keepData
     local guide=questRows({questHelp="guide"})
     check(h.storyWanted==true,"guide asks the server for the level's story items")
     local function ids(r) local s={} for _,t in ipairs(r.targets) do s[t.id]=t end return s end
@@ -1229,10 +1235,10 @@ do
     local loose=guide["questrow/story"]
     check(loose and loose.storyRow and #loose.targets==1 and loose.targets[1].id=="story/loose",
         "story items no open quest names have a row of their own, only the ones lying where they were seen")
-    local seen=h.seenStore.rows; h.seenStore.rows={}
+    local seen=_G.Knowledge.data.seen; _G.Knowledge.data.seen={}
     local unseenBody=ids(questRows({questHelp="guide"})["questrow/hrescue"])["trigger/rune"]
     check(unseenBody and unseenBody.name=="body","a body not seen yet is not named")
-    h.seenStore.rows=seen
+    _G.Knowledge.data.seen=seen
     local fogAt=h.fogAt; h.fogAt=function(p) return p[1]<15 end
     check(not ids(questRows({questHelp="guide"})["questrow/hrescue"])["trigger/rune"],"guide leaves out targets on unexplored ground")
     check(ids(questRows({questHelp="lead"})["questrow/hrescue"])["trigger/rune"],"the guide level lists them anywhere on the level")
@@ -1241,7 +1247,7 @@ do
     check(#hints["questrow/hrescue"].targets==0 and not hints["questrow/story"] and h.storyWanted==false,
         "hints keep the map's markers only and stop asking the server")
     h.setFollowed("RES",true)
-    check(questRows()["questrow/hrescue"].followed and reports["A11y/quest-follow.json"],"a followed quest is marked and saved")
+    check(questRows()["questrow/hrescue"].followed and savedLater({"follow","RES"}),"a followed quest is marked and saved")
     h.setFollowed("RES",false)
     check(not questRows()["questrow/hrescue"].followed,"and can be unfollowed")
     check(not questRows({questHelp="lead",range=5})["questrow/story"],"loose story items stay within the scanner range")
@@ -1385,8 +1391,8 @@ do
         regionOf=function(p) return p[1]<50 and 2 or 1 end,
         levelIndex=function() return {door={x=1,y=0,z=0},hatch={x=5,y=0,z=5}} end},{__index=nav})
     h.noteJump({100,0,101},{0,0,1})
-    local saved=reports["A11y/way-back-hero.json"]
-    check(saved and saved.A and saved.A["2"] and saved.A["2"].row==2,"the way back is saved per playthrough, for the island arrived on")
+    local saved=_G.Knowledge.get("wayBack")
+    check(savedLater({"wayBack","A","2"}) and saved.A and saved.A["2"] and saved.A["2"].row==2,"the way back is saved in the save, for the island arrived on")
     local function wayBackRow()
         local back,hatch
         for _,entry in ipairs(h.scan({40,0,40},10,actor,{})) do
@@ -1402,53 +1408,17 @@ do
     -- the cave keeps its own (2026-12-13: one per level, and a save loaded in the cave had none).
     h.noteJump({1,0,1},{100,0,99})
     check(saved.A["1"] and saved.A["1"].row==1 and saved.A["2"].row==2,"leaving the cave leaves the cave's way back alone")
-    local load=Ext.IO.LoadFile
-    Ext.IO.LoadFile=function(name) if name:find("way-back",1,true) then return reports[name] end return load(name) end
-    h.wayBackStore=nil
     check(wayBackRow(),"a save loaded in the cave lists its way back")
-    -- Another hero (a new game) has none of the first one's.
-    avatars={{Uuid={EntityUuid="otherhero"}}}; h.wayBackStore.scene=nil
-    check(not wayBackRow(),"another playthrough has no way back of the first one's")
-    -- The old shared file (one door per level, with its island) is taken over once by the next
-    -- playthrough file written, and emptied; a door the file already has wins.
-    reports["A11y/way-back.json"]={A={row=2,region=2,source={1,0,0}},B={row=7}}
-    avatars={{Uuid={EntityUuid="thirdhero"}}}; h.wayBackStore.scene=nil
-    check(wayBackRow(),"an old way back is taken over into the playthrough")
-    local third=reports["A11y/way-back-thirdhero.json"]
-    check(third and third.A["2"].row==2 and not third.B and reports["A11y/way-back.json"]=="{}",
-        "it is saved at once, a row without its island is left, and the old file is emptied")
-    -- The old file is emptied only after the new one is written, and kept when that fails.
-    local order,save={},Ext.IO.SaveFile
-    Ext.IO.SaveFile=function(name,data) order[#order+1]=name; return false end
-    reports["A11y/way-back.json"]={C={row=2,region=2,source={1,0,0}}}
-    avatars={{Uuid={EntityUuid="fifthhero"}}}; h.wayBackStore.scene=nil
-    wayBackRow()
-    check(#order==1 and order[1]=="A11y/way-back-fifthhero.json" and type(reports["A11y/way-back.json"])=="table",
-        "the old file is kept when the playthrough file could not be written: "..table.concat(order,","))
-    Ext.IO.SaveFile=function(name,data) order[#order+1]=name; return save(name,data) end
-    order={}; avatars={{Uuid={EntityUuid="sixthhero"}}}; h.wayBackStore.scene=nil
-    wayBackRow()
-    check(order[1]=="A11y/way-back-sixthhero.json" and order[2]=="A11y/way-back.json" and reports["A11y/way-back.json"]=="{}",
-        "the playthrough file is written before the old one is emptied: "..table.concat(order,","))
-    Ext.IO.SaveFile=save
-    reports["A11y/way-back.json"]="{}"
-    -- Noted before the avatar is known: kept in memory, and written as soon as it is.
-    avatars={}; h.wayBackStore=nil
-    h.noteJump({100,0,101},{0,0,1})
-    check(not reports["A11y/way-back-.json"],"no file without an avatar")
-    avatars={{Uuid={EntityUuid="fourthhero"}}}; h.wayBackStore.scene=nil
-    wayBackRow()
-    local fourth=reports["A11y/way-back-fourthhero.json"]
-    check(fourth and fourth.A and fourth.A["2"] and fourth.A["2"].row==2,"a way back noted before the avatar is saved once it is known")
+    -- Another save (another game, or one from before the cave) has none of this one's.
+    local keepData=_G.Knowledge.data; _G.Knowledge.data={}
+    check(not wayBackRow(),"another save has no way back of this one's")
+    _G.Knowledge.data=keepData
     -- An arrival on no known island keeps none.
     local regionless=_G.Nav
     _G.Nav=setmetatable({portalTables=function() return {{100,0,100,0,0,0,1,nil},{1,0,0,100,0,100,nil,1}} end},{__index=regionless})
-    local before=fourth.A["nil"]
     h.noteJump({100,0,101},{0,0,1})
-    check(before==nil and fourth.A["nil"]==nil,"an arrival on no island keeps no way back")
+    check(saved.A["nil"]==nil,"an arrival on no island keeps no way back")
     _G.Nav=regionless
-    avatars={{Uuid={EntityUuid="hero"}}}; h.wayBackStore=nil
-    Ext.IO.LoadFile=load
     _G.Nav=nav
 end
 entities.chest=nil
@@ -1464,7 +1434,20 @@ check(gone,"an object picked up is forgotten")
 chest._components["eoc::inventory::MemberComponent"]=nil; chest.InventoryMember=nil; h.visible.chest=wasVisible
 -- The player's own marks, per level, saved at once.
 local mark=h.addMark({1,0,1},"chest")
-check(mark.name=="Mark 1, chest" and reports["A11y/marks-A.json"],"a mark is numbered, named and saved for the level")
+check(mark.name=="Mark 1, chest" and savedLater({"marks","A","rows",mark.id}),"a mark is numbered, named and saved for the level")
+-- Filed under its own id, never the level's whole list (review of the multiplayer branch,
+-- 2026-12-20): a mark set before the save's store came replaced the save's marks, numbered 1.
+check(not savedLater({"marks","A"}),"a mark never files the level's whole list")
+do
+    -- The save's store arrives with a mark 1 already in it, after this player set one.
+    local saved={id="mark/1",name="Mark 1, door",position={5,0,5}}
+    _G.Knowledge.onMessage({cmd="piece",path={"marks","A","rows"},values={["mark/1"]=saved}})
+    check(#h.marks()==2 and h.marks()[1].id~=h.marks()[2].id,"a mark set before the store came keeps beside the save's own")
+    local second=h.addMark({2,0,2})
+    check(second.name=="Mark 2" and second.id~=mark.id and second.id~="mark/1","the next mark is numbered after the highest held, under a new id")
+    check(h.removeMark("mark/1") and savedLater({"marks","A","rows","mark/1"}) and #h.marks()==2,"a save's mark is removed by its own key")
+    check(h.removeMark(second.id) and #h.marks()==1,"and a new one by its id")
+end
 local markRow
 for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.mark then markRow=entry end end
 check(markRow and markRow.kind=="marks" and markRow.id==mark.id and h.resolve(mark.id,actor)==markRow,
@@ -2157,7 +2140,7 @@ do
     check(by.BIG.name=="Localized hbig, unexplored place","with the setting on a place says the game's name: "..tostring(by.BIG.name))
     by=rows(nil,{10,0,10})
     check(not by.BIG and by.POND,"a place stood in is explored, and the place inside it comes up")
-    check(ph.seenStore.places["TST_A/BIG"] and ph.seenStore.places["TST_A/HOME"],"the places stood in are kept with the playthrough")
+    check(_G.Knowledge.get("places")["TST_A/BIG"] and _G.Knowledge.get("places")["TST_A/HOME"],"the places stood in are kept in the save")
     -- Another island: the row stands at the first door on the way, said by what stands there
     -- once the party has seen it.
     local routed=true
@@ -2170,7 +2153,7 @@ do
     by=rows(nil,{10,0,10})
     check(by.door and by.door.entrance and by.door.position[1]==30 and by.door.leads=="entrance",
         "a place on another island is led to its door: "..tostring(by.door and by.door.leads))
-    ph.seenStore.rows.hatch=true
+    _G.Knowledge.get("seen").hatch=true
     by=rows(nil,{10,0,10})
     check(by.door.leads=="entrance: hatch","a door the party has seen is named by what it is: "..tostring(by.door.leads))
     ph.placeVia={}; routed=false
@@ -2178,7 +2161,7 @@ do
     check(by.CAVE and not by.CAVE.entrance and by.CAVE.leads=="no known way in",
         "with no door known the place is still listed, and says so")
     -- Explored on the game's map counts only on an island the party has stood on.
-    ph.seenStore.places={}; ph.fogAt=function() return true end
+    _G.Knowledge.data.places={}; ph.fogAt=function() return true end
     for _,g in ipairs(ph.placeGroupsOf("TST_A")) do g.fog=nil end
     by=rows(nil,{-50,0,-50})
     check(not by.BIG and not by.POND and by.CAVE,"a place explored on the map is not listed, unless it lies on an island never stood on")

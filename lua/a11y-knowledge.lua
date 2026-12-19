@@ -1,0 +1,665 @@
+-- What the layer remembers of a game, kept inside the save (2026-12-19).
+--
+-- Until now every memory was a file on the player's own disk, named by level or by the party's
+-- avatar: the objects seen, the ways out, the marks, the quests heard, the places stood in. A
+-- file does not go back when an earlier save is loaded, so the earlier save heard quest targets
+-- of later play and was offered a way out found only later; and in a multiplayer game each
+-- player's disk held a different memory of the one game. The save is the one record that does
+-- both right: it goes back with a load, it moves with the file when a host hands a save over,
+-- and in a multiplayer game it is the host's, as the party's knowledge is.
+--
+-- The extender writes a mod variable into the save, on the server only (Ext.Vars,
+-- RegisterModVariable; the server's Lua starts fresh with every load). So the server half keeps
+-- the store and is the only writer: a client asks for the whole store once after a load (sent
+-- in pieces below the extender's message limit), keeps its own copy, and sends what it learns
+-- in batches; the server files each batch, writes the variable, and passes it on to the other
+-- players. What the party learns, every player knows, as the game's own map does.
+--
+-- A store is a tree: Knowledge.get("objects", level) is a table, Knowledge.set({"objects",
+-- level, id}, row) files one entry (nil removes it). Names are the stores listed in STORES.
+--
+-- An entry is always one thing, never a whole list (review of the multiplayer branch,
+-- 2026-12-20). The first version let callers file a whole table - all the quests, all the marks
+-- of a level - and a table filed before the store had come from the server was this player's
+-- empty or partial copy, which replaced the save's table on the server and, laid over the store
+-- when it came, on the client too; in a multiplayer game every player heard every quest step
+-- and sent their own whole quest table, overwriting each other. Filed one key at a time, two
+-- writers only ever meet on the same key, and the later wins there alone.
+local M = { channel = "A11yKnowledge", VAR = "A11yKnowledge" }
+M.MOD = (type(ModuleUUID) == "string" and ModuleUUID) or "0541fc3e-d292-4ff9-b352-9e3ab8b09a82"
+-- The stores a client may write, and how deep a path may go.
+M.STORES = { objects = true, marks = true, seen = true, levels = true, places = true, regions = true,
+    wayBack = true, follow = true, quests = true, explored = true }
+M.DEPTH = 4
+M.SEND_MS = 1000         -- a client's batch goes at most this often
+M.HELLO_MS = 5000        -- the whole store is asked again while it has not come
+M.HELLO_TRIES = 12       -- after a minute of asking, ask only every HELLO_SLOW_MS, and say so once
+M.HELLO_SLOW_MS = 60000
+M.WRITE_MS = 1000        -- the server writes the variable at most this often
+M.PIECE = 400000         -- bytes per piece of the whole store and per batch, far below the limit
+M.LIMIT = 1000000        -- the extender drops a message of 0xff000 bytes or more (ExtenderNet.h)
+
+local function soft(fn, ...)
+    local ok, value = pcall(fn, ...)
+    if ok then return value end
+end
+local function clock() return soft(function() return Ext.Utils.MonotonicTime() end) or 0 end
+local function say(text) soft(function() Ext.Utils.Print("[a11y] knowledge: " .. text) end) end
+local function warn(text) soft(function() Ext.Utils.PrintWarning("[a11y] knowledge: " .. text) end) end
+local function stringify(v) return soft(function() return Ext.Json.Stringify(v) end) end
+local function named(path)
+    local parts = {}
+    for i, key in ipairs(type(path) == "table" and path or {}) do parts[i] = tostring(key) end
+    return table.concat(parts, "/")
+end
+
+local function validPath(path)
+    if type(path) ~= "table" or #path < 1 or #path > M.DEPTH or not M.STORES[path[1]] then return false end
+    for i = 1, #path do
+        local key = path[i]
+        if type(key) ~= "string" and type(key) ~= "number" then return false end
+    end
+    return true
+end
+-- Copy src into dst in place: tables the layer already holds stay the tables it holds.
+local function mergeInto(dst, src)
+    for k, v in pairs(src) do
+        if type(v) == "table" and type(dst[k]) == "table" then mergeInto(dst[k], v)
+        elseif type(v) == "table" then local t = {}; mergeInto(t, v); dst[k] = t
+        else dst[k] = v end
+    end
+end
+local function apply(root, path, value)
+    local t = root
+    for i = 1, #path - 1 do
+        local key = path[i]
+        if type(t[key]) ~= "table" then t[key] = {} end
+        t = t[key]
+    end
+    local last = path[#path]
+    if type(value) == "table" then
+        local copy = {}; mergeInto(copy, value); t[last] = copy
+    else
+        t[last] = value
+    end
+end
+M.apply = apply
+
+-- Entries waiting to go, one per path (2026-12-20). The first version kept every entry ever
+-- filed while the store was on its way, and a host without the server half never answered, so
+-- that list grew for as long as the game ran. Kept by path, a newer entry takes the place of
+-- an older one at the same path and moves to the end, so the order a parent and its child were
+-- filed in still holds; the queue can never hold more than the store itself.
+local function pathKey(path)
+    local parts = {}
+    for i = 1, #path do parts[i] = (type(path[i]) == "number" and "#" or "$") .. tostring(path[i]) end
+    return table.concat(parts, "\1")
+end
+local function queue() return { list = {}, at = {}, live = 0 } end
+local function entries(q)
+    local out = {}
+    for _, entry in ipairs(q.list) do if entry then out[#out + 1] = entry end end
+    return out
+end
+local function enqueue(q, entry)
+    local key = pathKey(entry.path)
+    local old = q.at[key]
+    if old then q.list[old] = false; q.live = q.live - 1 end
+    q.list[#q.list + 1] = entry
+    q.at[key] = #q.list
+    q.live = q.live + 1
+    if #q.list > 64 and q.live * 2 < #q.list then
+        local live = entries(q)
+        q.list, q.at = {}, {}
+        for i, e in ipairs(live) do q.list[i] = e; q.at[pathKey(e.path)] = i end
+    end
+end
+-- Entries older than everything held: put first, and dropped where a newer one is held.
+local function enqueueOlder(q, list)
+    local fresh = queue()
+    for _, entry in ipairs(list) do enqueue(fresh, entry) end
+    for _, entry in ipairs(entries(q)) do enqueue(fresh, entry) end
+    q.list, q.at, q.live = fresh.list, fresh.at, fresh.live
+end
+
+-- Client --------------------------------------------------------------------------------------
+M.data = {}
+M.pending = queue()
+M.sinceHello = queue()
+M.ready = false
+M.token = nil
+M.asked = 0
+
+--- The table at a path, made empty when it is not there yet (made here only, not sent).
+function M.get(...)
+    local t = M.data
+    for i = 1, select("#", ...) do
+        local key = select(i, ...)
+        if type(t[key]) ~= "table" then t[key] = {} end
+        t = t[key]
+    end
+    return t
+end
+
+--- File one entry: kept here at once, sent with the next batch.
+---
+--- The one way into the store from this computer: anything brought in from elsewhere later (the
+--- old files in Script Extender/A11y, if they are ever read once more) comes through here too.
+function M.set(path, value)
+    if not validPath(path) then return false end
+    apply(M.data, path, value)
+    local entry = { path = path, value = value }
+    enqueue(M.pending, entry)
+    if not M.ready then enqueue(M.sinceHello, entry) end
+    return true
+end
+
+--- What is filed and not yet sent, oldest first.
+function M.unsent() return entries(M.pending) end
+
+local function post(msg)
+    local body = stringify(msg)
+    return body ~= nil and soft(function() Ext.Net.PostMessageToServer(M.channel, body); return true end) == true
+end
+
+--- Send what is pending, at most once in SEND_MS unless forced.
+---
+--- In messages below PIECE (2026-12-20). The extender drops a message at its limit with a line
+--- in its own log and returns as if it had been sent, so one large batch - the first seconds of
+--- a level, every object and every place - was lost whole and never tried again. And an entry
+--- JSON cannot take (a value of a kind it does not write) made every batch fail to stringify,
+--- so nothing was sent again until the game closed. Each entry is now written on its own first:
+--- one that cannot be is dropped with its path named, the others go.
+function M.flush(force)
+    if M.pending.live == 0 then return end
+    local now = clock()
+    if not force and M.sentAt and now - M.sentAt < M.SEND_MS then return end
+    local chunks, chunk, size = {}, {}, 0
+    for _, entry in ipairs(entries(M.pending)) do
+        local body = stringify(entry)
+        if body == nil then
+            warn("an entry at " .. named(entry.path) .. " cannot be written as JSON and is dropped")
+        elseif #body >= M.LIMIT then
+            warn("an entry at " .. named(entry.path) .. " is " .. #body .. " bytes, over the message limit, and is dropped")
+        else
+            if size + #body > M.PIECE and #chunk > 0 then chunks[#chunks + 1] = chunk; chunk, size = {}, 0 end
+            chunk[#chunk + 1] = entry
+            size = size + #body
+        end
+    end
+    if #chunk > 0 then chunks[#chunks + 1] = chunk end
+    for i, list in ipairs(chunks) do
+        if not post({ cmd = "set", list = list, token = M.token }) then
+            -- Not sent: this and the rest stay for the next time.
+            local rest = queue()
+            for j = i, #chunks do for _, entry in ipairs(chunks[j]) do enqueue(rest, entry) end end
+            M.pending = rest
+            return
+        end
+    end
+    M.pending = queue()
+    M.sentAt = now
+    if M.importWaiting then M.importSent() end
+end
+
+function M.hello()
+    M.helloAt = clock()
+    M.asked = M.asked + 1
+    if M.asked == M.HELLO_TRIES and not M.toldSilent then
+        -- A host without the server half, or on a build before it, never answers (2026-12-20).
+        -- What this player learns stays in this copy for this session; the asking goes on slowly.
+        M.toldSilent = true
+        warn("the save's store has not come after " .. M.HELLO_TRIES .. " questions; is the host's"
+            .. " server half running? Asking every " .. math.floor(M.HELLO_SLOW_MS / 1000) .. " s now")
+    end
+    post({ cmd = "hello", token = M.token })
+end
+
+function M.onMessage(payload)
+    local msg = type(payload) == "table" and payload or soft(function() return Ext.Json.Parse(payload) end)
+    if type(msg) ~= "table" then return end
+    if msg.cmd == "piece" then
+        if type(msg.path) ~= "table" or not (#msg.path == 0 or validPath(msg.path)) then
+            warn("a piece of the store at " .. named(msg.path) .. " has no place here and is not kept")
+            return
+        end
+        -- A piece of the whole store: merged where the layer may already hold the table.
+        local t = M.data
+        for _, key in ipairs(msg.path) do
+            if type(t[key]) ~= "table" then t[key] = {} end
+            t = t[key]
+        end
+        if type(msg.values) == "table" then mergeInto(t, msg.values) end
+    elseif msg.cmd == "ready" then
+        -- What this player learnt while the store was on its way is newer than the save's copy.
+        for _, entry in ipairs(entries(M.sinceHello)) do apply(M.data, entry.path, entry.value) end
+        M.sinceHello = queue()
+        M.ready, M.asked = true, 0
+        if not M.importChecked then M.importChecked = true; soft(M.importOld) end
+    elseif msg.cmd == "again" and msg.token == M.token then
+        -- The server does not know this player (its Lua began again, 2026-12-20): the batch it
+        -- refused comes back, goes first, and is sent again once the store has come anew.
+        local back = {}
+        for _, entry in ipairs(type(msg.list) == "table" and msg.list or {}) do
+            if type(entry) == "table" and validPath(entry.path) then back[#back + 1] = entry end
+        end
+        enqueueOlder(M.pending, back)
+        enqueueOlder(M.sinceHello, back)
+        if M.ready then
+            M.ready = false
+            say("the server asked for a new hello; " .. #back .. " entries go again")
+            M.hello()
+        end
+    elseif msg.cmd == "set" and msg.token ~= M.token and type(msg.list) == "table" then
+        -- Another player's batch.
+        for _, entry in ipairs(msg.list) do
+            if type(entry) == "table" and validPath(entry.path) then apply(M.data, entry.path, entry.value) end
+        end
+    end
+end
+
+-- The old files, copied once into a save (2026-12-20) ----------------------------------------
+-- Until this change every memory was a file in Script Extender/A11y on the player's computer.
+-- So an update does not start everyone from nothing, the first save loaded after it takes them
+-- in, once per computer: the user's decision, on the assumption that nobody has several
+-- playthroughs yet, so every file is taken whatever avatar or level it was kept for. What the
+-- save already holds wins. The files stay where they are, never read again once
+-- knowledge-imported.json says they were sent; that flag keeps a second save from taking them
+-- too. This exists for the update that brings the change, and can be deleted a couple of
+-- releases later, with its call in onMessage and in flush.
+M.IMPORT_FLAG = "A11y/knowledge-imported.json"
+local OLD_FIXED = { "quest_state.json", "quest-follow.json", "way-back.json", "explored.json" }
+local function readOld(name)
+    local body = soft(function() return Ext.IO.LoadFile("A11y/" .. name) end)
+    if type(body) ~= "string" or body == "" then return nil end
+    local t = soft(function() return Ext.Json.Parse(body) end)
+    return type(t) == "table" and t or nil
+end
+local function oldFiles()
+    local names, seen = {}, {}
+    local function add(name)
+        if type(name) == "string" and not seen[name] then seen[name] = true; names[#names + 1] = name end
+    end
+    local found = soft(function() return Ext.IO.FindFiles("A11y", "*.json") end)
+    local n = soft(function() return #found end)
+    -- The per-level and per-avatar files are found only by listing the folder.
+    if n == nil then return nil end
+    for i = 1, n do add(soft(function() return found[i] end)) end
+    for _, name in ipairs(OLD_FIXED) do add(name) end
+    return names
+end
+local function heldAt(path)
+    local t = M.data
+    for i = 1, #path do
+        if type(t) ~= "table" then return nil end
+        t = t[path[i]]
+    end
+    return t
+end
+--- Every old file as entries of the store, counted by kind.
+function M.oldEntries()
+    local out = {}
+    local function add(kind, path, value)
+        if value == nil or not validPath(path) then return end
+        out[#out + 1] = { kind = kind, path = path, value = value }
+    end
+    local function keys(kind, store, t)
+        for k, v in pairs(type(t) == "table" and t or {}) do if v then add(kind, { store, tostring(k) }, true) end end
+    end
+    local files, names = 0, oldFiles()
+    if names == nil then return nil end
+    for _, name in ipairs(names) do
+        local level = name:match("^marks%-(.+)%.json$")
+        local seenOf = name:match("^seen%-(.+)%.json$")
+        local wayOf = name:match("^way%-back%-(.+)%.json$")
+        local quests = name == "quest_state.json" or name:match("^quests%-.+%.json$") ~= nil
+        -- Only the memory's own files are read; settings and logs beside them are not.
+        local ours = level or seenOf or wayOf or quests or name == "quest-follow.json" or name == "way-back.json"
+            or name == "explored.json"
+        local t = ours and readOld(name) or nil
+        if t then files = files + 1 end
+        if not t then
+        elseif level then
+            -- {next, rows = {{id = "mark/3", name, position}}}: each its own row, numbered as it was.
+            for i, row in pairs(type(t.rows) == "table" and t.rows or {}) do
+                if type(row) == "table" and type(row.position) == "table" then
+                    local number = tonumber(row.number) or tonumber(type(row.id) == "string" and row.id:match("^mark/(%d+)$")) or i
+                    local id = "mark/" .. tostring(number) .. "-old"
+                    add("marks", { "marks", level, "rows", id }, { id = id, number = number, name = row.name, position = row.position })
+                end
+            end
+        elseif seenOf and seenOf:match("^%x+%-%x+%-%x+%-%x+%-%x+$") then
+            -- Per avatar: everything in sight, the levels, places and islands stood in.
+            keys("seen", "seen", t.rows); keys("levels", "levels", t.levels)
+            keys("places", "places", t.places); keys("regions", "regions", t.regions)
+        elseif seenOf then
+            -- Per level: the remembered objects, by id.
+            for id, row in pairs(type(t.rows) == "table" and t.rows or {}) do
+                if type(row) == "table" then add("objects", { "objects", seenOf, "rows", tostring(id) }, row) end
+            end
+        elseif quests then
+            for key, entry in pairs(type(t.quests) == "table" and t.quests or {}) do
+                if type(entry) == "table" then add("quests", { "quests", "quests", tostring(key) }, entry) end
+            end
+            if type(t.last) == "string" then add("quests", { "quests", "last" }, t.last) end
+        elseif name == "quest-follow.json" then
+            keys("follow", "follow", t.quests)
+        elseif wayOf then
+            -- Per playthrough: {level = {island = {row, source}}}.
+            for lvl, islands in pairs(t) do
+                for island, back in pairs(type(islands) == "table" and islands or {}) do
+                    if type(back) == "table" and type(back.row) == "number" then
+                        add("wayBack", { "wayBack", tostring(lvl), tostring(island) }, { row = back.row, source = back.source })
+                    end
+                end
+            end
+        elseif name == "way-back.json" then
+            -- The oldest: one door per level, with its island.
+            for lvl, back in pairs(t) do
+                if type(back) == "table" and back.region ~= nil and type(back.row) == "number" then
+                    add("wayBack", { "wayBack", tostring(lvl), tostring(back.region) }, { row = back.row, source = back.source })
+                end
+            end
+        elseif name == "explored.json" then
+            keys("explored", "explored", t)
+        end
+    end
+    return out, files
+end
+-- Only the host's computer copies: a guest's files were kept in the guest's own games, never in
+-- the save the host has loaded (review of the multiplayer branch, 2026-12-20). A guest's files
+-- stay unread and unflagged, for the guest's own next game as host or alone.
+function M.importOld()
+    local host = soft(function() return Ext.Net.IsHost() end)
+    if host == false then
+        say("the old files on this computer are not copied: this computer is a guest in another player's game")
+        return false
+    end
+    local flag = soft(function() return Ext.IO.LoadFile(M.IMPORT_FLAG) end)
+    if type(flag) == "string" and flag ~= "" then return false end
+    local list, files = M.oldEntries()
+    if list == nil then
+        warn("the folder A11y cannot be listed (Ext.IO.FindFiles); the old files are not copied, and are offered again next load")
+        return false
+    end
+    local counts, total = {}, 0
+    for _, entry in ipairs(list) do
+        if heldAt(entry.path) == nil and M.set(entry.path, entry.value) then
+            counts[entry.kind] = (counts[entry.kind] or 0) + 1
+            total = total + 1
+        end
+    end
+    M.importCounts, M.importTotal, M.importWaiting = counts, total, true
+    local parts = {}
+    for kind, n in pairs(counts) do parts[#parts + 1] = kind .. " " .. n end
+    table.sort(parts)
+    say("the old files on this computer: " .. files .. " read, " .. total .. " entries copied into this save"
+        .. (#parts > 0 and (" (" .. table.concat(parts, ", ") .. ")") or ""))
+    M.flush(true)
+    -- Nothing to send (no old files, or the save held all of it): done at once.
+    if M.importWaiting and M.pending.live == 0 then M.importSent() end
+    return true
+end
+--- The import's entries are sent: the flag is written, and the player told once.
+function M.importSent()
+    M.importWaiting = false
+    local written = soft(function()
+        return Ext.IO.SaveFile(M.IMPORT_FLAG, Ext.Json.Stringify({ entries = M.importTotal or 0, kinds = M.importCounts or {} }))
+    end)
+    if written == false or written == nil then warn("the flag " .. M.IMPORT_FLAG .. " could not be written; the old files will be offered to the next save too") end
+    if (M.importTotal or 0) > 0 then
+        local text = (_G.Lang and _G.Lang.t("KnowledgeImported", "Memory from before the update copied into this save"))
+            or "Memory from before the update copied into this save"
+        soft(function() _G.A11y.say(text, false) end)
+    end
+end
+
+function M.tick()
+    M.flush()
+    if not M.ready then
+        local wait = M.asked >= M.HELLO_TRIES and M.HELLO_SLOW_MS or M.HELLO_MS
+        if not M.helloAt or clock() - M.helloAt >= wait then M.hello() end
+    end
+end
+
+function M.start()
+    M.token = M.token or (tostring(clock()) .. "-" .. tostring(math.random(1, 1e9)))
+    if _G.A11Y_KNOWLEDGE_NET then soft(function() Ext.Events.NetMessage:Unsubscribe(_G.A11Y_KNOWLEDGE_NET) end) end
+    if _G.A11Y_KNOWLEDGE_TICK then soft(function() Ext.Events.Tick:Unsubscribe(_G.A11Y_KNOWLEDGE_TICK) end) end
+    if _G.A11Y_KNOWLEDGE_STATE then soft(function() Ext.Events.GameStateChanged:Unsubscribe(_G.A11Y_KNOWLEDGE_STATE) end) end
+    _G.A11Y_KNOWLEDGE_NET = Ext.Events.NetMessage:Subscribe(function(e)
+        if soft(function() return e.Channel end) ~= M.channel then return end
+        M.onMessage(soft(function() return e.Payload end))
+    end)
+    _G.A11Y_KNOWLEDGE_TICK = Ext.Events.Tick:Subscribe(function() soft(M.tick) end)
+    -- A save or a load: what waits for the next second goes now (2026-12-20), as the log's
+    -- buffer does (a11y-log). Whether a batch sent as the client enters "Save" reaches the
+    -- server before it writes the file only the game can tell.
+    _G.A11Y_KNOWLEDGE_STATE = soft(function()
+        return Ext.Events.GameStateChanged:Subscribe(function() soft(M.flush, true) end)
+    end)
+    M.hello()
+    return true
+end
+
+-- Server --------------------------------------------------------------------------------------
+--- Registered while the module loads: the extender reads a mod variable out of the save only
+--- when it is known before the session loads. On the server only, and persistent.
+function M.register()
+    return soft(function()
+        Ext.Vars.RegisterModVariable(M.MOD, M.VAR, { Server = true, Client = false, Persistent = true })
+        return true
+    end) == true
+end
+
+local function vars() return soft(function() return Ext.Vars.GetModVariables(M.MOD) end) end
+function M.store()
+    if M.saved == nil then
+        local held = soft(function() return vars()[M.VAR] end)
+        M.saved = {}
+        if type(held) == "table" then mergeInto(M.saved, held) end
+    end
+    return M.saved
+end
+function M.write()
+    local v = vars()
+    if not v then return false end
+    return soft(function() v[M.VAR] = M.saved; return true end) == true
+end
+--- Write the variable if a batch changed the store, at most once in WRITE_MS unless forced.
+---
+--- The first version assigned the variable after every batch. The extender writes nothing then:
+--- an assigned table marks the cached variable changed, and on the next tick
+--- (CachedModVariableManager::Flush from State::OnUpdate) the whole table is turned into JSON
+--- once - again for every assignment, since a table always counts as changed (LikelyChanged).
+--- With four players each sending a batch a second, that was the whole store four times a
+--- second (review of the multiplayer branch, 2026-12-20). Now a batch marks the store and the
+--- write follows within WRITE_MS, from the server's tick; and before a save, as the server's
+--- game state turns to Save, it is written at once, so a save never misses the last second. The
+--- extender turns a changed variable into JSON before it writes the save (SavegameVisit flushes
+--- the cache first).
+function M.writeDue(force)
+    if not M.dirty then return true end
+    local now = clock()
+    if not force and M.writtenAt and now - M.writtenAt < M.WRITE_MS then return true end
+    if not M.write() then
+        if not M.writeWarned then M.writeWarned = true; warn("the save's store could not be written") end
+        return false
+    end
+    M.dirty, M.writtenAt = false, now
+    return true
+end
+
+-- Sends one message to one player, unless it cannot be written or is too large to go: the
+-- extender drops a message at its limit with a line in its own log and no error (Net.inl
+-- BuildMessage), so the size is checked here and the loss named in ours.
+local function send(user, msg, path)
+    local body = stringify(msg)
+    if body == nil then
+        warn("the store at " .. named(path) .. " cannot be written as JSON and is not sent")
+        return 0
+    end
+    if #body >= M.LIMIT then
+        warn("the store at " .. named(path) .. " is " .. #body .. " bytes, over the message limit, and is not sent")
+        return 0
+    end
+    soft(function() Ext.Net.PostMessageToUser(user, M.channel, body) end)
+    return #body
+end
+-- About how many bytes of JSON a value takes, every table's size kept in sizes: worked out
+-- once for the whole store (2026-12-20; the first version turned each table into JSON again at
+-- every level it went down, and counted a plain value as its key alone).
+local function sizeOf(v, sizes)
+    if type(v) ~= "table" then return #tostring(v) + 2 end
+    local n = 2
+    for k, x in pairs(v) do n = n + #tostring(k) + 4 + sizeOf(x, sizes) end
+    sizes[v] = n
+    return n
+end
+-- The whole store to one player, in pieces: a table too large for one message is sent key by
+-- key, its plain values gathered into pieces and its tables sent the same way. A table at the
+-- deepest path a client takes (DEPTH) is one entry and goes whole: a path one longer would be
+-- refused there (2026-12-20: it was, in silence).
+local function sendTable(user, path, t, sizes)
+    if sizes[t] <= M.PIECE or #path >= M.DEPTH then return send(user, { cmd = "piece", path = path, values = t }, path) end
+    local piece, size, sent = {}, 0, 0
+    for k, v in pairs(t) do
+        local child = {}
+        for i, key in ipairs(path) do child[i] = key end
+        child[#child + 1] = k
+        if type(v) == "table" then
+            sent = sent + sendTable(user, child, v, sizes)
+        else
+            local n = #tostring(k) + 4 + sizeOf(v, sizes)
+            if size + n > M.PIECE and next(piece) then
+                sent = sent + send(user, { cmd = "piece", path = path, values = piece }, path); piece, size = {}, 0
+            end
+            piece[k] = v; size = size + n
+        end
+    end
+    if next(piece) then sent = sent + send(user, { cmd = "piece", path = path, values = piece }, path) end
+    return sent
+end
+local function sendStore(user, store)
+    local sizes = {}
+    sizeOf(store, sizes)
+    return sendTable(user, {}, store, sizes)
+end
+
+-- The save's variable is read only once the session has loaded. Before the session loads the
+-- extender does not know the module (ModVariableManager::OnSessionLoading builds the index of
+-- loaded modules; GetModVariables before that fails "Module ... is not loaded"), and the save's
+-- values arrive only when the save file is read (ModVariableManager::SavegameVisit empties every
+-- mod's variables, ClearVars, and fills them from the file), between the two and SessionLoaded.
+-- A client's first question can arrive before that, and a store read then was empty, kept, and
+-- written back over the save's (heard 2026-12-19: 56 bytes after a reload). The first version
+-- said the extender empties the variables as the session starts loading
+-- (ExtensionStateBase::OnGameSessionLoading); it rebuilds the module index there, and the
+-- emptying is the save's read (review of the multiplayer branch, 2026-12-20). Until then
+-- questions and batches wait, in order, and a player asking again while waiting is answered once.
+M.loaded = false
+M.waiting = {}
+M.waitingHello = {}
+-- The players that said hello to this server's Lua, by token: only their batches are filed.
+M.hellos = {}
+local function running()
+    return soft(function() return Ext.Utils.GetGameState() end) == "Running"
+end
+function M.sessionLoaded()
+    M.saved, M.loaded = nil, true
+    local waiting = M.waiting
+    M.waiting, M.waitingHello = {}, {}
+    local held = M.store()
+    local bytes = #(stringify(held) or "")
+    say("the save's store read after loading (" .. bytes .. " bytes), " .. #waiting .. " waiting")
+    for _, w in ipairs(waiting) do M.serve(w.user, w.msg) end
+end
+
+function M.serve(user, payload)
+    local msg = type(payload) == "table" and payload or soft(function() return Ext.Json.Parse(payload) end)
+    if type(msg) ~= "table" or user == nil then return end
+    if not M.loaded then
+        if not running() then
+            local again = msg.cmd == "hello" and tostring(user) .. "/" .. tostring(msg.token)
+            if again and M.waitingHello[again] then return end
+            if again then M.waitingHello[again] = true end
+            M.waiting[#M.waiting + 1] = { user = user, msg = msg }
+            return
+        end
+        M.loaded = true
+    end
+    if msg.cmd == "hello" then
+        if msg.token ~= nil then M.hellos[msg.token] = true end
+        local bytes = sendStore(user, M.store())
+        send(user, { cmd = "ready" })
+        say("the save's store sent to player " .. tostring(user) .. " (" .. bytes .. " bytes)")
+    elseif msg.cmd == "set" and type(msg.list) == "table" then
+        -- Only from a player that said hello to this Lua (2026-12-20). A batch sent in the last
+        -- second of one session arrived in the next, after a load, and was filed into the newly
+        -- loaded save: a client's Lua begins again with the load too and says hello under a new
+        -- token, so a token this server has not heard is from before. Refused, it goes back to
+        -- the sender; a client still holding that token (only this Lua began again) sends it
+        -- once more after a new hello, and a client that began again does not know the token.
+        if msg.token == nil or not M.hellos[msg.token] then
+            say("a batch of " .. #msg.list .. " entries from player " .. tostring(user)
+                .. " under a token this session has not heard is not filed")
+            send(user, { cmd = "again", token = msg.token, list = msg.list })
+            return
+        end
+        local store, kept = M.store(), {}
+        for _, entry in ipairs(msg.list) do
+            if type(entry) == "table" and validPath(entry.path) then
+                apply(store, entry.path, entry.value)
+                kept[#kept + 1] = entry
+            end
+        end
+        if #kept == 0 then return end
+        M.dirty = true
+        if M.writeDue() and not M.wroteOnce and not M.dirty then
+            M.wroteOnce = true
+            local bytes = #(stringify(store) or "")
+            say("first batch from player " .. tostring(user) .. " filed (" .. #kept
+                .. " entries), the save's store is " .. bytes .. " bytes")
+        end
+        local body = stringify({ cmd = "set", list = kept, token = msg.token })
+        if body then soft(function() Ext.Net.BroadcastMessage(M.channel, body) end) end
+    end
+end
+
+--- The server's tick: a write that waited for WRITE_MS is done.
+function M.serverTick() M.writeDue() end
+--- The server's game state changed: before a save, and before the session goes, write at once.
+function M.stateChanged(to)
+    if to ~= "Save" and to ~= "UnloadSession" then return end
+    local due = M.dirty
+    if M.writeDue(true) and due and not M.toldSave then
+        M.toldSave = true
+        say("the save's store written as the game turned to " .. to)
+    end
+end
+
+function M.listen()
+    if _G.A11Y_KNOWLEDGE_LOADED then soft(function() Ext.Events.SessionLoaded:Unsubscribe(_G.A11Y_KNOWLEDGE_LOADED) end) end
+    _G.A11Y_KNOWLEDGE_LOADED = soft(function() return Ext.Events.SessionLoaded:Subscribe(function() M.sessionLoaded() end) end)
+    -- Loaded again into a running game (a Lua push): the session is there already.
+    if running() then M.loaded = true end
+    if _G.A11Y_KNOWLEDGE_SERVER_TICK then soft(function() Ext.Events.Tick:Unsubscribe(_G.A11Y_KNOWLEDGE_SERVER_TICK) end) end
+    _G.A11Y_KNOWLEDGE_SERVER_TICK = soft(function() return Ext.Events.Tick:Subscribe(function() soft(M.serverTick) end) end)
+    if _G.A11Y_KNOWLEDGE_SERVER_STATE then
+        soft(function() Ext.Events.GameStateChanged:Unsubscribe(_G.A11Y_KNOWLEDGE_SERVER_STATE) end)
+    end
+    -- The state is an extender enum: its name through tostring, never compared with a string.
+    _G.A11Y_KNOWLEDGE_SERVER_STATE = soft(function()
+        return Ext.Events.GameStateChanged:Subscribe(function(e)
+            soft(M.stateChanged, soft(function() return tostring(e.ToState) end))
+        end)
+    end)
+    if _G.A11Y_KNOWLEDGE_SERVER then soft(function() Ext.Events.NetMessage:Unsubscribe(_G.A11Y_KNOWLEDGE_SERVER) end) end
+    _G.A11Y_KNOWLEDGE_SERVER = Ext.Events.NetMessage:Subscribe(function(e)
+        if soft(function() return e.Channel end) ~= M.channel then return end
+        M.serve(soft(function() return e.UserID end), soft(function() return e.Payload end))
+    end)
+    return _G.A11Y_KNOWLEDGE_SERVER ~= nil
+end
+
+return M

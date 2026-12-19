@@ -38,6 +38,8 @@ local ORDER = {
     { name = "a11y-portaldata", global = "PortalData", optional = true },
     { name = "a11y-rcdata",    global = "ReadyData",  optional = true },
     { name = "a11y-glossarydata", global = "GlossaryData", optional = true },
+    -- What the layer remembers of a game, kept in the save through the server half.
+    { name = "a11y-knowledge", global = "Knowledge" },
     { name = "a11y-menu",      global = "A11y"      },
     { name = "a11y-nav",       global = "Nav"       },
     { name = "a11y-pad",       global = "Pad"       },
@@ -235,6 +237,10 @@ local function startLayer()
         return false
     end
     Ext.Speech.Refresh()
+    if G.Knowledge then
+        local knowOk, knowError = pcall(G.Knowledge.start)
+        if not knowOk then Ext.Utils.PrintError("[a11y] knowledge start: " .. tostring(knowError)) end
+    end
     if G.StartupReader then
         local ok, result = pcall(G.StartupReader.start)
         if not ok or result ~= true then

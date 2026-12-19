@@ -1294,4 +1294,5 @@
   <content contentuid="BG3AccessLiftLowerEnd" version="1">extrémité basse</content>
   <content contentuid="BG3AccessLiftUpperEnd" version="1">extrémité haute</content>
   <content contentuid="BG3AccessLiftOnPlatform" version="1">sur la plateforme</content>
+  <content contentuid="BG3AccessKnowledgeImported" version="1">Mémoire d'avant la mise à jour copiée dans cette sauvegarde</content>
 </contentList>

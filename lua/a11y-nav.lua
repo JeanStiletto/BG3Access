@@ -931,38 +931,17 @@ end
 -- not in place names.
 --
 -- Visiting is tracked here rather than read: the character's position is known every tick, so
--- an anchor the player has stood near is marked and kept in a file, which is what makes the
--- list shrink as the level is explored - and survive the save-load that wipes the Lua state.
+-- an anchor the player has stood near is marked and kept in the save (a11y-knowledge), which is
+-- what makes the list shrink as the level is explored - and go back with an earlier save.
 
 M.anchors = nil
 M.anchorsAt = 0
-M.visited = nil
-M.visitedDirty = false
 M.VISIT_M = 25              -- standing this close counts as having been there
 M.EXPLORE_MAX = 600         -- further than this is another part of the act, not a direction
 M.EXPLORE_STEP = 20         -- one walk toward an anchor; exploring is many of these
-M.EXPLORE_FILE = "A11y/explored.json"
 
-local function visitedLoad()
-    if M.visited ~= nil then return M.visited end
-    M.visited = {}
-    local body = soft(Ext.IO.LoadFile, M.EXPLORE_FILE)
-    if type(body) == "string" and #body > 0 then
-        local t = soft(Ext.Json.Parse, body)
-        if type(t) == "table" then
-            for k, v in pairs(t) do if v then M.visited[tostring(k)] = true end end
-        end
-    end
-    return M.visited
-end
-
-local function visitedSave()
-    if not M.visitedDirty then return end
-    M.visitedDirty = false
-    local body = soft(Ext.Json.Stringify, M.visited or {})
-    if body ~= nil then soft(Ext.IO.SaveFile, M.EXPLORE_FILE, body) end
-end
-M.visitedSave = visitedSave
+local function visitedLoad() return _G.Knowledge.get("explored") end
+local function visit(key) _G.Knowledge.set({ "explored", tostring(key) }, true) end
 
 --- The anchors of this level: the map's own regions, as points in the world.
 ---
@@ -1031,13 +1010,11 @@ function M.exploreMark()
         if not visited[a.guid] then
             local dx, dz = a.pos[1] - pos[1], a.pos[3] - pos[3]
             if (dx * dx + dz * dz) <= (M.VISIT_M * M.VISIT_M) then
-                visited[a.guid] = true
-                M.visitedDirty = true
+                visit(a.guid)
                 n = n + 1
             end
         end
     end
-    if n > 0 then visitedSave() end
     return n
 end
 
@@ -1673,12 +1650,10 @@ function M.placeMark(pos)
         local row = rows[i]
         local key = placeKey(lv, row[1])
         if not visited[key] and inPlace(row, pos) then
-            visited[key] = true
-            M.visitedDirty = true
+            visit(key)
             n = n + 1
         end
     end
-    if n > 0 then visitedSave() end
     return n
 end
 
@@ -3525,27 +3500,11 @@ end
 --- `last` is which quest was seen most recently, for the callers that want one answer rather
 --- than a list - questTick and the single-objective wording.
 ---
---- One file per playthrough, named by the party's avatar as the remembered objects are
---- (A11y/quests-<avatar>.json). Until 2026-12-13 it was one file for every save, and loading a
---- story save spoke the last quest of a Trials of Tav save: Gale's "Найти Сердце Абсолют", an
---- objective from far ahead in the story. While a load has no avatar yet, what is heard is kept
---- in memory and folded into the playthrough's file once the avatar is known. The old shared
---- file (A11y/quest_state.json) is no longer read.
-M.QUEST_PREFIX = "A11y/quests-"
-M.questStore = nil
-
---- The playthrough's key: the lowest UUID carrying the game's Avatar component, or nil while a
---- load is still building the party. An origin hero has the same UUID in every game and shares
---- the file, as the remembered objects do.
-function M.questKey()
-    local ids = {}
-    for _, e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("Avatar") end) or {}) do
-        local id = soft(function() return e.Uuid.EntityUuid end)
-        if id ~= nil then ids[#ids + 1] = tostring(id) end
-    end
-    table.sort(ids)
-    return ids[1]
-end
+--- Kept in the save (a11y-knowledge, 2026-12-19), so it goes back with an earlier save. Until
+--- 2026-12-13 it was one file for every save, and loading a story save spoke the last quest of a
+--- Trials of Tav save: Gale's "Найти Сердце Абсолют", an objective from far ahead in the story;
+--- then one file per playthrough, which an earlier save of the same playthrough still shared.
+--- The old files (A11y/quest_state.json, A11y/quests-<avatar>.json) are no longer read.
 M.questFoldAt = nil
 M.savedWarned = false
 
@@ -3554,32 +3513,25 @@ M.savedWarned = false
 --- only the field is. The same trap `contentsOf` carries a note about further up; it cost a
 --- live "attempt to call a nil value (global 'questRecall')" here before it was seen.
 function M.questStoreLoad()
-    local held = M.questStore
-    if held ~= nil and held.file ~= nil then return held end
-    local key = M.questKey()
-    if key == nil then
-        -- No avatar yet: a store in memory only, asked again on the next call.
-        if held == nil then held = { last = nil, quests = {} }; M.questStore = held end
-        return held
-    end
-    local file = M.QUEST_PREFIX .. key .. ".json"
-    local raw = soft(function() return Ext.IO.LoadFile(file) end)
-    local t = (type(raw) == "string" and raw ~= "") and soft(function() return Ext.Json.Parse(raw) end) or nil
-    if type(t) ~= "table" or type(t.quests) ~= "table" then t = { last = nil, quests = {} } end
-    t.file = file
-    M.questStore = t
-    if held ~= nil and next(held.quests) ~= nil then
-        for k, entry in pairs(held.quests) do t.quests[k] = entry end
-        if held.last ~= nil then t.last = held.last end
-        M.questStoreSave()
-    end
+    local t = _G.Knowledge.get("quests")
+    if type(t.quests) ~= "table" then t.quests = {} end
     return t
 end
 
-function M.questStoreSave()
-    local s = M.questStore
-    if s == nil or s.file == nil then return end
-    soft(function() Ext.IO.SaveFile(s.file, Ext.Json.Stringify({ last = s.last, quests = s.quests })) end)
+--- After the store changed: `last`, and the quests filed or removed under the keys given, go
+--- to the save.
+---
+--- One quest at a time (review of the multiplayer branch, 2026-12-20). The first version sent
+--- the whole `quests` table, and a table sent before the save's store had come was this
+--- player's empty copy, which replaced the save's quests; in a multiplayer game every player
+--- hears each QuestUpdate and every player sent their own whole table over the others'.
+function M.questStoreSave(...)
+    local s = M.questStoreLoad()
+    _G.Knowledge.set({ "quests", "last" }, s.last)
+    for i = 1, select("#", ...) do
+        local key = select(i, ...)
+        if key ~= nil then _G.Knowledge.set({ "quests", "quests", key }, s.quests[key]) end
+    end
 end
 
 --- Under which key a quest with this title is already filed, or the title itself.
@@ -3622,14 +3574,14 @@ function M.questFold()
         if store.quests[key] ~= nil then
             store.quests[key] = nil
             if store.last == key then store.last = nil end
-            M.questStoreSave()
+            M.questStoreSave(key)
         end
         return
     end
 
     store.quests[key] = { title = title, tasks = rows }
     store.last = key
-    M.questStoreSave()
+    M.questStoreSave(key)
 end
 
 --- The one task, for the callers that want one: the last quest the journal showed.
@@ -3694,10 +3646,11 @@ function M.questStep(quest, step)
     local store = M.questStoreLoad()
     -- Filed under the quest id, which is the one name for it that is unique. A row the journal
     -- half already made under the title is taken over rather than left to sit beside this one.
-    if quest ~= title and store.quests[title] ~= nil then store.quests[title] = nil end
+    local taken = quest ~= title and store.quests[title] ~= nil and title or nil
+    if taken then store.quests[title] = nil end
     store.quests[quest] = { title = title, tasks = { { handle = handle, text = L(handle) } } }
     store.last = quest
-    M.questStoreSave()
+    M.questStoreSave(quest, taken)
     _P("[nav] quest " .. tostring(quest) .. " -> " .. tostring(step) .. " -> " .. oid)
     return true
 end
