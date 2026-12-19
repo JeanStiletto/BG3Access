@@ -600,5 +600,147 @@ do
     for k, v in pairs(saved) do Host[k] = v end
 end
 
+-- Multiplayer (2026-12-19): the lobby and the character assignment are read from their models,
+-- on the keyboard page and on the pad twin; the server list is a generic page with a ListView
+-- and a text box. From the Patch 8 hotfix 10 XAML; nothing here ran in the game.
+do
+    local readyCommand, inviteCommand, kickCommand = node("Cmd"), node("Cmd"), node("Cmd")
+    local me = node("VMPlayer", { Name = "Fabian", IsLocalPLayer = true })
+    local alex = node("VMPlayer", { Name = "Alex" })
+    local hostSlot = node("VMSlot", { SlotIndex = 1, State = "Taken", IsHost = true, IsReady = false, Player = me })
+    local guestSlot = node("VMSlot", { SlotIndex = 2, State = "Taken", IsReady = true, Player = alex })
+    local openSlot = node("VMSlot", { SlotIndex = 3, State = "Open" })
+    local difficulty = node("VMOption", { Text = "Difficulty", ComboItems = { node("I"), node("I"), node("I") },
+        SelectedItem = node("I", { Name = "Balanced" }), Enabled = true })
+    local combo = node("ls.LSComboBox", { Name = "comboBox", Text = "Balanced", SelectedIndex = 1, DataContext = difficulty })
+    local model = node("VMLobby", { LobbyTitle = "Fabian's game", IsHost = true, PlayerSlots = { hostSlot, guestSlot, openSlot },
+        ReadyPressed = readyCommand, InvitePlayer = inviteCommand, KickPlayer = kickCommand, DirectConnectionID = "ABC-123" })
+    local function slotTemplate(slot)
+        return node("Grid", { DataContext = slot }, {
+            button("emptyIcon", nil, { DataContext = slot, Command = inviteCommand }),
+            button(nil, "Ready", { DataContext = slot, CommandParameter = slot.props.SlotIndex }),
+            button("btnKick", nil, { DataContext = slot, Command = kickCommand, CommandParameter = slot.props.SlotIndex }) })
+    end
+    local lobbyPage = node("ls.UIWidget", { Name = "Lobby", ContextName = "Lobby", DataContext = model }, {
+        node("ItemsControl", { Name = "PlayerSlotsSection" }, { slotTemplate(hostSlot), slotTemplate(guestSlot), slotTemplate(openSlot) }),
+        node("ListBox", { Name = "LobbyOptions", DataContext = model }, {
+            node("ListBoxItem", { DataContext = difficulty }, { textBlock("Difficulty", "label"), combo }) }),
+        button("BackBtn", "Main menu"), button("OptionsBtn", "Settings") })
+    canvas.children = { hotbar, lobbyPage }
+    s = assert(Host.snapshot())
+    check(s.title == "Fabian's game" and entry(s, "slot/1").label == "Player 1: Fabian, host, you, not ready"
+        and entry(s, "slot/2").label == "Player 2: Alex, ready" and entry(s, "slot/3").label == "Player 3: open, Invite",
+        "each player slot says who sits there, host, you and ready: " .. labels(s))
+    check(entry(s, "slot/3").activate and not entry(s, "slot/3/invite") and not entry(s, "slot/1").activate,
+        "an open slot is its invite, one stop; a taken one is not")
+    check(entry(s, "slot/1/ready") and not entry(s, "slot/2/ready"), "only the player's own slot has the ready button")
+    check(entry(s, "slot/2/kick") and entry(s, "slot/2/kick").label == "Kick Alex" and not entry(s, "slot/1/kick"),
+        "the host may kick a guest, never the host")
+    check(Host.perform(s.context, "slot/3", "activate") and clicks[#clicks] == "emptyIcon", "Enter on an open slot runs the game's invite")
+    -- A guest's lobby: the game greys the invite icon out (Lobby.xaml), and so does the slot
+    -- (review of the multiplayer branch, 2026-12-20).
+    do
+        local icon = lobbyPage.children[1].children[3].children[1]
+        icon.props.IsEnabled = false
+        s = assert(Host.snapshot())
+        check(entry(s, "slot/3").enabled == false and not Host.perform(s.context, "slot/3", "activate"),
+            "an invite the game greys out is unavailable, not pressed")
+        icon.props.IsEnabled = nil
+        s = assert(Host.snapshot())
+    end
+    local option = entry(s, "option/" .. tostring(difficulty))
+    check(option and option.role == "ComboBox" and option.value == "Balanced" and option.label == "Difficulty",
+        "a session setting is a list with its value")
+    check(Host.perform(s.context, option.key, "adjust", 1) and combo.props.SelectedIndex == 2, "right steps the setting through the game's box")
+    check(entry(s, "code") and entry(s, "code").value == "ABC-123", "the direct-connection code is said")
+    check(s.back == "button/BackBtn" and entry(s, "button/OptionsBtn"), "the page's buttons are actions, Back is Escape")
+
+    -- The pad twin: the game's focus on a slot's portrait, its prompts acting on it.
+    local portrait = node("Control", { Name = "PlayerImage", DataContext = guestSlot })
+    local padLobby = node("ls.UIWidget", { Name = "Lobby_c", ContextName = "Lobby", DataContext = model, FocusedElement = portrait }, {
+        node("ItemsControl", { Name = "Slots" }, { node("Grid", { DataContext = hostSlot }, { node("Control", { Name = "PlayerImage", DataContext = hostSlot }) }),
+            node("Grid", { DataContext = guestSlot }, { portrait }) }),
+        button("InviteBtn", "Invite", { BoundEvent = "UICreate" }), button("BackCancelBtn", "Back", { BoundEvent = "UICancel" }) })
+    canvas.children = { hotbar, padLobby }
+    s = assert(Host.snapshot())
+    check(entry(s, "slot/2") and s.focusKey == "slot/2", "on the pad the game's focus on a slot is that slot: " .. tostring(s.focusKey))
+    check(entry(s, "button/InviteBtn") and not (entry(s, "slot/3") or {}).activate, "on the pad the prompts are listed, not the keyboard's buttons")
+    check(not Host.perform(s.context, "button/InviteBtn", "activate"), "the graph presses nothing on the pad")
+
+    -- Character assignment: each player with the characters they play, moved by the arrows.
+    local tav, gale = node("VMCharacter", { Name = "Tav" }), node("VMCharacter", { Name = "Gale" })
+    local tavSlot, galeSlot = node("VMAssigned", { Character = tav }), node("VMAssigned", { Character = gale })
+    -- As CharacterAssign.xaml binds them: the slot says HasPlayer and IsCurrentPlayer; its player
+    -- carries no IsLocalPlayer, and an empty column may still hold a player with no name.
+    local meHere, alexHere = node("VMPlayer", { Name = "Fabian" }), node("VMPlayer", { Name = "Alex" })
+    local mine = node("VMCharacterAssignPlayerSlot", { SlotIndex = 1, Player = meHere, HasPlayer = true, IsCurrentPlayer = true,
+        IsHost = true, AssignedCharacters = { tavSlot, galeSlot } })
+    local theirs = node("VMCharacterAssignPlayerSlot", { SlotIndex = 2, Player = alexHere, HasPlayer = true, IsCurrentPlayer = false,
+        AssignedCharacters = {} })
+    local empty = node("VMCharacterAssignPlayerSlot", { SlotIndex = 3, Player = node("VMPlayer", { Name = "" }), HasPlayer = false,
+        IsCurrentPlayer = false, AssignedCharacters = {} })
+    local assignModel = node("VMAssign", { IsHost = true, PlayerSlots = { mine, theirs, empty }, InvitePlayer = inviteCommand, KickPlayer = kickCommand })
+    local function character(assigned)
+        return node("Grid", { DataContext = assigned }, { button("BtnMoveLeft", nil, { DataContext = assigned, IsEnabled = false }),
+            button("BtnMoveRight", nil, { DataContext = assigned }) })
+    end
+    local assignPage = node("ls.UIWidget", { Name = "CharacterAssign", ContextName = "CharacterAssign", DataContext = assignModel }, {
+        node("ItemsControl", { Name = "PlayerSlots" }, {
+            node("Grid", { DataContext = mine }, { character(tavSlot), character(galeSlot) }),
+            node("Grid", { DataContext = theirs }, { button("btnKick", nil, { DataContext = theirs, Command = kickCommand }) }),
+            node("Grid", { DataContext = empty }, { button("btnInvite", nil, { DataContext = empty, Command = inviteCommand }) }) }),
+        button("MPApplyBtn", "Apply"), button("MPResetBtn", "Reset"), button("MPCancelBtn", "Cancel") })
+    canvas.children = { hotbar, assignPage }
+    s = assert(Host.snapshot())
+    check(entry(s, "char/1/1").label == "Tav" and entry(s, "char/1/2").label == "Gale", "each player's characters are listed under them: " .. labels(s))
+    check(entry(s, "slot/1").label == "Player 1: Fabian, host, you" and entry(s, "slot/2").label == "Player 2: Alex"
+        and entry(s, "slot/3").label == "Player 3: open, Invite",
+        "your column says you by the slot's IsCurrentPlayer, an empty one by HasPlayer: " .. labels(s))
+    check(entry(s, "char/1/1/right") and not entry(s, "char/1/1/left"), "only the arrows the game allows are offered")
+    check(entry(s, "char/1/1/right").label == "Give Tav to the player after", "an arrow says where the character goes")
+    check(entry(s, "slot/2/kick") and entry(s, "slot/3").activate and entry(s, "slot/3").label:find("Invite", 1, true)
+        and not entry(s, "slot/1/kick"), "kick a guest; an empty column is its invite")
+    check(Host.perform(s.context, "char/1/1/right", "activate") and clicks[#clicks] == "BtnMoveRight", "the arrow is the game's own button")
+    do
+        local invite = assignPage.children[1].children[3].children[1]
+        invite.props.IsEnabled = false
+        s = assert(Host.snapshot())
+        check(entry(s, "slot/3").enabled == false and not Host.perform(s.context, "slot/3", "activate"),
+            "a guest's invite on the character assignment is unavailable, as the game greys it out")
+        invite.props.IsEnabled = nil
+        s = assert(Host.snapshot())
+    end
+    check(s.back == "button/MPCancelBtn" and entry(s, "button/MPApplyBtn"), "Apply is an action, Escape is Cancel")
+
+    -- The server list: a ListView of games and the direct-connection box.
+    local game = node("ListViewItem", { DataContext = node("VMLobbyEntry") }, { textBlock("Alex's game"), textBlock("2/4") })
+    local field = node("ls.LSTextBox", { Name = "DirectConnectId", Text = "" })
+    local refresh = button("RefreshButton", nil, { ToolTip = node("ls.LSTooltip", { Content = "Refresh list" }) })
+    local browser = node("ls.UIWidget", { Name = "LobbyBrowser", ContextName = "LobbyBrowser" }, {
+        node("ListView", { Name = "MainList" }, { game }), field, refresh, button("ConnectBtn", "Connect"), button("CloseButton", "Close") })
+    canvas.children = { hotbar, browser }
+    s = assert(Host.snapshot())
+    local row
+    for _, e in ipairs(s.entries) do if e.label == "Alex's game, 2/4" then row = e end end
+    check(row and row.activate, "a game in the server list is a row, chosen as a click chooses it: " .. labels(s))
+    local edit = entry(s, "field/DirectConnectId")
+    check(edit and edit.role == "Edit" and edit.nativeEdit and edit.label == "Direct connection address or code",
+        "the direct-connection box is a text field typed into")
+    -- A letter typed is no new screen (review of the multiplayer branch, 2026-12-20): the context
+    -- stays, and the field's value is read again where it stands.
+    do
+        local before = s.context
+        field.props.Text = "ABC"
+        s = assert(Host.snapshot())
+        check(s.context == before and entry(s, "field/DirectConnectId").value == "ABC",
+            "typing into a field keeps the screen and updates the field's value")
+        field.props.Text = ""
+        s = assert(Host.snapshot())
+    end
+    check(entry(s, "button/RefreshButton") and entry(s, "button/RefreshButton").label == "Refresh list",
+        "an icon button is named by its tooltip")
+    canvas.children = {}
+end
+
 -- @next-panel
 print(string.format("%d panel graph checks passed", checks))

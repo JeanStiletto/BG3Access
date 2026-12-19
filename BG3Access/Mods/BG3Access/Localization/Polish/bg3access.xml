@@ -1305,4 +1305,26 @@
   <content contentuid="BG3AccessGlossaryNecromancy" version="1">Planowane miejsce: przygotowany czar szkoły nekromancji sięga wroga</content>
   <content contentuid="BG3AccessGlossaryTransmutation" version="1">Planowane miejsce: przygotowany czar szkoły przemian sięga wroga</content>
   <content contentuid="BG3AccessKnowledgeImported" version="1">Pamięć sprzed aktualizacji skopiowana do tego zapisu</content>
+  <content contentuid="BG3AccessSlotClosed" version="1">zamknięte</content>
+  <content contentuid="BG3AccessSlotOpen" version="1">wolne</content>
+  <content contentuid="BG3AccessHost" version="1">gospodarz</content>
+  <content contentuid="BG3AccessLobbyReady" version="1">gotowy</content>
+  <content contentuid="BG3AccessLobbyNotReady" version="1">niegotowy</content>
+  <content contentuid="BG3AccessPlayerSlot" version="1">Gracz [1]: [2]</content>
+  <content contentuid="BG3AccessInvite" version="1">Zaproś</content>
+  <content contentuid="BG3AccessLobbyKick" version="1">Wyrzuć: [1]</content>
+  <content contentuid="BG3AccessLobby" version="1">Poczekalnia</content>
+  <content contentuid="BG3AccessLobbyPlayers" version="1">Gracze</content>
+  <content contentuid="BG3AccessLobbySettings" version="1">Ustawienia sesji</content>
+  <content contentuid="BG3AccessDirectCode" version="1">Kod połączenia bezpośredniego</content>
+  <content contentuid="BG3AccessCharacterAssign" version="1">Przydziel postacie</content>
+  <content contentuid="BG3AccessCharacterNumber" version="1">Postać [1]</content>
+  <content contentuid="BG3AccessAssignMoveLeft" version="1">Przekaż: [1] poprzedniemu graczowi</content>
+  <content contentuid="BG3AccessAssignMoveRight" version="1">Przekaż: [1] następnemu graczowi</content>
+  <content contentuid="BG3AccessMultiplayerGames" version="1">Gry wieloosobowe</content>
+  <content contentuid="BG3AccessDirectConnectAddress" version="1">Adres lub kod połączenia bezpośredniego</content>
+  <content contentuid="BG3AccessRefresh" version="1">Odśwież</content>
+  <content contentuid="BG3AccessSessionSettings" version="1">Ustawienia sesji</content>
+  <content contentuid="BG3AccessCrossplayFriends" version="1">Znajomi cross-play</content>
+  <content contentuid="BG3AccessCrossplayProfile" version="1">Profil gracza</content>
 </contentList>

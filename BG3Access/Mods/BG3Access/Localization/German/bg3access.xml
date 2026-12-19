@@ -1305,4 +1305,26 @@
   <content contentuid="BG3AccessGlossaryNecromancy" version="1">Nekromantie erreicht einen Feind</content>
   <content contentuid="BG3AccessGlossaryTransmutation" version="1">Verwandlung erreicht einen Feind</content>
   <content contentuid="BG3AccessKnowledgeImported" version="1">Gedächtnis von vor dem Update in diesen Spielstand übernommen</content>
+  <content contentuid="BG3AccessSlotClosed" version="1">geschlossen</content>
+  <content contentuid="BG3AccessSlotOpen" version="1">frei</content>
+  <content contentuid="BG3AccessHost" version="1">Gastgeber</content>
+  <content contentuid="BG3AccessLobbyReady" version="1">bereit</content>
+  <content contentuid="BG3AccessLobbyNotReady" version="1">nicht bereit</content>
+  <content contentuid="BG3AccessPlayerSlot" version="1">Spieler [1]: [2]</content>
+  <content contentuid="BG3AccessInvite" version="1">Einladen</content>
+  <content contentuid="BG3AccessLobbyKick" version="1">[1] entfernen</content>
+  <content contentuid="BG3AccessLobby" version="1">Lobby</content>
+  <content contentuid="BG3AccessLobbyPlayers" version="1">Spieler</content>
+  <content contentuid="BG3AccessLobbySettings" version="1">Sitzungseinstellungen</content>
+  <content contentuid="BG3AccessDirectCode" version="1">Code für Direktverbindung</content>
+  <content contentuid="BG3AccessCharacterAssign" version="1">Charaktere zuweisen</content>
+  <content contentuid="BG3AccessCharacterNumber" version="1">Charakter [1]</content>
+  <content contentuid="BG3AccessAssignMoveLeft" version="1">[1] dem vorigen Spieler geben</content>
+  <content contentuid="BG3AccessAssignMoveRight" version="1">[1] dem nächsten Spieler geben</content>
+  <content contentuid="BG3AccessMultiplayerGames" version="1">Mehrspielerpartien</content>
+  <content contentuid="BG3AccessDirectConnectAddress" version="1">Adresse oder Code für Direktverbindung</content>
+  <content contentuid="BG3AccessRefresh" version="1">Aktualisieren</content>
+  <content contentuid="BG3AccessSessionSettings" version="1">Sitzungseinstellungen</content>
+  <content contentuid="BG3AccessCrossplayFriends" version="1">Crossplay-Freunde</content>
+  <content contentuid="BG3AccessCrossplayProfile" version="1">Spielerprofil</content>
 </contentList>

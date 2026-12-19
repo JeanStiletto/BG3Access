@@ -1305,4 +1305,26 @@
   <content contentuid="BG3AccessGlossaryNecromancy" version="1">Planned spot: the readied necromancy spell reaches an enemy</content>
   <content contentuid="BG3AccessGlossaryTransmutation" version="1">Planned spot: the readied transmutation spell reaches an enemy</content>
   <content contentuid="BG3AccessKnowledgeImported" version="1">Memory from before the update copied into this save</content>
+  <content contentuid="BG3AccessSlotClosed" version="1">closed</content>
+  <content contentuid="BG3AccessSlotOpen" version="1">open</content>
+  <content contentuid="BG3AccessHost" version="1">host</content>
+  <content contentuid="BG3AccessLobbyReady" version="1">ready</content>
+  <content contentuid="BG3AccessLobbyNotReady" version="1">not ready</content>
+  <content contentuid="BG3AccessPlayerSlot" version="1">Player [1]: [2]</content>
+  <content contentuid="BG3AccessInvite" version="1">Invite</content>
+  <content contentuid="BG3AccessLobbyKick" version="1">Kick [1]</content>
+  <content contentuid="BG3AccessLobby" version="1">Lobby</content>
+  <content contentuid="BG3AccessLobbyPlayers" version="1">Players</content>
+  <content contentuid="BG3AccessLobbySettings" version="1">Session settings</content>
+  <content contentuid="BG3AccessDirectCode" version="1">Direct connection code</content>
+  <content contentuid="BG3AccessCharacterAssign" version="1">Assign characters</content>
+  <content contentuid="BG3AccessCharacterNumber" version="1">Character [1]</content>
+  <content contentuid="BG3AccessAssignMoveLeft" version="1">Give [1] to the player before</content>
+  <content contentuid="BG3AccessAssignMoveRight" version="1">Give [1] to the player after</content>
+  <content contentuid="BG3AccessMultiplayerGames" version="1">Multiplayer games</content>
+  <content contentuid="BG3AccessDirectConnectAddress" version="1">Direct connection address or code</content>
+  <content contentuid="BG3AccessRefresh" version="1">Refresh</content>
+  <content contentuid="BG3AccessSessionSettings" version="1">Session settings</content>
+  <content contentuid="BG3AccessCrossplayFriends" version="1">Crossplay friends</content>
+  <content contentuid="BG3AccessCrossplayProfile" version="1">Player profile</content>
 </contentList>
