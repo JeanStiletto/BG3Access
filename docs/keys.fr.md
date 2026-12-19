@@ -18,6 +18,7 @@ imprimées sur votre clavier (réglage Disposition du clavier).
 
 ## Sommaire
 
+- [Désactiver et réactiver tout le mod](#désactiver-et-réactiver-tout-le-mod)
 - [Les touches du jeu qui passent sur Ctrl](#les-touches-du-jeu-qui-passent-sur-ctrl)
 - [Menus et écrans du jeu](#menus-et-écrans-du-jeu)
 - [Lire les infobulles](#lire-les-infobulles)
@@ -36,6 +37,16 @@ imprimées sur votre clavier (réglage Disposition du clavier).
 - [Les touches du jeu qui servent toujours](#les-touches-du-jeu-qui-servent-toujours)
 - [Réglages du mod](#réglages-du-mod)
 - [Manette](#manette)
+
+## Désactiver et réactiver tout le mod
+
+- Ctrl+Maj+F11 : désactive tout le mod, ou le réactive. Désactivé, le mod rend au jeu toutes les touches et tous les boutons de la manette,
+  ne dit rien et ne joue aucun son ; seule cette touche reste. Les actions du jeu que l'installateur
+  a déplacées sur Ctrl répondent de nouveau à leur touche simple tant que le mod est désactivé, sans redémarrage. Elle sert au joueur voyant d'une
+  partie multijoueur, où chaque joueur doit avoir le mod : un appui, et le mod reste désactivé sur
+  cet ordinateur à chaque démarrage, jusqu'au prochain appui. Par défaut le mod est activé, même
+  quand la parole passe par les voix de Windows. Tant qu'il est désactivé, une courte phrase à
+  chaque démarrage dit comment le réactiver.
 
 ## Les touches du jeu qui passent sur Ctrl
 

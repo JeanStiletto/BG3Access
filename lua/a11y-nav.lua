@@ -3060,6 +3060,14 @@ function M.listen()
     soft(M.waypointsAsk)
     return id ~= nil
 end
+-- Review of the multiplayer branch (2026-12-20): the server sends ready checks and waypoints to
+-- every player, so a player who switched the layer off (Ctrl+Shift+F11) still heard "New
+-- waypoint" while this listener stayed. The off switch drops it; Pad.start listens again.
+function M.unlisten()
+    if _G.A11Y_NAV_CLIENT == nil then return end
+    soft(function() Ext.Events.NetMessage:Unsubscribe(_G.A11Y_NAV_CLIENT) end)
+    _G.A11Y_NAV_CLIENT = nil
+end
 
 -- combat ---------------------------------------------------------------------------
 --

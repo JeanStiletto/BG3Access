@@ -1320,4 +1320,14 @@
   <content contentuid="BG3AccessLarianAccount" version="1">Compte Larian</content>
   <content contentuid="BG3AccessReportPlayer" version="1">Signaler un joueur</content>
   <content contentuid="BG3AccessReportSummary" version="1">Ce qui s'est passé</content>
+  <content contentuid="BG3AccessAccessibilityOff" version="1">Accessibilité désactivée. Contrôle Maj F11 la réactive.</content>
+  <content contentuid="BG3AccessAccessibilityCannotStart" version="1">L'accessibilité n'a pas pu démarrer : une partie du mod ne s'est pas chargée.</content>
+  <content contentuid="BG3AccessWorldBindinglistenIn" version="1">Écouter la conversation d'un autre joueur</content>
+  <content contentuid="BG3AccessListenInAvailable" version="1">[1] parle à quelqu'un. [2] pour écouter.</content>
+  <content contentuid="BG3AccessAnotherPlayer" version="1">Un autre joueur</content>
+  <content contentuid="BG3AccessNoConversationToJoin" version="1">Aucun autre joueur ne parle à quelqu'un</content>
+  <content contentuid="BG3AccessListenInRefused" version="1">Le jeu n'a pas permis d'écouter</content>
+  <content contentuid="BG3AccessListeningIn" version="1">Écoute : [1]</content>
+  <content contentuid="BG3AccessListeningInPlain" version="1">Écoute</content>
+  <content contentuid="BG3AccessListenInUnread" version="1">Les portraits des joueurs n'ont pas pu être lus</content>
 </contentList>

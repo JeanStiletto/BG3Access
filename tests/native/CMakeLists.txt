@@ -144,6 +144,8 @@ add_test(NAME nav-quests COMMAND lua-check "${ROOT}/tests/nav-quests.lua" "${ROO
 set_tests_properties(nav-quests PROPERTIES TIMEOUT 15)
 add_test(NAME knowledge COMMAND lua-check "${ROOT}/tests/knowledge.lua" "${ROOT}")
 set_tests_properties(knowledge PROPERTIES TIMEOUT 15)
+add_test(NAME off-switch COMMAND lua-check "${ROOT}/tests/off-switch.lua" "${ROOT}")
+set_tests_properties(off-switch PROPERTIES TIMEOUT 15)
 add_test(NAME world-field COMMAND lua-check "${ROOT}/tests/world-field.lua" "${ROOT}")
 set_tests_properties(world-field PROPERTIES TIMEOUT 15)
 

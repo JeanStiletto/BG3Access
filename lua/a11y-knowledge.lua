@@ -441,6 +441,16 @@ function M.start()
     M.hello()
     return true
 end
+-- The off switch (review of the multiplayer branch, 2026-12-20): a layer switched off asks the
+-- server nothing. What is still waiting goes first, so the save keeps it; started again, the
+-- client asks for the whole store anew, which holds what others learnt in the meantime.
+function M.stop()
+    M.flush(true)
+    if _G.A11Y_KNOWLEDGE_NET then soft(function() Ext.Events.NetMessage:Unsubscribe(_G.A11Y_KNOWLEDGE_NET) end) end
+    if _G.A11Y_KNOWLEDGE_TICK then soft(function() Ext.Events.Tick:Unsubscribe(_G.A11Y_KNOWLEDGE_TICK) end) end
+    _G.A11Y_KNOWLEDGE_NET, _G.A11Y_KNOWLEDGE_TICK = nil, nil
+    M.ready = false
+end
 
 -- Server --------------------------------------------------------------------------------------
 --- Registered while the module loads: the extender reads a mod variable out of the save only

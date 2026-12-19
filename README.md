@@ -111,6 +111,8 @@ the folder below). The accepted mod terms stay accepted, since other mods need t
   navigation settings, the world keys and an audio glossary of the mod's sounds; Ctrl+Shift+A
   gives the world keys back to the game and takes them again.
 - In a fight: Tab opens the action bar, R says your status, Space ends the turn.
+- Ctrl+Shift+F11 turns the whole mod off and on again, and the choice is kept on that computer:
+  for a sighted player in a multiplayer game, where every player needs the mod.
 
 The full list, with the controller: [All keys](docs/keys.md).
 

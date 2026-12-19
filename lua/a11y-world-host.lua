@@ -208,6 +208,13 @@ M.LIFT_LEVERS={
     ["01cbbb30-bd50-4ec3-80a7-a53250e8341d"]={"428c401b-1763-4d2c-bb0d-e1403c4d0464"},
     ["13766b7c-8731-4f82-9d70-4c2c689b1775"]={"428c401b-1763-4d2c-bb0d-e1403c4d0464"},
 }
+-- The entity watches each new host takes (h.facts, below) outlive the host: a layer switched off
+-- (Ctrl+Shift+F11) kept them firing into a host no one held (review of the multiplayer branch,
+-- 2026-12-20). The off switch drops them; the next host takes them again.
+function M.unwatch()
+    if M.factWatch then for _,sub in ipairs(M.factWatch) do soft(function() Ext.Entity.Unsubscribe(sub) end) end end
+    M.factWatch=nil
+end
 function M.new()
     local api=Ext.Navigation
     local h={visible={},known={},sightAt=-math.huge,requestedAt=-math.huge,sequence=0,
@@ -1536,7 +1543,7 @@ function M.new()
             end
             if ok then taken[#taken+1]=name else refused[#refused+1]=name end
         end
-        if M.factWatch then for _,sub in ipairs(M.factWatch) do soft(function() Ext.Entity.Unsubscribe(sub) end) end end
+        M.unwatch()
         M.factWatch=ids
         h.diagnostic("facts-watch",{taken=taken,refused=refused})
     end

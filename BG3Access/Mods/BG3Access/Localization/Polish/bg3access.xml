@@ -1330,4 +1330,14 @@
   <content contentuid="BG3AccessLarianAccount" version="1">Konto Larian</content>
   <content contentuid="BG3AccessReportPlayer" version="1">Zgłoś gracza</content>
   <content contentuid="BG3AccessReportSummary" version="1">Co się stało</content>
+  <content contentuid="BG3AccessAccessibilityOff" version="1">Dostępność wyłączona. Control Shift F11 włącza ją z powrotem.</content>
+  <content contentuid="BG3AccessAccessibilityCannotStart" version="1">Nie udało się uruchomić dostępności: część moda się nie wczytała.</content>
+  <content contentuid="BG3AccessWorldBindinglistenIn" version="1">Przysłuchuj się rozmowie innego gracza</content>
+  <content contentuid="BG3AccessListenInAvailable" version="1">[1] z kimś rozmawia. [2], aby się przysłuchiwać.</content>
+  <content contentuid="BG3AccessAnotherPlayer" version="1">Inny gracz</content>
+  <content contentuid="BG3AccessNoConversationToJoin" version="1">Żaden inny gracz z nikim nie rozmawia</content>
+  <content contentuid="BG3AccessListenInRefused" version="1">Gra nie pozwoliła się przysłuchiwać</content>
+  <content contentuid="BG3AccessListeningIn" version="1">Przysłuchiwanie: [1]</content>
+  <content contentuid="BG3AccessListeningInPlain" version="1">Przysłuchiwanie</content>
+  <content contentuid="BG3AccessListenInUnread" version="1">Nie udało się odczytać portretów graczy</content>
 </contentList>

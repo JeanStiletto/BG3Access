@@ -1330,4 +1330,14 @@
   <content contentuid="BG3AccessLarianAccount" version="1">Larian-Konto</content>
   <content contentuid="BG3AccessReportPlayer" version="1">Spieler melden</content>
   <content contentuid="BG3AccessReportSummary" version="1">Was passiert ist</content>
+  <content contentuid="BG3AccessAccessibilityOff" version="1">Barrierefreiheit aus. Steuerung Umschalt F11 schaltet sie ein.</content>
+  <content contentuid="BG3AccessAccessibilityCannotStart" version="1">Barrierefreiheit konnte nicht starten: Ein Teil der Mod wurde nicht geladen.</content>
+  <content contentuid="BG3AccessWorldBindinglistenIn" version="1">Gespräch eines anderen Spielers mithören</content>
+  <content contentuid="BG3AccessListenInAvailable" version="1">[1] spricht mit jemandem. [2] hört mit.</content>
+  <content contentuid="BG3AccessAnotherPlayer" version="1">Ein anderer Spieler</content>
+  <content contentuid="BG3AccessNoConversationToJoin" version="1">Kein anderer Spieler spricht gerade mit jemandem</content>
+  <content contentuid="BG3AccessListenInRefused" version="1">Das Spiel hat das Mithören nicht erlaubt</content>
+  <content contentuid="BG3AccessListeningIn" version="1">Hört mit: [1]</content>
+  <content contentuid="BG3AccessListeningInPlain" version="1">Hört mit</content>
+  <content contentuid="BG3AccessListenInUnread" version="1">Die Spielerporträts konnten nicht gelesen werden</content>
 </contentList>

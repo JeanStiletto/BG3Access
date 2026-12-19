@@ -1330,4 +1330,14 @@
   <content contentuid="BG3AccessLarianAccount" version="1">Larian account</content>
   <content contentuid="BG3AccessReportPlayer" version="1">Report a player</content>
   <content contentuid="BG3AccessReportSummary" version="1">What happened</content>
+  <content contentuid="BG3AccessAccessibilityOff" version="1">Accessibility off. Control Shift F11 turns it on.</content>
+  <content contentuid="BG3AccessAccessibilityCannotStart" version="1">Accessibility could not start: part of the mod did not load.</content>
+  <content contentuid="BG3AccessWorldBindinglistenIn" version="1">Listen in on another player's conversation</content>
+  <content contentuid="BG3AccessListenInAvailable" version="1">[1] is talking to someone. [2] listens in.</content>
+  <content contentuid="BG3AccessAnotherPlayer" version="1">Another player</content>
+  <content contentuid="BG3AccessNoConversationToJoin" version="1">No other player is talking to anyone</content>
+  <content contentuid="BG3AccessListenInRefused" version="1">The game did not let you listen in</content>
+  <content contentuid="BG3AccessListeningIn" version="1">Listening in: [1]</content>
+  <content contentuid="BG3AccessListeningInPlain" version="1">Listening in</content>
+  <content contentuid="BG3AccessListenInUnread" version="1">The player portraits could not be read</content>
 </contentList>

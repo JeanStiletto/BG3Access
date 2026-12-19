@@ -132,6 +132,13 @@ end
 --- Queue an utterance in native Prism. interrupt=false preserves queued speech.
 function M.say(text, interrupt)
     if type(text) ~= "string" or text == "" then return nil end
+    -- The last guard of the off switch (review of the multiplayer branch, 2026-12-20): every
+    -- module speaks through here, so a listener the switch missed still says nothing. Logged,
+    -- so the one that spoke can be found. The off line itself goes straight to the speech library.
+    if M.off then
+        logSpeech(text, interrupt ~= false, false, "layer off")
+        return nil
+    end
     if not Ext.Speech or not Ext.Speech.Speak then
         if not M.speechMissing then
             M.speechMissing = true

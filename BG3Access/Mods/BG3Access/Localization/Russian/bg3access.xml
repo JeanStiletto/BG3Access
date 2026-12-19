@@ -1330,4 +1330,14 @@
   <content contentuid="BG3AccessLarianAccount" version="1">Учётная запись Larian</content>
   <content contentuid="BG3AccessReportPlayer" version="1">Пожаловаться на игрока</content>
   <content contentuid="BG3AccessReportSummary" version="1">Что произошло</content>
+  <content contentuid="BG3AccessAccessibilityOff" version="1">Доступность выключена. Control Shift F11 включает её снова.</content>
+  <content contentuid="BG3AccessAccessibilityCannotStart" version="1">Доступность не удалось запустить: часть мода не загрузилась.</content>
+  <content contentuid="BG3AccessWorldBindinglistenIn" version="1">Слушать разговор другого игрока</content>
+  <content contentuid="BG3AccessListenInAvailable" version="1">[1] с кем-то разговаривает. [2] — слушать.</content>
+  <content contentuid="BG3AccessAnotherPlayer" version="1">Другой игрок</content>
+  <content contentuid="BG3AccessNoConversationToJoin" version="1">Другие игроки ни с кем не разговаривают</content>
+  <content contentuid="BG3AccessListenInRefused" version="1">Игра не разрешила слушать</content>
+  <content contentuid="BG3AccessListeningIn" version="1">Слушаете: [1]</content>
+  <content contentuid="BG3AccessListeningInPlain" version="1">Слушаете</content>
+  <content contentuid="BG3AccessListenInUnread" version="1">Не удалось прочитать портреты игроков</content>
 </contentList>
