@@ -1126,6 +1126,7 @@
   <content contentuid="BG3AccessExamineSurfaces" version="1">Powierzchnie</content>
   <content contentuid="BG3AccessPinnedTooltip" version="1">Przypięta podpowiedź</content>
   <content contentuid="BG3AccessAbilityScorePointsLeft" version="1">[1], dostępne punkty cech: [2]</content>
+  <content contentuid="BG3AccessAbilityBonusEmpty" version="1">Pusta. Strzałki w lewo i w prawo ją przypisują.</content>
   <content contentuid="BG3AccessPercentValue" version="1">[1] procent</content>
   <content contentuid="BG3AccessBookTitle" version="1">Książka: [1]</content>
   <content contentuid="BG3AccessPickpocketDifficulty" version="1">Trudność: [1]</content>

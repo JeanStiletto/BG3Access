@@ -1116,6 +1116,7 @@
   <content contentuid="BG3AccessExamineSurfaces" version="1">Surfaces</content>
   <content contentuid="BG3AccessPinnedTooltip" version="1">Infobulle épinglée</content>
   <content contentuid="BG3AccessAbilityScorePointsLeft" version="1">[1], points de caractéristique disponibles, [2]</content>
+  <content contentuid="BG3AccessAbilityBonusEmpty" version="1">Vide. Gauche et Droite le placent.</content>
   <content contentuid="BG3AccessPercentValue" version="1">[1] pour cent</content>
   <content contentuid="BG3AccessBookTitle" version="1">Livre : [1]</content>
   <content contentuid="BG3AccessPickpocketDifficulty" version="1">Difficulté : [1]</content>
