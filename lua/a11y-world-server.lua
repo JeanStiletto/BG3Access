@@ -363,6 +363,179 @@ function M.watchLeg(id,from,actor)
         if ticks>3600 and M.legTick then Ext.Events.Tick:Unsubscribe(M.legTick); M.legTick=nil end
     end)
 end
+-- An action of the bar put on a number key, or taken off them (number 0), as the game does it
+-- for a mouse drop: a request in the hotbar system's own queues (Ext.System.ServerHotbar,
+-- AddSlot and RemoveSlot; tried in the game 2026-12-18, taken at once, locked bar or not). The
+-- number keys fire the Custom bar's slots, slot 0 on key 1 (UISelectSlot1). Bars are the
+-- keyboard's (Controller 0); the pad keeps a second set. The answer comes a moment later, once
+-- the Custom bar shows the change, and says only what the game did.
+local CUSTOM_BAR=5
+-- What an element holds, as a plain string: a game object read on a later tick is dead, so
+-- nothing of the game is kept across ticks (the first check read the old one and found nothing,
+-- heard 2026-12-18 as "the game did not take it" on every key that worked).
+local function actionOf(e)
+    return tostring(soft(function() return e.SpellId.Prototype end) or "").."|"..tostring(soft(function() return e.Passive end) or "").."|"
+        ..tostring(soft(function() return e.Item and e.Item.Uuid.EntityUuid end) or "")
+end
+-- The slot a number key fires. The bar's grid fills down each column first (HotBar.xaml's
+-- LSGrid, Orientation Vertical, Rows = NumberOfBars), so with two rows key 2 is slot 2, not 1
+-- (heard 2026-12-18: an action asked onto 3 came to 2). The keys run along the first row, one
+-- per column: a key past the bar's columns (Width), or a slot past Width times Height (the rows),
+-- fires nothing and is refused.
+local function slotOfKey(bar,number)
+    local rows=tonumber(soft(function() return bar.Height end)) or 1
+    local columns=tonumber(soft(function() return bar.Width end)) or 1
+    if rows<1 then rows=1 end
+    if number>columns then return nil end
+    local slot=(number-1)*rows
+    if slot>=columns*rows then return nil end
+    return slot
+end
+local function whole(v) return type(v)=="number" and v==math.floor(v) end
+-- How long the answer waits for the game to show the change: a look every LOOK_TICKS, for at
+-- most LOOK_LIMIT ticks (about two seconds); a heavy frame or a load can delay the queue.
+local LOOK_TICKS,LOOK_LIMIT=10,120
+function M.hotkey(actor,user,request,reply)
+    if not actor then return reply(false,"no character") end
+    local owner=soft(function() return actor.ServerCharacter.UserID end)
+    local partyUser=soft(function() return actor.PartyMember.UserId end)
+    if not owns(owner,user) and not owns(partyUser,user) then return reply(false,"not this player's") end
+    -- Every value from the client is checked before it reaches the game's queue.
+    local number,c=tonumber(request.number),soft(function() return actor.HotbarContainer end)
+    local system=soft(function() return Ext.System.ServerHotbar end)
+    if not c or not system then return reply(false,"no hotbar") end
+    if not whole(number) or number<0 or number>12 then return reply(false,"no such key") end
+    local barIndex,slotIndex=tonumber(request.bar),tonumber(request.slot)
+    if not whole(barIndex) or not whole(slotIndex) or barIndex<0 or slotIndex<0 then return reply(false,"no such slot") end
+    local bars=soft(function() return c.Containers[c.ActiveContainer] end) or {}
+    local function bar(index)
+        for _,b in ipairs(bars) do
+            if b.Index==index and (tonumber(soft(function() return b.Controller end)) or 0)==0 then return b end
+        end
+    end
+    local from,custom=bar(barIndex),bar(CUSTOM_BAR)
+    if not custom then return reply(false,"no hotbar") end
+    if not from then return reply(false,"action not found") end
+    -- The action the client named (request.action: a spell's PrototypeID, a passive's
+    -- PassiveName, an item's uuid; the same strings the server's elements hold in SpellId.Prototype,
+    -- Passive and Item) is taken where it now sits on that bar: a bar repacks when a potion is
+    -- used up, and the slot index the client read may hold another action by now. An action named
+    -- nowhere on the bar, or not named at all, is refused: the slot asked for was once taken
+    -- instead, and the client said the name it asked for over whatever was placed (blindadventurer,
+    -- review of #5, 2026-12-19). A passive's slot named nothing until then (it has no PrototypeID),
+    -- which was the case the fallback had covered.
+    local named=type(request.action)=="string" and request.action~="" and request.action or nil
+    if not named then return reply(false,"action not found") end
+    local function holdsNamed(e)
+        for part in actionOf(e):gmatch("[^|]+") do if part==named then return true end end
+        return false
+    end
+    local source
+    for _,e in ipairs(from.Elements or {}) do if e.Slot==slotIndex and holdsNamed(e) then source=e end end
+    if not source then
+        for _,e in ipairs(from.Elements or {}) do if not source and holdsNamed(e) then source=e end end
+    end
+    if not source then
+        Ext.Utils.PrintWarning("[a11y] number key: "..named.." not found on bar "..barIndex)
+        return reply(false,"action not found")
+    end
+    -- Every answer from here names the action the game was asked to place, for the client to
+    -- say that and not only what it asked for.
+    local function answer(ok,why) return reply(ok,why,named) end
+    local want=actionOf(source)
+    if want=="||" then return answer(false,"empty slot") end
+    local target
+    if number>0 then
+        target=slotOfKey(custom,number)
+        if not target then return answer(false,"no slot for that key") end
+    end
+    local actorId=soft(function() return actor.Uuid.EntityUuid end)
+    -- The keyboard's Custom bar as the game holds it at this moment, read afresh each time: a game
+    -- object kept across ticks is dead.
+    local function customNow()
+        local fresh=actorId and Ext.Entity.Get(actorId) or actor
+        local now=fresh.HotbarContainer
+        for _,b in ipairs(now.Containers[now.ActiveContainer]) do
+            if b.Index==CUSTOM_BAR and (tonumber(soft(function() return b.Controller end)) or 0)==0 then return b end
+        end
+    end
+    local function holds(b)
+        for _,e in ipairs(b and b.Elements or {}) do if e.Slot==target and actionOf(e)==want then return true end end
+        return false
+    end
+    -- What is to go. Taking off: wherever the action sits. Placing: whatever else holds the key,
+    -- and the action on any other key, so it moves as a mouse drag moves it, not copied.
+    local function stale(b)
+        local out={}
+        for _,e in ipairs(b and b.Elements or {}) do
+            local same=actionOf(e)==want
+            if (number==0 and same) or (number>0 and (e.Slot==target)~=same) then out[#out+1]=e end
+        end
+        return out
+    end
+    local function queueRemoves(list)
+        local removes=system.RemoveSlot[actor] and Ext.Types.Serialize(system.RemoveSlot[actor]) or {}
+        for _,e in ipairs(list) do
+            removes[#removes+1]={field_0=false,RemoveSpells=false,HotbarIndex=CUSTOM_BAR,Slot=Ext.Types.Serialize(e),
+                SlotIndex=e.Slot,IgnoreRequirements=true,field_61=false}
+        end
+        system.RemoveSlot[actor]=removes
+    end
+    -- Placing adds first and removes only once the key holds the action: the old action was
+    -- once removed before the new one was added, so an add the game refused left the key empty
+    -- (blindadventurer, review of #5, 2026-12-19). Now a refused add leaves every key as it was.
+    -- Taking off, and an action already on the key, have only removals to ask.
+    local phase="remove"
+    local ok,err=pcall(function()
+        if number>0 and not holds(custom) then
+            local slot=Ext.Types.Serialize(source)
+            slot.Slot,slot.IsNew,slot.Delete=target,false,false
+            local adds=system.AddSlot[actor] and Ext.Types.Serialize(system.AddSlot[actor]) or {}
+            adds[#adds+1]={ForceAdd=true,field_1=false,HotbarIndex=CUSTOM_BAR,HotBarController=0,Slot=slot,
+                SlotIndex=target,AllowDuplicates=true}
+            system.AddSlot[actor]=adds
+            phase="add"
+        else
+            local list=stale(custom)
+            -- Already there and nowhere else: nothing to ask.
+            if #list==0 then phase="done" else queueRemoves(list) end
+        end
+    end)
+    if not ok then return answer(false,tostring(err)) end
+    if phase=="done" then return answer(true) end
+    -- Looked at every LOOK_TICKS: the add until the key holds the action, then the removals
+    -- until nothing stale is left (taking off: no key holds it), each for LOOK_LIMIT at most.
+    local ticks,sub=0,nil
+    local function finish(done,why)
+        Ext.Events.Tick:Unsubscribe(sub)
+        answer(done,not done and why or nil)
+    end
+    sub=Ext.Events.Tick:Subscribe(function()
+        ticks=ticks+1
+        if ticks%LOOK_TICKS~=0 then return end
+        local b=soft(customNow)
+        -- A bar that cannot be read is no proof of anything: looked at again, within the limit.
+        if not b then
+            if ticks>=LOOK_LIMIT then finish(false,"no hotbar") end
+            return
+        end
+        if phase=="add" then
+            if holds(b) then
+                local list=stale(b)
+                if #list==0 then return finish(true) end
+                local queued,why=pcall(queueRemoves,list)
+                if not queued then return finish(false,tostring(why)) end
+                phase,ticks="remove",0
+            elseif ticks>=LOOK_LIMIT then finish(false,"not on the key") end
+            return
+        end
+        local held=number==0 or holds(b)
+        if held and #stale(b)==0 then return finish(true) end
+        if ticks>=LOOK_LIMIT then
+            finish(false,number==0 and "still on a key" or (held and "still on another key" or "not on the key"))
+        end
+    end)
+end
 function M.listen()
     if _G.A11Y_WORLD_SERVER then Ext.Events.NetMessage:Unsubscribe(_G.A11Y_WORLD_SERVER) end
     _G.A11Y_WORLD_SERVER=Ext.Events.NetMessage:Subscribe(function(event)
@@ -377,6 +550,23 @@ function M.listen()
             M.lastMove={ok=ok,why=why,point=request.walk,walk=true}
             if not ok then Ext.Utils.PrintWarning("[a11y] walk refused: "..tostring(why)) end
             soft(function() Ext.Net.PostMessageToUser(event.UserID,M.channel,Ext.Json.Stringify({moveResult=true,ok=ok,why=why})) end)
+            return
+        end
+        if type(request)=="table" and type(request.actor)=="string" and type(request.hotkey)=="table" then
+            local number=tonumber(request.hotkey.number)
+            -- The client's own count for this request, echoed so each answer finds its question.
+            local asked=tonumber(request.hotkey.request)
+            -- The answer goes a few ticks later, when the event is dead: its user is read now
+            -- (2026-12-18: read late, it failed unseen and no answer was ever said).
+            local user=event.UserID
+            local function reply(ok,why,action)
+                if not ok then Ext.Utils.PrintWarning("[a11y] number key refused: "..tostring(why)) end
+                local sent=soft(function() Ext.Net.PostMessageToUser(user,M.channel,
+                    Ext.Json.Stringify({hotkeyResult=true,ok=ok==true,why=why,action=action,number=number,request=asked})); return true end)
+                if not sent then Ext.Utils.PrintWarning("[a11y] number key answer could not be sent") end
+            end
+            local ok,err=pcall(M.hotkey,soft(function() return Ext.Entity.Get(request.actor) end),user,request.hotkey,reply)
+            if not ok then reply(false,tostring(err)) end
             return
         end
         if type(request)~="table" or type(request.actor)~="string" or type(request.sequence)~="number" then return end
