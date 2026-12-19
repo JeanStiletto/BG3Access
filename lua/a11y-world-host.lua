@@ -481,12 +481,23 @@ function M.new()
                 end
             end
         end
+        -- The owed answer came, whether or not it is still of use: the next question may go.
+        if type(snapshot)=="table" and snapshot.sequence==h.awaiting then h.awaiting=nil end
+        -- A refusal (not this player's character, no sight to read, an error on the server) is
+        -- an answer with nothing new: the sight held is kept until it runs out by itself. Its
+        -- reason goes to the log when it changes (review of the multiplayer branch, 2026-12-20).
+        if type(snapshot)=="table" and snapshot.refused~=nil then
+            if snapshot.refused~=h.sightRefused then
+                h.sightRefused=snapshot.refused; h.diagnostic("sight-refused",{why=snapshot.refused})
+            end
+            return false
+        end
         if type(snapshot)~="table" or not h.actor or snapshot.actor~=h.actor.id
             or type(snapshot.sequence)~="number" or snapshot.sequence<h.lastSequence or snapshot.sequence>h.sequence then return false end
-        if type(snapshot.entities)~="table" or type(snapshot.tiles)~="table" then return false end
+        if type(snapshot.entities)~="table" then return false end
         local request=h.pending[snapshot.sequence]
         if not request or request.scene~=h.scene or h.time()-request.at>1.2 then return false end
-        h.visible=snapshot.entities; h.lastSequence=snapshot.sequence; h.sightAt=h.time()
+        h.visible=snapshot.entities; h.lastSequence=snapshot.sequence; h.sightAt=h.time(); h.sightRefused=nil
         local cut=type(snapshot.cut)=="table" and snapshot.cut or nil
         if (cut~=nil)~=(h.sightCut~=nil) then h.sightCut=cut; h.diagnostic("sight-list-cut",{cut=cut}) end
         h.addMinimapPeople(snapshot)
@@ -504,12 +515,8 @@ function M.new()
                 if type(id)=="string" and type(level)=="string" then h.regions[id]=level end
             end
         end
-        h.terrainAvailable=snapshot.terrainAvailable~=false
         h.sightRange=type(snapshot.sightRange)=="number" and snapshot.sightRange==snapshot.sightRange
             and math.max(0,math.min(100,snapshot.sightRange)) or nil
-        for _,key in ipairs(snapshot.tiles) do
-            if type(key)=="string" and not h.known[key] then h.known[key]=true; h.knownCount=h.knownCount+1 end
-        end
         for seq in pairs(h.pending) do if seq<=snapshot.sequence then h.pending[seq]=nil end end
         return true
     end
@@ -737,7 +744,7 @@ function M.new()
                 h.playtest("level",{level=level})
                 if h.noteLevel then h.noteLevel(level) end
             end
-            h.requestedAt=-math.huge; h.lastSequence=0; h.pending={}; h.terrainAvailable=nil; h.sightRange=nil
+            h.requestedAt=-math.huge; h.lastSequence=0; h.pending={}; h.awaiting=nil; h.sightRange=nil
             if sameLevel then
                 -- Whether an opening is reached was asked for one character (h.reaches from where
                 -- it stands, a rooftop or a ledge): each keeps its own, given back when it is chosen again.
@@ -818,8 +825,13 @@ function M.new()
         h.lastPositionScene=scene
         part("jump")
         local now=h.time()
-        if now-h.requestedAt>=0.4 then
-            h.sequence=h.sequence+1; h.requestedAt=now
+        -- One question at a time: while an answer is owed, the next waits, so a slow server, on
+        -- the host's computer in a multiplayer game, is not asked again and again on top of the
+        -- work it has not finished. It waited the full 1.2 s an answer is good for, and a lost
+        -- answer then let the sight run out before the next could come; 0.8 s leaves the next
+        -- answer time to arrive (review of the multiplayer branch, 2026-12-20).
+        if now-h.requestedAt>=(h.awaiting and 0.8 or 0.4) then
+            h.sequence=h.sequence+1; h.requestedAt=now; h.awaiting=h.sequence
             h.pending[h.sequence]={scene=scene,at=now}
             for seq,request in pairs(h.pending) do if now-request.at>1.2 then h.pending[seq]=nil end end
             -- Every 3 s two questions ride along: the level's story items while the quest
@@ -917,7 +929,6 @@ function M.new()
             -- reply, within the observer's range, and an unobstructed game
             -- physics ray. Respect game sight-through flags while retaining
             -- floor/ceiling hits when the requested surface is on another level.
-            if h.terrainAvailable~=false then return rejected("tile is outside observer ground viewshed") end
             if not h.actor or not h.sightRange then return rejected("observer range unavailable") end
             if h.time()-h.sightAt>1.2 then return rejected("observer sight expired") end
             if distance(h.actor.position,p)>h.sightRange then return rejected("outside observer sight range") end
@@ -4019,7 +4030,7 @@ function M.new()
             taskFlags=task and soft(function() return tostring(task.Flags) end),
             newTaskStarted=soft(function() return controller.IsNewTaskStarted end)}
         return {plainHud=h.plain,hud=h.hud,pan=h.pan,camera=h.camera,sightReady=h.time()-h.sightAt<=1.2,visibleEntities=count,knownTiles=h.knownCount,scene=h.scene,reason=h.reason,
-            terrainMode=h.shroudCache and h.shroudCache.shroud and "game map fog" or h.terrainAvailable==false and "bounded physics visibility" or "observer viewshed",sightRange=h.sightRange,
+            terrainMode=h.shroudCache and h.shroudCache.shroud and "game map fog" or "bounded physics visibility",sightRange=h.sightRange,
             rooms=h.roomMap and {count=h.roomMap.count,error=h.roomMap.error,building=h.roomJob~=nil} or {building=h.roomJob~=nil},
             audio={running=running,error=err},action=action,radar=h.radarState and h.radarState.lastPoll
                 and {at=h.radarState.lastPoll.at,ms=h.radarState.lastPoll.ms,routes=h.radarState.lastPoll.routes,

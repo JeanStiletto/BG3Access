@@ -113,7 +113,16 @@ subcategories hold them as well.
 The scanner maps the controlled character's `SightEntityViewshed` sight GUIDs
 through the game's `ServerSightAggregatedData` to visible entity handles. Network
 peer identities and their local player slots are checked against character
-ownership. A missing or stale
+ownership. In a multiplayer game every player's layer asks the one server on the
+host's computer, so the party's part of the answer (what the party sees on a level,
+door, lock and lever states, story flags, who sneaks) is worked out once and given to
+every player who asks within 0.3 s; who is an enemy is asked for each asker. What is
+shared is plain data (the uuids each member sees, and the facts gathered), never the
+game's objects, which expire with the call that read them. Every question is answered:
+a refusal goes back with the question's sequence and its reason, and the client takes
+it as answered with nothing new. A client asks again only once its last question is
+answered or has been given up (0.8 s, before a sight answer runs out at 1.2 s), and an
+answer of 20 ms or more is counted in the server's log. A missing or stale
 snapshot is reported as unavailable. It does not fall back to the level's full
 entity list. Entity and place names come from the existing game localization
 readers. Mod-owned words and settings labels have English and Russian vocabulary.
@@ -135,8 +144,9 @@ the path length said where the cursor comes to rest, where it can still change t
 
 Terrain exploration remembers checked ground for the current character and scene
 in the current Lua session. The live player does not carry an AI ground viewshed;
-those components belong to gameplay lights and are not used as player visibility.
-When that observer viewshed is absent, new ground requires a fresh entity sight
+those components belong to gameplay lights and are not used as player visibility,
+and the snapshot no longer carries ground tiles from it. Where the game's fog grid
+cannot be read, new ground requires a fresh entity sight
 snapshot, the character's game-owned sight range, and an unobstructed game physics
 ray at one metre above each ground point. Sight-through scenery is filtered using
 the game's physics flags. Floor and ceiling hits remain blockers between levels.
