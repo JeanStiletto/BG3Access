@@ -488,6 +488,32 @@ movement allows along the game's own route:
     moved nor struck while "Main Hand Attack on Web" was said. A click accepted with the game's
     firing spot a walk away is now followed by the same first look, and one that did none of the
     three says "Nothing happened".
+  - Enter at the cursor had been left out of all this. On 2026-12-13 the walk's jump put the
+    cursor on a landing behind a wall; the game's preview said "Path is interrupted!", Enter
+    clicked four times, nothing happened, and "Jump at the cursor" was said each time. Enter
+    now holds to the same rules as I, once the game's preview is for the point under the
+    cursor: a refusal is said and not clicked, one its click walks past is clicked and
+    followed. A preview not known to be for the point under the cursor is not taken for its
+    answer, and the click goes; but that click is followed too. The same day, after a fall,
+    the Jump at the character's own place was clicked three times under "Not enough space |
+    Path is interrupted!" and "Jump at the cursor" was said each time: the preview was not
+    taken for that point. Such a click that has done nothing by the first look says the game's
+    reason, or "Nothing happened" when it gave none, and why the preview did not count is
+    traced ("cursor preview not for"). A new press on a point ends the watch on the click
+    before it, so an old click's "Nothing happened" never follows a new refusal; a cone pulled
+    in toward the caster counts as the point's, as for I; with no input controller nothing is
+    checked or followed, as before. Not known from the game: whether a quick ground action out
+    of a fight that costs nothing and writes no log line is then called "Nothing happened".
+    The review of #6 (2026-12-19) found two ways this refused what the game allows. The
+    preview was read at the press, so a passing answer could be taken as final; Enter on a
+    point now waits for the game's answer there as Enter on a creature does, by the rule the
+    cursor's rest uses (settled: the task for the point, then a frame that changes nothing,
+    PREVIEW_GIVE_UP at most), and decides then; an answer already settled for that point and
+    still the game's is used at once, and one that never comes clicks and follows as above.
+    And any point on the line from the caster counted as the cursor's, at any height: a jump
+    previewed 3 m out was refused for the cursor 8 m out, and the floor's preview for the same
+    spot 5 m up. Only a cone or a square counts its pulled-in target now, and a point's preview
+    must lie within the game's high ground (HighGroundThreshold, 2.3 m) above or below it.
 - That refusal had a second cause. ClientControl was on two party members, Shadowheart and
   "Us" (the intellect devourer), and `Nav.me()` took the first, Us, whose turn it was not and
   whose input controller was inactive. Routes and cuts were then measured from Us while the
@@ -541,6 +567,26 @@ Final keys must be checked against world navigation (L is taken) and the game de
 - The steered character's name when it changes (F1-F4, [ and ], a portrait click), in and out
   of a fight (2026-12-05). Not when the game loads, and in a fight not when a turn
   announcement made within 0.4 s, before or after the change, already names them.
+- A shared turn as the portraits show it (2026-12-18). Party members next to each other in
+  initiative act in one turn, and the game marks it only in pictures: their portraits are
+  large, the selected one's arrow is lit, and one that has pressed End Turn lies under an
+  hourglass while the others still act. Its ending is a request (`EndTurnRequested`), and the
+  recap over the End Turn button (`EndTurnRecap` in `HotBar.xaml`) offers Cancel End Turn for it
+  while it could still act (`CanAct`, and only when the game says so); `UICancelEndTurn` is
+  Space, like End Turn. So the turn order says "acting now" and "turn ended, can be taken
+  back", and Shift+R also "selected" (the bar's rows leave that to its Character part: as the
+  row's selected state, switching character with F1 to F4 said "not selected" on the row under
+  the cursor); R adds the others in the turn after the selected character, each with what it
+  has left or "down", read only when R asks; and a character picked under its hourglass is
+  named with it. "Acting now" had been
+  read from `TurnBased.IsActiveCombatTurn`, which stays set on one that has ended; for the
+  party in the turn it is the list's `IsCurrentTurn` now. Read from the game's files and
+  executable. Space on the keyboard ends the turn and takes the ending back (tried in a fight,
+  2026-12-18); the bar's Turn and rest part offers Cancel end turn as well while the game shows
+  it. The new sentences of the turn order are not heard yet. Shift+R had said the game's own
+  "Selected" after the name, and in Russian it landed mid-sentence: "Тав Выбрано ходит сейчас"
+  (review of #6, 2026-12-19). The selected one is said in a sentence of the mod's own now, with
+  the name and the state as arguments, so each language puts them in its own order.
 
 ## BG3 additions
 

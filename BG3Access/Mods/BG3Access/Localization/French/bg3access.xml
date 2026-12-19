@@ -805,6 +805,8 @@
   <content contentuid="BG3AccessJournalCategory" version="1">Catégorie</content>
   <content contentuid="BG3AccessJournalObjectiveDone" version="1">[1], [2]</content>
   <content contentuid="BG3AccessCombatActingNow" version="1">agit maintenant</content>
+  <content contentuid="BG3AccessCombatTurnEnded" version="1">tour terminé</content>
+  <content contentuid="BG3AccessCombatTurnEndedUndo" version="1">tour terminé, peut être annulé</content>
   <content contentuid="BG3AccessCombatAction" version="1">action</content>
   <content contentuid="BG3AccessCombatActionCancelled" version="1">Action annulée</content>
   <content contentuid="BG3AccessCombatActionRefused" version="1">Le jeu a refusé l'action</content>
@@ -865,6 +867,8 @@
   <content contentuid="BG3AccessCombatNotAiming" version="1">Aucune action préparée</content>
   <content contentuid="BG3AccessCombatNothingLeft" version="1">plus rien</content>
   <content contentuid="BG3AccessCombatNotInCombat" version="1">Hors combat</content>
+  <content contentuid="BG3AccessCombatOrderSelected" version="1">[1], personnage sélectionné, [2]</content>
+  <content contentuid="BG3AccessCombatOrderSelectedOnly" version="1">[1], personnage sélectionné</content>
   <content contentuid="BG3AccessCombatOrderUnknown" version="1">Ordre des tours indisponible</content>
   <content contentuid="BG3AccessCombatProvokes" version="1">provoque des attaques d'opportunité</content>
   <content contentuid="BG3AccessCombatAreaYou" version="1">vous</content>

@@ -875,6 +875,8 @@
   <content contentuid="BG3AccessCombatNotAiming" version="1">Действие не выбрано</content>
   <content contentuid="BG3AccessCombatNothingLeft" version="1">ничего не осталось</content>
   <content contentuid="BG3AccessCombatNotInCombat" version="1">Не в бою</content>
+  <content contentuid="BG3AccessCombatOrderSelected" version="1">[1], выбранный персонаж, [2]</content>
+  <content contentuid="BG3AccessCombatOrderSelectedOnly" version="1">[1], выбранный персонаж</content>
   <content contentuid="BG3AccessCombatOrderUnknown" version="1">Порядок ходов недоступен</content>
   <content contentuid="BG3AccessCombatProvokes" version="1">провоцирует атаки по возможности</content>
   <content contentuid="BG3AccessCombatAreaYou" version="1">вас</content>
@@ -895,6 +897,8 @@
   <content contentuid="BG3AccessCombatLevelUpReady" version="1">[1] может повысить уровень</content>
   <content contentuid="BG3AccessHealthFromTo" version="1">с [1] до [2]</content>
   <content contentuid="BG3AccessCombatEndTurnRequested" version="1">Запрошен конец хода</content>
+  <content contentuid="BG3AccessCombatTurnEnded" version="1">ход завершён</content>
+  <content contentuid="BG3AccessCombatTurnEndedUndo" version="1">ход завершён, можно отменить</content>
   <content contentuid="BG3AccessCombatPadUsesA" version="1">На геймпаде готовое действие применяет кнопка A</content>
   <content contentuid="BG3AccessCombatRadialPage" version="1">страница [1] из [2]</content>
   <content contentuid="BG3AccessCombatQuantity" version="1">осталось [1]</content>
