@@ -59,6 +59,15 @@ pour que vous les gardiez toutes :
 - Ctrl+R : combat à deux armes
 - Ctrl+U : mode combat
 
+Trois autres reçoivent Ctrl pour une autre raison. Dans un menu ou un écran du jeu, une lettre
+cherche dans la liste où vous êtes, et J, H et P sont les touches du jeu qui ouvrent un panneau
+depuis un autre. Dans le monde, les touches seules marchent toujours ; dans un écran, ajoutez
+Ctrl :
+
+- J, ou Ctrl+J dans un écran : journal
+- H, ou Ctrl+H dans un écran : alchimie
+- P, ou Ctrl+P dans un écran : inspiration
+
 Désinstaller le mod avec l'installateur remet ces touches comme elles étaient.
 
 ## Menus et écrans du jeu
@@ -81,8 +90,38 @@ les autres écrans que le mod lit.
 - Espace : ouvrir l'infobulle de l'entrée en cours (voir [Lire les infobulles](#lire-les-infobulles)).
 - Retour arrière : sur un objet, ouvre le menu du clic droit du jeu.
 - Échap : fermer l'écran avec son propre bouton Fermer.
+- Lettres : chercher dans le groupe où vous êtes. Tapez le début d'un nom, ou de n'importe quel
+  mot de ce nom, et le curseur va à la première entrée qui correspond ; d'autres lettres
+  affinent la recherche. La même lettre à nouveau va à l'entrée suivante qui correspond. Juste
+  après une lettre, flèche haut et flèche bas passent d'une entrée trouvée à l'autre, Espace
+  fait partie de ce que vous tapez, Retour arrière efface la dernière lettre et Échap termine la
+  recherche (un second Échap ferme l'écran). Une seconde et demie après la dernière lettre ou le dernier Haut ou Bas, la
+  recherche se termine d'elle-même : le curseur reste où il est, tout le groupe revient et
+  Espace ouvre de nouveau l'infobulle. Toute autre touche termine la recherche aussitôt et fait
+  ce qu'elle fait toujours. Une lettre qui ne trouve rien dit « Aucun résultat » et n'est pas
+  gardée. Les lettres sont celles que tape votre disposition de clavier, et les accents ne
+  comptent pas. Avec une disposition latine, les noms en cyrillique sont introuvables, et avec
+  une disposition russe, les noms en lettres latines : changez d'abord de disposition. Pas dans les champs de texte, le lecteur d'infobulles, les conversations, les
+  jets de dés, l'historique du dialogue, les livres, les questions, le choix d'une réaction, les
+  tutoriels, le champ du nom de sauvegarde ni les fenêtres d'autres mods.
 - Ctrl+F1 : annoncer les touches utiles ici : celles d'une fenêtre, ou la courte liste du
   monde, avec les touches de combat en plus pendant un combat.
+
+Dans un écran, chaque touche qui tape une lettre dans votre disposition cherche : les touches
+lettres du jeu lui-même n'y font donc rien. L'autre chemin vers chacune (touches nommées selon
+leur place en QWERTY, voir plus haut) :
+
+- Y et U (onglet précédent et suivant) : Tab jusqu'aux onglets, puis flèches gauche et droite.
+- T (épingler l'infobulle) : Espace lit l'infobulle.
+- J, H et P (journal, alchimie, inspiration) : Ctrl+J, Ctrl+H et Ctrl+P.
+- F (jeu d'armes) et G (mode groupe) : fermez l'écran et appuyez sur la touche dans le monde.
+- W, A, S, D, Q et E (la caméra ; à la création du personnage, A et D le font tourner) : pas
+  d'autre chemin dans un écran.
+- [ et ] (changer de membre du groupe) : en AZERTY, ces deux touches à droite de P tapent ^ et
+  $, qui ne sont pas des lettres, et gardent donc leur rôle. Sur une disposition où elles tapent
+  une lettre (le russe, ou le français de Suisse sur [ : è), elles cherchent dans les écrans.
+  F1 à F4 changent de membre du groupe dans les écrans avec toutes les dispositions : les
+  touches F ne tapent jamais de lettre.
 
 Menu principal : Tab passe des boutons principaux au panneau du compte Larian et aux
 informations (version du jeu, mentions légales). Espace sur Continuer lit l'aperçu de cette
@@ -156,7 +195,8 @@ Entrée sur un bonus l'ajoute ou le retire.
 - Retour arrière sur un objet ou un emplacement : le menu du clic droit du jeu. Flèches et
   Entrée dans le menu, Échap le ferme.
 - Espace : l'infobulle de l'objet.
-- F1 à F4, [ et ] : changer de membre du groupe (les touches du jeu lui-même).
+- F1 à F4 : changer de membre du groupe (les touches du jeu lui-même). [ et ] aussi, sauf si
+  votre disposition tape une lettre sur ces touches (voir [Menus et écrans du jeu](#menus-et-écrans-du-jeu)).
 
 Le commerce liste les marchandises du marchand et celles de chaque membre du groupe, avec l'or
 et les prix. Le grimoire liste les sorts par niveau, avec la mention « préparé » ; Entrée
@@ -356,7 +396,7 @@ flèches pour choisir, Entrée pour confirmer ou refuser.
 - Échap : le menu du jeu.
 - Ctrl+M : la carte ; c'est depuis elle que vous faites un voyage rapide vers un point de
   passage.
-- La touche du journal (J par défaut) : quêtes et objectifs.
+- J (Ctrl+J dans un écran) : le journal : quêtes et objectifs.
 
 ## Réglages du mod
 

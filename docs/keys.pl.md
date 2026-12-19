@@ -52,6 +52,14 @@ przepadło:
 - Ctrl+R: walka dwiema broniami
 - Ctrl+U: tryb turowy
 
+Trzy kolejne dostają Ctrl z innego powodu. W menu i na ekranach gry litery przeszukują listę,
+na której jesteś, a J, H i P to klawisze gry otwierające jeden panel z wnętrza innego. W
+świecie same klawisze działają dalej; na ekranie naciskaj je z Ctrl:
+
+- J, na ekranie Ctrl+J: dziennik
+- H, na ekranie Ctrl+H: alchemia
+- P, na ekranie Ctrl+P: inspiracja
+
 Usunięcie moda instalatorem przywraca te klawisze do stanu sprzed instalacji.
 
 ## Menu i ekrany gry
@@ -74,8 +82,36 @@ który mod czyta.
 - Spacja: podpowiedź bieżącej pozycji (zobacz [Czytanie podpowiedzi](#czytanie-podpowiedzi)).
 - Backspace: na przedmiocie otwiera menu gry pod prawym przyciskiem myszy.
 - Escape: zamyka ekran jego własnym przyciskiem Zamknij.
+- Litery: wyszukiwanie w grupie, w której jesteś. Wpisz początek nazwy albo dowolnego słowa w
+  niej, a kursor przejdzie do pierwszej pasującej pozycji; kolejne litery zawężają wynik. Ta
+  sama litera jeszcze raz przechodzi do następnej pasującej pozycji. Zaraz po literze
+  strzałki w górę i w dół chodzą po znalezionych pozycjach, spacja jest częścią wpisywanego
+  tekstu, Backspace cofa ostatnią literę, a Escape kończy wyszukiwanie (drugi Escape zamyka
+  ekran). Półtorej sekundy po ostatniej literze lub ostatnim naciśnięciu strzałki w górę lub w dół wyszukiwanie kończy się samo: kursor zostaje
+  tam, gdzie jest, cała grupa wraca, a spacja znowu otwiera podpowiedź. Każdy inny klawisz od
+  razu kończy wyszukiwanie i robi to, co zawsze. Litery są takie, jakie wpisuje twój układ
+  klawiatury, a znaki diakrytyczne nie mają znaczenia: „a” znajdzie też „ą”. Przy układzie
+  łacińskim nie da się znaleźć nazw zapisanych cyrylicą, a przy rosyjskim nazw zapisanych
+  alfabetem łacińskim: najpierw przełącz układ. Litera, która nic nie znajduje, mówi „Brak
+  wyników” i nie zostaje w wyszukiwaniu. Nie działa
+  w polach tekstowych, czytniku podpowiedzi, rozmowach, rzutach, historii rozmowy, książkach,
+  pytaniach, wyborze reakcji, samouczkach, polu nazwy zapisu i oknach innych modów.
 - Ctrl+F1: wymienia klawisze, które są tu ważne: klawisze danego okna albo krótką listę
   klawiszy świata, a w walce także klawisze walki.
+
+Na ekranie wyszukuje każdy klawisz, który w twoim układzie wpisuje literę, więc literowe
+klawisze samej gry nic tam nie robią. Inna droga do każdego z nich:
+
+- Y i U (poprzednia i następna karta): Tab do kart, potem strzałki w lewo i w prawo.
+- T (przypięcie podpowiedzi): spacja czyta podpowiedź.
+- J, H i P (dziennik, alchemia, inspiracja): Ctrl+J, Ctrl+H i Ctrl+P.
+- F (zestaw broni) i G (tryb grupy): zamknij ekran i naciśnij je w świecie.
+- W, A, S, D, Q i E (kamera; przy tworzeniu postaci A i D obracają postać): na ekranie nie
+  ma innej drogi.
+- [ i ] (zmiana członka drużyny): w układzie Polski (programisty) wpisują nawiasy i działają
+  dalej; tam, gdzie wpisują literę, na przykład w układzie Polski (214) albo rosyjskim, na
+  ekranach wyszukują. F1 do F4 zmieniają członka drużyny na ekranach w każdym układzie:
+  klawisze F nigdy nie wpisują litery.
 
 Menu główne: Tab przechodzi między głównymi przyciskami, panelem konta Larian i informacjami
 (wersja gry, nota prawna). Spacja na Kontynuuj czyta podgląd tego zapisu.
@@ -142,7 +178,8 @@ premii, które możesz dodać (każda mówi, kto ją daje), a Enter na premii do
 - Backspace na przedmiocie albo miejscu: menu gry pod prawym przyciskiem myszy. W menu strzałki
   i Enter, Escape je zamyka.
 - Spacja: podpowiedź przedmiotu.
-- F1 do F4, [ i ]: zmiana członka drużyny (klawisze samej gry).
+- F1 do F4: zmiana członka drużyny (klawisze samej gry). [ i ] też, chyba że twój układ
+  wpisuje na nich literę (zobacz [Menu i ekrany gry](#menu-i-ekrany-gry)).
 
 Handel pokazuje towary kupca i towary każdego członka drużyny, ze złotem i cenami. Księga czarów
 pokazuje czary według poziomu z oznaczeniem „przygotowany”; Enter przygotowuje czar albo
@@ -325,7 +362,7 @@ Enterem potwierdzasz albo odmawiasz.
 - F1 do F4, [ i ]: zmiana członka drużyny. Mod mówi, kim teraz sterujesz.
 - Escape: menu gry.
 - Ctrl+M: mapa; z niej podróż do punktu orientacyjnego.
-- Klawisz dziennika (domyślnie J): zadania i cele.
+- J (na ekranie Ctrl+J): dziennik: zadania i cele.
 
 ## Ustawienia moda
 

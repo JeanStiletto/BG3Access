@@ -984,34 +984,87 @@ static bool AddModEntry(std::string& s, const std::string& meta) {
 
 // ---------------------------------------------------------------- key bindings
 
-// Game actions whose plain key the mod takes in the world (agreed with the player
-// 2026-11-20, tools/rebind-vanilla.ps1): each moves to Ctrl + the same key in the
-// player's own bindings file, which the game's key settings screen writes too.
-struct KeyMove { const char* action; const char* key; };
+// Game actions whose plain key the mod takes (tools/rebind-vanilla.ps1): the world's keys
+// (agreed with the player 2026-11-20), and the panel keys J, H and P, which answer inside a
+// game screen where a letter now searches. Each moves to Ctrl + the same key in the player's
+// own bindings file, which the game's key settings screen writes too. keep: the plain key
+// stays as well and Ctrl + the key is added beside it, a second binding of the kind the game's
+// defaults have (CameraForward: W and Up).
+struct KeyMove { const char* action; const char* key; bool keep = false; };
 static const KeyMove kKeyMoves[] = {
     {"ToggleSneak", "c"}, {"ToggleMap", "m"}, {"UIToggleTadpolePowers", "b"}, {"ToggleCharacterOverview", "n"},
     {"Shove", "v"}, {"ToggleInventory", "i"}, {"ToggleSpells", "k"}, {"Throw", "x"}, {"Jump", "z"},
     {"ShortRest", "y"}, {"ToggleTacticalCamera", "o"}, {"ToggleReactions", "l"}, {"TogglePartyCharacterView", "tab"},
     {"ToggleDualWielding", "r"}, {"ToggleCombatMode", "u"},
+    // The game's panel keys that answer inside another screen, where a letter now searches the
+    // list (the search by typing, 2026-12-18). In the world nothing searches and the mod does
+    // not take them, so the plain keys keep working there and Ctrl is needed only inside a
+    // screen (blindadventurer, review of #2, 2026-12-19).
+    {"ToggleJournal", "j", true}, {"UIToggleAlchemy", "h", true}, {"ToggleInspiration", "p", true},
 };
 
-// Replaces the binding `from` with `to` inside the action's own list ("Action": [ ... ]).
-// The quotes are part of both, so "key:m" never matches inside "ctrl+key:m".
-static bool SwapBinding(std::string& s, const std::string& action, const std::string& from, const std::string& to) {
+// The action's own list ("Action": [ ... ]): lb at its '[', rb at its ']'. False when the
+// action has none.
+static bool BindingList(const std::string& s, const std::string& action, size_t& lb, size_t& rb) {
     std::string q = "\"" + action + "\"";
     for (size_t pos = 0; (pos = s.find(q, pos)) != std::string::npos; pos += q.size()) {
         size_t c = s.find_first_not_of(" \t\r\n", pos + q.size());
         if (c == std::string::npos || s[c] != ':') continue;
-        size_t lb = s.find_first_not_of(" \t\r\n", c + 1);
+        lb = s.find_first_not_of(" \t\r\n", c + 1);
         if (lb == std::string::npos || s[lb] != '[') continue;
-        size_t rb = s.find(']', lb);
-        if (rb == std::string::npos) return false;
-        size_t k = s.find(from, lb);
-        if (k == std::string::npos || k > rb) return false;
-        s.replace(k, from.size(), to);
-        return true;
+        rb = s.find(']', lb);
+        return rb != std::string::npos;
     }
     return false;
+}
+
+// Where the binding stands in the action's list, or npos. The quotes are part of a binding,
+// so "key:m" never matches inside "ctrl+key:m".
+static size_t FindBinding(const std::string& s, const std::string& action, const std::string& binding) {
+    size_t lb, rb;
+    if (!BindingList(s, action, lb, rb)) return std::string::npos;
+    size_t k = s.find(binding, lb);
+    return k != std::string::npos && k < rb ? k : std::string::npos;
+}
+
+// Replaces the binding `from` with `to` inside the action's own list.
+static bool SwapBinding(std::string& s, const std::string& action, const std::string& from, const std::string& to) {
+    size_t k = FindBinding(s, action, from);
+    if (k == std::string::npos) return false;
+    s.replace(k, from.size(), to);
+    return true;
+}
+
+// Adds the binding `added` right after `beside` in the action's own list, unless the list
+// holds it already, so a second install adds nothing.
+static bool AddBinding(std::string& s, const std::string& action, const std::string& beside, const std::string& added) {
+    if (FindBinding(s, action, added) != std::string::npos) return false;
+    size_t k = FindBinding(s, action, beside);
+    if (k == std::string::npos) return false;
+    s.insert(k + beside.size(), ", " + added);
+    return true;
+}
+
+// Takes the binding out of the action's own list, with the comma that joins it to its
+// neighbour, wherever the game's key settings screen may have put it since.
+static bool RemoveBinding(std::string& s, const std::string& action, const std::string& binding) {
+    size_t k = FindBinding(s, action, binding);
+    if (k == std::string::npos) return false;
+    size_t from = k, to = k + binding.size();
+    size_t before = s.find_last_not_of(" \t\r\n", k - 1);
+    size_t after = s.find_first_not_of(" \t\r\n", to);
+    if (before != std::string::npos && s[before] == ',') from = before;
+    else if (after != std::string::npos && s[after] == ',') to = after + 1;
+    s.erase(from, to - from);
+    return true;
+}
+
+// Moves the action off its plain key onto Ctrl + the key, or with keep adds Ctrl + the key
+// beside the plain one; back undoes it.
+static bool MoveKey(std::string& s, const KeyMove& m, bool back) {
+    std::string plain = std::string("\"key:") + m.key + "\"", ctrl = std::string("\"ctrl+key:") + m.key + "\"";
+    if (m.keep) return back ? RemoveBinding(s, m.action, ctrl) : AddBinding(s, m.action, plain, ctrl);
+    return back ? SwapBinding(s, m.action, ctrl, plain) : SwapBinding(s, m.action, plain, ctrl);
 }
 
 // A binding file's entries in file order: "Action": [ "binding", ... ]. Strings are kept raw,
@@ -2870,11 +2923,10 @@ static std::wstring Install(const Paths& p, const Package& pkg, bool& ok) {
         std::string after = keys;
         std::vector<std::string> now;
         for (const KeyMove& m : kKeyMoves)
-            if (SwapBinding(after, m.action, std::string("\"key:") + m.key + "\"", std::string("\"ctrl+key:") + m.key + "\""))
-                now.push_back(m.action);
+            if (MoveKey(after, m, false)) now.push_back(m.action);
         if (!now.empty()) {
-            int r = Ask(T(L"Перенести действия игры с клавиш мода на Ctrl?\n\nВ мире мод отвечает на клавиши C, M, B, N, V, I, K, X, Z, Y, O, L, Tab, R и U. Действия игры на этих клавишах (скрытность, карта, инвентарь, заклинания, прыжок, бросок, толчок и другие) перейдут на Ctrl плюс та же клавиша, например карта станет Ctrl+M. Это меняется в настройках управления игры.",
-                          L"Move the game's actions off the mod's keys onto Ctrl?\n\nIn the world the mod answers C, M, B, N, V, I, K, X, Z, Y, O, L, Tab, R and U. The game's actions on those keys (sneak, map, inventory, spells, jump, throw, shove and others) move to Ctrl plus the same key; the map becomes Ctrl+M, for example. This changes the game's control settings."),
+            int r = Ask(T(L"Перенести действия игры с клавиш мода на Ctrl?\n\nВ мире мод отвечает на клавиши C, M, B, N, V, I, K, X, Z, Y, O, L, Tab, R и U, а в экранах игры буква ищет по списку, поэтому J, H и P (журнал, алхимия, вдохновение) получают ещё и Ctrl плюс ту же клавишу для экранов, а в мире работают как прежде. Действия игры на этих клавишах (скрытность, карта, инвентарь, заклинания, прыжок, бросок, толчок и другие) перейдут на Ctrl плюс та же клавиша, например карта станет Ctrl+M. Это меняется в настройках управления игры.",
+                          L"Move the game's actions off the mod's keys onto Ctrl?\n\nIn the world the mod answers C, M, B, N, V, I, K, X, Z, Y, O, L, Tab, R and U, and in the game's screens a letter searches the list, so J, H and P (journal, alchemy, inspiration) also get Ctrl plus the same key for use inside a screen, and keep working as before in the world. The game's actions on those keys (sneak, map, inventory, spells, jump, throw, shove and others) move to Ctrl plus the same key; the map becomes Ctrl+M, for example. This changes the game's control settings."),
                         MB_YESNO | MB_ICONQUESTION, IDYES);
             if (r == IDYES) {
                 if (haveFile && !Backup(p.inputs, p.inputs + kBackupSuffix)) keysErr = L"backup";
@@ -2990,9 +3042,7 @@ static std::wstring Uninstall(const Paths& p) {
         if (ReadAll(p.inputs, keys)) {
             for (const std::string& a : rec.keys)
                 for (const KeyMove& m : kKeyMoves)
-                    if (a == m.action &&
-                        SwapBinding(keys, m.action, std::string("\"ctrl+key:") + m.key + "\"", std::string("\"key:") + m.key + "\""))
-                        ++back;
+                    if (a == m.action && MoveKey(keys, m, true)) ++back;
             if (back > 0 && WriteText(p.inputs, keys, err)) {
                 Log(L"keys back: " + std::to_wstring(back));
                 report += T(L"\n- действия игры вернулись на свои клавиши", L"\n- the game's actions are back on their keys");
