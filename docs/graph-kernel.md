@@ -982,9 +982,12 @@ for the host, each the slot's own button, and the session settings as lists and 
 character assignment lists each player with the characters they play; the keyboard page's
 arrows give a character to the player before or after. The server list (`LobbyBrowser`), the
 session settings (`ConnectivityMenu`), the crossplay friends (`Friendslist`, `FriendsList_c`)
-and a friend's profile card (`CrossplayProfile_c`, pad only) are generic panels; the generic
-reader learnt ListView rows, text boxes typed into (the direct-connection address) and icon
-buttons named by their tooltip for them. On the pad the game presses everything; the prompts
+and a friend's profile card (`CrossplayProfile_c`, pad only), the Larian account sign-up
+(`SignUp`, `SignUp_c`: one step of the widget visible at a time, and only that one is read) and
+reporting a player (`Report`, `Report_c`) are generic panels; the generic reader learnt ListView
+rows, text boxes typed into (the direct-connection address, the report's summary), password
+boxes whose content is never said, radio buttons that say whether they are the one chosen, a
+box captioned beside it by a game handle (the terms), and icon buttons named by their tooltip. On the pad the game presses everything; the prompts
 are listed with their buttons.
 
 The live read-only capture found all eight menu buttons and three invite slots.

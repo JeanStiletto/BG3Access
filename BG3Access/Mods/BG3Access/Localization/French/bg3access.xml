@@ -1317,4 +1317,7 @@
   <content contentuid="BG3AccessSessionSettings" version="1">Paramètres de la session</content>
   <content contentuid="BG3AccessCrossplayFriends" version="1">Amis cross-play</content>
   <content contentuid="BG3AccessCrossplayProfile" version="1">Profil du joueur</content>
+  <content contentuid="BG3AccessLarianAccount" version="1">Compte Larian</content>
+  <content contentuid="BG3AccessReportPlayer" version="1">Signaler un joueur</content>
+  <content contentuid="BG3AccessReportSummary" version="1">Ce qui s'est passé</content>
 </contentList>

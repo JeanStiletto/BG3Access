@@ -1296,7 +1296,10 @@ function M.new(ui)
         -- (OnConnectLobby), CreateBtn (OnCreateLobby), CloseButton. Its pad twin LobbyBrowser_c.
         { name = "LobbyBrowser", title = { "MultiplayerGames", "Multiplayer games" }, rank = 6, pad = "LobbyBrowser_c",
             fields = { DirectConnectId = { "DirectConnectAddress", "Direct connection address or code" } },
-            labels = { RefreshButton = { "Refresh", "Refresh" } } },
+            -- The box's Paste is an icon with no caption or tooltip: named by the game's "Paste
+            -- Code", the caption of the pad page's EnterInviteCodeBtn (LobbyBrowser_c.xaml).
+            labels = { RefreshButton = { "Refresh", "Refresh" },
+                CopyPasteId = { "h1d83b83bgc793g4f82gbb5ege61c6fb28475", "Paste code" } } },
         -- ConnectivityMenu.xaml (the character assignment's session settings): who may join
         -- (SetLobbyVisibility: Public, Friends, Private, Offline), LAN and direct connections, the
         -- direct-connection code with Copy, ConfirmSettings and CloseConnectivityMenu.
@@ -1308,6 +1311,24 @@ function M.new(ui)
         -- A friend's profile card, pad only (CrossplayProfile_c): invite, join, mute, report.
         { name = "CrossplayProfile_c", context = "Crossplay", title = { "CrossplayProfile", "Player profile" }, rank = 8,
             pad = "CrossplayProfile_c" },
+        -- SignUp.xaml (the Larian account for crossplay): one widget, one step visible at a time
+        -- (ScreenContainer): create an account or log in (CreateAccountBtn, LoginBtn, radio
+        -- buttons), then e-mail and password (EmailEdit, PasswordEdit), the account's name and the
+        -- password again (UsernameEdit, ConfirmPasswordEdit), the terms and the newsletter
+        -- (TermsCheck, SubscribeCheck, their captions beside them), the code sent by mail
+        -- (CodeEdit), BackBtn (CancelBack) and the step's own button (NextBtn, CreateAccountBtn,
+        -- LoginBtn). Its pad twin SignUp_c (Clairmont override).
+        { name = "SignUp", title = { "LarianAccount", "Larian account" }, rank = 8, pad = "SignUp_c", back = "BackBtn",
+            -- Its boxes are fields, each named by the line before it.
+            fields = {},
+            labels = { TermsCheck = { "h433ee9f9g56fcg4107g8612gf3711bcad6cb", "Terms of service" },
+                SubscribeCheck = { "hcb35a7e4g4ebbg4245gb800g8cddab337d22", "Newsletter" } } },
+        -- Report.xaml (ContextName ReportContext): the reported player (Report.Data), the reasons
+        -- (ReasonsList, a RadioButton per Report.Reasons with its ReasonText), the summary box
+        -- (Summary), BlockUser, SubmitButton (SendReportCommand) and CloseButton; afterwards the
+        -- result. Its pad twin Report_c.
+        { name = "Report", context = "ReportContext", title = { "ReportPlayer", "Report a player" }, rank = 8, pad = "Report_c",
+            fields = { Summary = { "ReportSummary", "What happened" } } },
     }
     local function genericPanel(spec)
         local panel = { WIDGETS = { [spec.context or spec.name] = true }, rank = spec.rank, present = function(widget)
@@ -1504,14 +1525,53 @@ function M.new(ui)
                 end
                 -- A text box (the direct-connection address): typed into on the keyboard, as the
                 -- save name is (nativeEdit); followed on the pad, where the game opens its own.
-                if kind:find("TextBox", 1, true) then
+                -- A password box is the same field, and what is in it is never said.
+                local secret = kind:find("PasswordBox", 1, true) ~= nil
+                -- Each field is a stop of its own: a field keeps every key but Tab, so in one stop with
+                -- others the fields after the first could not be reached (heard 2026-12-19: the
+                -- account's e-mail and passwords after its name). A field named by the line before it
+                -- takes that line's place.
+                -- Only on a page whose spec lists its fields (review of the multiplayer branch,
+                -- 2026-12-20): the mod browser's search box (ModBrowser.xaml SearchText) and any
+                -- other generic page stay as they were read before, never walked with a field.
+                if spec.fields and (kind:find("TextBox", 1, true) or secret) then
                     local field = spec.fields and id and spec.fields[id]
                     local label = (field and ui.translate(field[1], field[2])) or lastText or ui.translate("TextField", "Text field")
-                    local value = read(o, "Text")
+                    local value = not secret and read(o, "Text") or nil
+                    if not field and lastText and label == lastText then
+                        local last = snapshot.entries[#snapshot.entries]
+                        if last and last.role == "Text" and last.label == lastText then
+                            table.remove(snapshot.entries)
+                        end
+                    end
                     n = n + 1
-                    add({ key = "field/" .. (id ~= "" and id or n), label = label, value = type(value) == "string" and value or nil,
-                        role = "Edit", nativeEdit = not follow, stop = "rows", speechPosition = false,
-                        enabled = read(o, "IsEnabled") ~= false }, { control = o, passive = follow or nil })
+                    local stop = "field/" .. (id ~= "" and id or n)
+                    snapshot.stopTitles[stop] = label
+                    add({ key = stop, label = label, value = type(value) == "string" and value or nil,
+                        role = "Edit", nativeEdit = not follow, stop = stop, speechPosition = false,
+                        enabled = read(o, "IsEnabled") ~= false }, { control = o, passive = follow or nil,
+                            -- Space on a password field: its card (the rules a password must keep) is
+                            -- titled by the field's name, never by what the box holds, which the host
+                            -- does not read (review of the multiplayer branch, 2026-12-20).
+                            tooltipLabel = secret and function(object) if tostring(object) == tostring(o) then return label end end or nil })
+                    lastText = nil
+                    -- A button inside the box's own template (the direct-connection box's Paste,
+                    -- CopyPasteId, OnPasteCode) follows the field as an entry of its own, in a stop
+                    -- of its own: the field keeps every key but Tab. Review of the multiplayer branch,
+                    -- 2026-12-20: the field returned here unwalked and Paste could not be reached.
+                    if not follow and not secret then
+                        local inner = {}
+                        pcall(walk, o, function(c)
+                            -- A long box's scroll bar (the report's summary) is no button of the field's.
+                            if class(c):find("ScrollBar", 1, true) then return true end
+                            if c ~= o and class(c):find("Button", 1, true) then inner[#inner + 1] = c; return true end
+                        end, 400, 24)
+                        for _, b in ipairs(inner) do
+                            local from = #snapshot.entries
+                            visit(b)
+                            for i = from + 1, #snapshot.entries do snapshot.entries[i].stop = stop .. "/buttons" end
+                        end
+                    end
                     return true
                 end
                 if kind:find("Button", 1, true) or kind:find("CheckBox", 1, true) then
@@ -1521,7 +1581,10 @@ function M.new(ui)
                     -- An icon button's LSTooltip holds its caption (the invite slots, Refresh).
                     if not label and tip ~= nil and type(tip) ~= "string" then label = text(read(tip, "Content")) end
                     local own = spec.labels and id and spec.labels[id]
-                    if not label and own then label = ui.translate(own[1], own[2]) end
+                    -- A game handle (the terms caption) is read as the game's text, a layer key translated.
+                    if not label and own then
+                        label = (own[1]:match("^h%x+g") and text(own[1])) or ui.translate(own[1], own[2])
+                    end
                     if not label and (id == "CloseButton" or id == "CloseBtn" or id == "CloseTextBtn" or id == "CloseExamine") then
                         label = text("h6fefa28bg2149g4cacga071gd95b236b2d0b")
                     end
@@ -1530,7 +1593,9 @@ function M.new(ui)
                         local key = "button/" .. (id ~= "" and id or n)
                         local row = { key = key, label = label, stop = "actions", activate = true,
                             enabled = read(o, "IsEnabled") ~= false }
-                        if kind:find("Toggle", 1, true) or kind:find("CheckBox", 1, true) then
+                        -- A radio button (create an account or log in, a report's reason) says
+                        -- whether it is the one chosen, as a switch does.
+                        if kind:find("Toggle", 1, true) or kind:find("CheckBox", 1, true) or kind:find("RadioButton", 1, true) then
                             row.value = read(o, "IsChecked") == true; row.role = "TickBox"
                         end
                         row = add(row, { control = o, tooltipControl = o, passive = follow or nil })

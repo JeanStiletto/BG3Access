@@ -22,7 +22,7 @@ Act 1 has been played the most. Please tell us what does not work.
   character sheet, the spellbook, loot, pickpocketing, trade, camp and rest, rewards, level-up and respec,
   tutorials and notifications, the game's first-start pages (licence, gamma) and the
   multiplayer pages (the game list, the lobby, assigning characters to players, the session
-  settings, crossplay friends) are read and can be used with arrows, Tab and Enter.
+  settings, crossplay friends, the Larian account sign-up, reporting a player) are read and can be used with arrows, Tab and Enter.
 - **Character creation**: from the difficulty to the final confirmation, the guardian
   included. The mod says what is still unchosen.
 - **Tooltips.** Space opens the tooltip of almost anything as a page you read line by line,

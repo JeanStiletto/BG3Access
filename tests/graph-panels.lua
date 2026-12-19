@@ -433,6 +433,16 @@ check(runs, "every stop of a generic page is one run, so the graph builds")
 check(heading and heading.label == "Type" and heading.stop == "actions" and tag and tag.region == heading.key,
     "a heading joins the buttons after it and starts their region")
 check(entry(s, "text/1").stop == "actions" and entry(s, "text/8").stop == "content", "a line before controls joins them, a line after stays the description")
+-- Its search box (ModBrowser.xaml SearchText) is no field: only the pages that list their fields
+-- take text boxes as fields (review of the multiplayer branch, 2026-12-20).
+browse.children[#browse.children + 1] = node("ls.LSTextBox", { Name = "SearchText", Text = "goblin" })
+s = assert(Host.snapshot())
+do
+    local fields = 0
+    for _, row in ipairs(s.entries) do if row.role == "Edit" or row.key:find("^field/") then fields = fields + 1 end end
+    check(fields == 0 and not labels(s):find("goblin", 1, true), "the mod browser's search box is read as before, no field")
+end
+table.remove(browse.children)
 canvas.children = {}
 
 -- The first start (Mods/MainUI/GUI/Pages, Game.pak 2026-12-04): the licence page, the content
@@ -714,7 +724,11 @@ do
 
     -- The server list: a ListView of games and the direct-connection box.
     local game = node("ListViewItem", { DataContext = node("VMLobbyEntry") }, { textBlock("Alex's game"), textBlock("2/4") })
-    local field = node("ls.LSTextBox", { Name = "DirectConnectId", Text = "" })
+    -- The box's template holds its Paste button (LobbyBrowser.xaml CopyPasteId, an icon alone).
+    loca.h1d83b83bgc793g4f82gbb5ege61c6fb28475 = "Paste Code"
+    local paste = button("CopyPasteId", nil, { Command = node("Cmd") })
+    local field = node("ls.LSTextBox", { Name = "DirectConnectId", Text = "" },
+        { node("Grid", {}, { node("ScrollViewer", { Name = "PART_ContentHost" }), paste }) })
     local refresh = button("RefreshButton", nil, { ToolTip = node("ls.LSTooltip", { Content = "Refresh list" }) })
     local browser = node("ls.UIWidget", { Name = "LobbyBrowser", ContextName = "LobbyBrowser" }, {
         node("ListView", { Name = "MainList" }, { game }), field, refresh, button("ConnectBtn", "Connect"), button("CloseButton", "Close") })
@@ -726,6 +740,15 @@ do
     local edit = entry(s, "field/DirectConnectId")
     check(edit and edit.role == "Edit" and edit.nativeEdit and edit.label == "Direct connection address or code",
         "the direct-connection box is a text field typed into")
+    do
+        local at
+        for i, e in ipairs(s.entries) do if e.key == "field/DirectConnectId" then at = i end end
+        local after = at and s.entries[at + 1]
+        check(after and after.key == "button/CopyPasteId" and after.label == "Paste Code" and after.activate
+            and after.stop ~= edit.stop, "the box's Paste follows the field, in a stop of its own: " .. labels(s))
+        check(Host.perform(s.context, "button/CopyPasteId", "activate") and clicks[#clicks] == "CopyPasteId",
+            "Enter on Paste presses the game's button")
+    end
     -- A letter typed is no new screen (review of the multiplayer branch, 2026-12-20): the context
     -- stays, and the field's value is read again where it stands.
     do
@@ -739,6 +762,114 @@ do
     end
     check(entry(s, "button/RefreshButton") and entry(s, "button/RefreshButton").label == "Refresh list",
         "an icon button is named by its tooltip")
+
+    -- The Larian account: only the step shown is read; a password is never said.
+    loca.h433ee9f9g56fcg4107g8612gf3711bcad6cb = "I accept the terms of service"
+    local chooseStep = node("Grid", { Name = "ScreenContainer", Visibility = "Collapsed" }, {
+        button("CreateAccountBtn", "Create an account", { IsChecked = true }, "ls.LSRadioButton") })
+    local password = node("ls.LSPasswordBox", { Name = "ConfirmPasswordEdit", Text = "hunter2" })
+    local createStep = node("Grid", { Name = "ScreenContainer" }, {
+        textBlock("Account name"), node("ls.LSTextBox", { Name = "UsernameEdit", Text = "Fabian" }),
+        textBlock("Confirm password"), password,
+        node("ls.LSCheckBox", { Name = "TermsCheck", IsChecked = false }),
+        button("BackBtn", "Back"), button("CreateAccountBtn", "Create account") })
+    local signUp = node("ls.UIWidget", { Name = "SignUp", ContextName = "SignUp" }, { chooseStep, createStep })
+    canvas.children = { hotbar, signUp }
+    s = assert(Host.snapshot())
+    check(not labels(s):find("Create an account", 1, true), "a hidden step of the sign-up is not read: " .. labels(s))
+    local name = entry(s, "field/UsernameEdit")
+    check(name and name.label == "Account name" and name.value == "Fabian", "a text field is named by the line before it")
+    check(name.stop ~= entry(s, "field/ConfirmPasswordEdit").stop,
+        "each field is a group of its own, so Tab reaches every one (a field keeps every other key)")
+    local heading = 0
+    for _, e in ipairs(s.entries) do if e.role == "Text" and e.label == "Account name" then heading = heading + 1 end end
+    check(heading == 0, "the line that names a field is not read again before it")
+    local secret = entry(s, "field/ConfirmPasswordEdit")
+    check(secret and secret.role == "Edit" and secret.value == nil and not labels(s):find("hunter2", 1, true),
+        "a password field is a field, and what is in it is never said")
+    -- Space on it (review of the multiplayer branch, 2026-12-20): the card titled the password, and
+    -- every spoken line is logged. Now the box's Text is never asked for, nothing inside the box is
+    -- walked, and nothing the layer prints, traces, writes or journals carries the password.
+    do
+        local out = {}
+        local function keep(...) for i = 1, select("#", ...) do out[#out + 1] = tostring((select(i, ...))) end end
+        local saved = { Host.log, Host.trace, Host.speak, Host.blackbox, Host.recordGap, Host.playtest, print, _P, Ext.Utils, Ext.IO }
+        Host.log, Host.trace, Host.speak, Host.playtest = keep, keep, keep, keep
+        Host.blackbox = function(kind, detail)
+            keep(kind); for k, v in pairs(type(detail) == "table" and detail or {}) do keep(k, v) end
+        end
+        Host.recordGap = keep
+        print, _P = keep, keep
+        Ext.Utils = setmetatable({ Print = keep, PrintError = keep, PrintWarning = keep },
+            { __index = function(_, k) return saved[9] and saved[9][k] end })
+        Ext.IO = { SaveFile = keep, LoadFile = function() return nil end }
+        local asked, inside = 0, 0
+        local readGraph = Ext.Graph.Read
+        Ext.Graph.Read = function(o, name)
+            if o == password and (name == "Text" or name == "Password") then asked = asked + 1 end
+            return readGraph(o, name)
+        end
+        local readChildren = Ext.Graph.Children
+        Ext.Graph.Children = function(o)
+            if o == password then inside = inside + 1 end
+            return readChildren(o)
+        end
+        password.children = { node("ScrollViewer", { Name = "PART_ContentHost" }, { textBlock("hunter2") }) }
+        local hint = node("ls.LSTooltip", { Name = "PasswordEditToolTip", IsOpen = true, PlacementTarget = password },
+            { textBlock("At least eight letters") })
+        password.props.ToolTip = hint
+        s = assert(Host.snapshot())
+        local card = Host.tooltip(s.context, "field/ConfirmPasswordEdit")
+        local said = { labels(s) }
+        for _, e in ipairs(s.entries) do said[#said + 1] = tostring(e.value) end
+        for k, v in pairs(s.stopTitles or {}) do said[#said + 1] = tostring(k) .. tostring(v) end
+        said[#said + 1] = tostring(s.title) .. tostring(s.context)
+        if card then
+            said[#said + 1] = tostring(card.title)
+            for _, line in ipairs(card.lines) do said[#said + 1] = line.text end
+        end
+        Host.log, Host.trace, Host.speak, Host.blackbox, Host.recordGap, Host.playtest, print, _P, Ext.Utils, Ext.IO =
+            table.unpack(saved, 1, 10)
+        Ext.Graph.Read, Ext.Graph.Children = readGraph, readChildren
+        password.props.ToolTip, password.children = nil, {}
+        check(card and card.title == "Confirm password" and card.lines[1] and card.lines[1].text == "At least eight letters",
+            "Space on a password field reads its card under the field's name: " .. tostring(card and card.title))
+        check(asked == 0 and inside == 0, "the password box's text is never asked for, nor what it draws inside")
+        check(not table.concat(said, "|"):find("hunter2", 1, true), "no row, value, title or card carries the password")
+        check(#out > 0 and not table.concat(out, "|"):find("hunter2", 1, true),
+            "nothing printed, traced, journalled or written carries the password")
+        -- The old layer's console probes (a11y-menu props, realType) print and write what they read.
+        local savedP = _P
+        _P = function() end
+        local legacy = assert(loadfile(root .. "/lua/a11y-menu.lua"))()
+        _P = savedP
+        local box = { ToString = function() return "ls.LSPasswordBox: hunter2" end,
+            GetAllProperties = function() return { Name = "PasswordEdit", Text = "hunter2", Password = "hunter2" } end }
+        local p = legacy.props(box)
+        check(p.Name == "PasswordEdit" and p.Text == nil and p.Password == nil and legacy.realType(box) == "ls.LSPasswordBox",
+            "the old probes never take a password box's letters: " .. legacy.realType(box))
+    end
+    local terms = entry(s, "button/TermsCheck")
+    check(terms and terms.label == "I accept the terms of service" and terms.role == "TickBox" and terms.value == false,
+        "the terms box is named by the game's caption beside it")
+    check(s.back == "button/BackBtn", "Back is Escape")
+    chooseStep.props.Visibility, createStep.props.Visibility = "Visible", "Collapsed"
+    s = assert(Host.snapshot())
+    local create = entry(s, "button/CreateAccountBtn")
+    check(create and create.role == "TickBox" and create.value == true, "a radio button says it is the one chosen")
+
+    -- Reporting a player: the reasons as radio buttons, the summary as a field.
+    local reason = node("RadioButton", { Name = "ReasonEntry", IsChecked = false }, { textBlock("Cheating") })
+    local report = node("ls.UIWidget", { Name = "Report", ContextName = "ReportContext" }, {
+        textBlock("Report Alex"), node("ItemsControl", { Name = "ReasonsList" }, { reason }),
+        node("ls.LSTextBox", { Name = "Summary", Text = "" }), button("SubmitButton", "Submit"), button("CloseButton", "Cancel") })
+    canvas.children = { hotbar, report }
+    s = assert(Host.snapshot())
+    local cheat = entry(s, "button/ReasonEntry")
+    check(cheat and cheat.label == "Cheating" and cheat.role == "TickBox", "a report's reason is a choice: " .. labels(s))
+    check(entry(s, "field/Summary") and entry(s, "field/Summary").label == "What happened", "the summary box is named")
+    check(s.back == "button/CloseButton" and entry(s, "button/SubmitButton"), "Submit is an action, Escape is Cancel")
+    check(Host.perform(s.context, "button/ReasonEntry", "activate") and clicks[#clicks] == "ReasonEntry", "Enter chooses the reason")
     canvas.children = {}
 end
 

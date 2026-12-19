@@ -150,14 +150,22 @@ end
 
 -- tree ------------------------------------------------------------------------
 
-local function realType(o) return soft(function() return o:ToString() end) or "?" end
+-- A password box never gives its letters to a probe: its Text is the password in plain letters,
+-- and every probe here prints or writes what it reads (review of the multiplayer branch,
+-- 2026-12-20). Its ToString keeps the class alone, for a box that names its text there.
+local function realType(o)
+    local s = soft(function() return o:ToString() end) or "?"
+    if s:find("PasswordBox", 1, true) then return s:match("^[%w%.%_]+") or "PasswordBox" end
+    return s
+end
 M.realType = realType
 
 --- The one sanctioned way to read node state: one call, then read the table.
 local function props(o)
     local p = soft(function() return o:GetAllProperties() end)
-    if type(p) == "table" then return p end
-    return {}
+    if type(p) ~= "table" then return {} end
+    if (p.Text ~= nil or p.Password ~= nil) and realType(o):find("PasswordBox", 1, true) then p.Text, p.Password = nil, nil end
+    return p
 end
 M.props = props
 
