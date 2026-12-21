@@ -224,7 +224,14 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   route 14.5 m, 2 m higher, 49% to hit ..." (the cast's CastStartPosition; the length is the
   game's walking route there, to compare with the movement left, else the straight line).
   That is where "Not enough movement" on a ranged attack comes from: the shot is blocked from
-  here and the nearest free spot is beyond the movement left.
+  here and the nearest free spot is beyond the movement left. In a fight, Enter on such a
+  target plans the way there as Enter does for an enemy beyond reach with nothing readied: the
+  first press says the game's refusal, the route to the firing spot, this turn's share of it and
+  the hazard that share meets ("Not enough movement. firing spot route 15 m, this turn 8.7 m,
+  6.3 m still to go, ends in Fire"); the second walks that share, uses nothing, and keeps the
+  firing spot as the goal said at the next turn. The walk lets the readied action go, since the
+  game walks with nothing readied. Until 2026-12-20 Enter only said the refusal again (Gale's
+  Fire Bolt and Wyll's Eldritch Blast on a spider up in its web).
 - Enter after a scanner step uses the action on the selected creature (the world passes it on
   as `interactReview`, what I was until 2026-12-19); Enter after a move of the cursor uses it at
   the cursor; Backspace cancels. I is the game's menu for the target.

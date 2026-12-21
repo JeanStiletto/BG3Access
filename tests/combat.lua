@@ -556,6 +556,66 @@ g.preview = { canExecute = false, info = { "On cooldown" } }
 local usedBefore = #g.used
 g.combat.action("interactReview", { item = imp3 })
 check(#g.used == usedBefore and g.last():find("On cooldown", 1, true), "the game's refusal is said, not clicked: " .. g.last())
+-- A readied action refused because its firing spot lies beyond this turn's movement: the first
+-- press says the refusal, this turn's share of the route there and the hazard that share ends
+-- in; the second walks that share, clicks nothing and keeps the spot as the goal (Fire Bolt on
+-- a spider in its web, 2026-12-20). A firing spot within the movement keeps the refusal alone.
+do
+    local fs
+    local walkedTo = {}
+    fs = fixture({ takeoff = function() return fs and fs.off end,
+        hazardOnRoute = function(nodes) return nodes[1][3] < 9 and { name = "Fire", at = 8.7, ends = true } or nil end })
+    fs.state.inCombat = true; fs.state.acting = { "Tav" }; fs.state.myTurn = true; fs.tick()
+    local spider = { id = "spider", entity = "SPIDER", name = "Spider", kind = "enemies", position = { 0, 0, 12 } }
+    fs.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }
+    fs.tick(2); fs.combat.review(spider); fs.tick(0.2); fs.tick(0.2)
+    fs.preview = { canExecute = false, info = { "Not enough movement." } }
+    fs.off = { point = { 0, 0, 15 }, distance = 15, walk = 15 }
+    local toSpot = { item = spider, from = { 0, 0, 0 }, ground = function(p) return p end,
+        routeTo = function(point) return { reached = true, cost = point[3], nodes = { { 0, 0, point[3] } } } end,
+        walkTo = function(p) walkedTo[#walkedTo + 1] = p; return true end }
+    local usedAtStart = #fs.used
+    fs.combat.action("interactReview", toSpot)
+    check(#fs.used == usedAtStart and #walkedTo == 0
+        and fs.last() == "Not enough movement. firing spot route 15 m, this turn 8.7 m, 6.3 m still to go, ends in Fire",
+        "the first press says the refusal and this turn's share of the way to the firing spot: " .. fs.last())
+    fs.combat.action("interactReview", toSpot)
+    check(#fs.used == usedAtStart and #walkedTo == 1 and math.abs(walkedTo[1][3] - 8.7) < 0.01
+        and fs.last() == "Moving 8.7 m toward the firing spot for Spider, 6.3 m still to go",
+        "the second walks that share and clicks nothing: " .. fs.last())
+    fs.state.acting = { "Imp" }; fs.state.myTurn = false; fs.tick()
+    fs.state.acting = { "Tav" }; fs.state.myTurn = true; fs.tick()
+    check(fs.queued[#fs.queued]:find("to the firing spot for Spider: 15 m", 1, true),
+        "the next turn says how far the firing spot is: " .. tostring(fs.queued[#fs.queued]))
+    fs.off = { point = { 0, 0, 5 }, distance = 5, walk = 5 }
+    fs.combat.action("interactReview", toSpot)
+    check(#walkedTo == 1 and fs.last() == "Not enough movement.", "a firing spot within the movement keeps the refusal alone: " .. fs.last())
+end
+-- The plan is for the action readied: another readied between the presses is planned again,
+-- not walked toward; the same one again walks.
+do
+    local fs
+    local walkedTo = {}
+    fs = fixture({ takeoff = function() return fs and fs.off end })
+    fs.state.inCombat = true; fs.state.acting = { "Tav" }; fs.state.myTurn = true; fs.tick()
+    local spider = { id = "spider", entity = "SPIDER", name = "Spider", kind = "enemies", position = { 0, 0, 12 } }
+    fs.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }
+    fs.tick(2); fs.combat.review(spider); fs.tick(0.2); fs.tick(0.2)
+    fs.preview = { canExecute = false, info = { "Not enough movement." } }
+    fs.off = { point = { 0, 0, 15 }, distance = 15, walk = 15 }
+    local toSpot = { item = spider, from = { 0, 0, 0 }, ground = function(p) return p end,
+        routeTo = function(point) return { reached = true, cost = point[3], nodes = { { 0, 0, point[3] } } } end,
+        walkTo = function(p) walkedTo[#walkedTo + 1] = p; return true end }
+    fs.combat.action("interactReview", toSpot)
+    fs.armed = { key = "Projectile_RayOfFrost/0", name = "Ray of Frost", spell = "Projectile_RayOfFrost" }
+    fs.tick(0.2); fs.combat.review(spider); fs.tick(0.2); fs.tick(0.2)
+    fs.preview = { canExecute = false, info = { "Not enough movement." } }
+    fs.combat.action("interactReview", toSpot)
+    check(#walkedTo == 0 and fs.last():find("^Not enough movement%. firing spot route 15 m"),
+        "another action readied between the presses is planned again: " .. fs.last())
+    fs.combat.action("interactReview", toSpot)
+    check(#walkedTo == 1, "and its second press walks")
+end
 g.preview = { canExecute = true, info = {} }
 -- An action chosen in the action bar that the game never shows readied (the main-hand attack
 -- out of a fight, live 2026-11-30) is clicked only when the game's preview under the hover is

@@ -886,6 +886,12 @@ function M.new()
         local world = _G.WorldUI and _G.WorldUI.host
         return world and world.hazardAt and point and world.hazardAt(point) or nil
     end
+    -- The hazard a route ends in or crosses (its nodes from the start): the world layer's own
+    -- hazardOnRoute, { name, at, ends }, or nil.
+    function h.hazardOnRoute(nodes, from)
+        local world = _G.WorldUI and _G.WorldUI.host
+        return world and world.hazardOnRoute and nodes and from and world.hazardOnRoute(nodes, from) or nil
+    end
     -- Each resting spot's answer, for the first fights with it: "reach {json}".
     function h.logReach(row) logRecord("reach", row) end
     function h.position()

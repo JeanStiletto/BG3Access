@@ -1135,6 +1135,8 @@
   <content contentuid="BG3AccessFacingTo" version="1">tourné vers [1]</content>
   <content contentuid="BG3AccessCombatFromThere" version="1">Depuis là-bas</content>
   <content contentuid="BG3AccessCombatFiringSpot" version="1">position de tir [1]</content>
+  <content contentuid="BG3AccessCombatFiringSpotFor" version="1">la position de tir pour [1]</content>
+  <content contentuid="BG3AccessCombatFiringPartialPlan" version="1">position de tir à [1] d'itinéraire, ce tour-ci [2], il restera [3]</content>
   <content contentuid="BG3AccessCombatHigher" version="1">[1] plus haut</content>
   <content contentuid="BG3AccessCombatLower" version="1">[1] plus bas</content>
   <content contentuid="BG3AccessCombatBlockedAt" version="1">bloqué, [1]</content>

@@ -1145,6 +1145,8 @@
   <content contentuid="BG3AccessFacingTo" version="1">смотрит на [1]</content>
   <content contentuid="BG3AccessCombatFromThere" version="1">Оттуда</content>
   <content contentuid="BG3AccessCombatFiringSpot" version="1">позиция для атаки [1]</content>
+  <content contentuid="BG3AccessCombatFiringSpotFor" version="1">позиция для атаки: [1]</content>
+  <content contentuid="BG3AccessCombatFiringPartialPlan" version="1">позиция для атаки, путь [1], за этот ход [2], останется [3]</content>
   <content contentuid="BG3AccessCombatHigher" version="1">на [1] выше</content>
   <content contentuid="BG3AccessCombatLower" version="1">на [1] ниже</content>
   <content contentuid="BG3AccessCombatBlockedAt" version="1">заблокировано, [1]</content>

@@ -53,16 +53,20 @@ function M.new(host)
         return v == math.floor(v) and string.format("%d", v) or string.format("%.1f", v)
     end
     local function metres(v) return F("CombatMetres", "%s m", number(v)) end
+    -- The hazard a walk ends in or crosses (the world's hazardOnRoute), as the cursor's route says it.
+    local function hazardText(hazard)
+        if not hazard then return nil end
+        if hazard.ends then return F("HazardAtRouteEnd", "ends in %s", hazard.name) end
+        return F("HazardOnRoute", "on the way: %s, in %s", hazard.name, metres(hazard.at))
+    end
     -- The walk before an action aimed at a point (host.takeoff): its length by the game's route,
     -- else the straight line, and the hazard on that route, as the cursor's route says it.
     local function takeoffText(spell, off)
         local walk = metres(off.walk or off.distance)
-        local hazard = off.hazard
         return join({
             type(spell) == "string" and spell:find("^Projectile_Jump") and F("CombatWalkThenJump", "walk %s, then jump", walk)
                 or F("CombatWalkThenUse", "walk %s, then use", walk),
-            hazard and (hazard.ends and F("HazardAtRouteEnd", "ends in %s", hazard.name)
-                or F("HazardOnRoute", "on the way: %s, in %s", hazard.name, metres(hazard.at))) or nil })
+            hazardText(off.hazard) })
     end
 
     local function healthText(h)
@@ -438,7 +442,49 @@ function M.new(host)
     -- target and Enter on what the cursor stands on both come here, so both are held to the
     -- game's refusal, to a choice it has not readied, and to the watch on a click that walks
     -- first. The readied action stays readied afterwards, as for a second attack.
-    local function useTarget(item)
+    -- A readied action the game refuses because its firing spot lies beyond this turn's
+    -- movement (Fire Bolt on a spider up in its web: "firing spot route 8.0 m, Not enough
+    -- movement", and Enter said the refusal again, 2026-12-20) is planned and walked as an
+    -- enemy beyond reach with nothing readied is (attackNow): the first press says the refusal,
+    -- the route to the firing spot (the cast's start, host.takeoff), this turn's share of it and
+    -- the hazard that share meets; the second press walks that share and keeps the spot as the
+    -- goal for the next turns. The walk lets the readied action go (host.moveTo cancels it
+    -- first: the game walks with nothing readied). Only in a fight, with a route there longer
+    -- than the movement left and somewhere to stop on it this turn; any other refusal is said
+    -- as before. Returns true when it said or did something.
+    local function approachFiringSpot(p, item, ctx)
+        if not (c.fighting and ctx and ctx.routeTo and ctx.walkTo and host.takeoff and item) then return false end
+        local off = host.takeoff()
+        if not off then return false end
+        local s = c.state
+        local left = s and s.resources and s.resources.movement
+        local route = ctx.routeTo(off.point)
+        if not (left and route and route.reached and route.nodes and route.cost > left + 0.05) then return false end
+        local name = F("CombatFiringSpotFor", "the firing spot for %s", item.name or "")
+        local from = ctx.from
+        -- The plan is for this action and its spot too: another readied between the presses
+        -- walked at once, toward a spot never said.
+        local key = table.concat({ "firing", tostring(item.entity), tostring(c.turnKey),
+            from and string.format("%.1f/%.1f/%.1f", from[1], from[2], from[3]) or "-",
+            tostring(c.armed and c.armed.key), string.format("%.1f/%.1f/%.1f", off.point[1], off.point[2], off.point[3]) }, "|")
+        if c.approach == key then
+            c.approach = nil
+            local ok, text = c.movePart(ctx, route, left, name)
+            if ok then c.keepGoal(ctx, off.point, name) end
+            say(text); return true
+        end
+        local point, budget = c.partialPoint(route, ctx, left)
+        if not point then return false end
+        c.approach = key
+        local part = ctx.routeTo(point)
+        local hazard = part and part.reached and part.nodes and host.hazardOnRoute
+            and host.hazardOnRoute(part.nodes, host.position and host.position()) or nil
+        local why = (refusalText(p):gsub("[%.!%s]+$", ""))
+        say(why .. ". " .. join({ F("CombatFiringPartialPlan", "firing spot route %s, this turn %s, %s still to go",
+            metres(route.cost), metres(budget), metres(math.max(0, route.cost - budget))), hazardText(hazard) }))
+        return true
+    end
+    local function useTarget(item, ctx)
         -- A click waiting for this target's preview (Enter, c.pending.use) is this one: a
         -- second Enter or an I before the preview came clicked now and again when it came.
         if c.pending then c.pending.use = nil end
@@ -447,7 +493,10 @@ function M.new(host)
         -- unless it is one the game's click walks past.
         local p = host.preview()
         local walking = walksFirst(p)
-        if p and p.canExecute == false and not walking then say(refusalText(p)); return end
+        if p and p.canExecute == false and not walking then
+            if not approachFiringSpot(p, item, ctx) then say(refusalText(p)) end
+            return
+        end
         -- A choice the game never showed as readied is clicked only when the game's preview
         -- under the hover is that action on that target; else the click would be an ordinary
         -- interaction. It is used once. A zone aimed at a creature's place (c.review) has that
@@ -502,7 +551,7 @@ function M.new(host)
         if not item or not item.entity or not c.aim or c.aim.id ~= item.id then
             say(T("CombatNoTarget", "No target")); return
         end
-        useTarget(item)
+        useTarget(item, ctx)
     end
     -- I on an enemy with nothing readied attacks it, as a click on an enemy does: hover first,
     -- and once the game has built its preview, click, or say the game's reason it cannot.
@@ -1139,9 +1188,9 @@ function M.new(host)
                 -- aimed at first and used once that preview has come (tick, c.pending.use).
                 local under = ctx.under
                 if aimable(under) and not c.aimsAtGround() and not (host.areaKind and host.areaKind(c.armed.spell)) then
-                    if c.aim and c.aim.id == under.id and not c.aim.point then useTarget(under); return true end
+                    if c.aim and c.aim.id == under.id and not c.aim.point then useTarget(under, ctx); return true end
                     c.review(under)
-                    if c.pending then c.pending.use = under end
+                    if c.pending then c.pending.use = under; c.pending.useCtx = ctx end
                     return true
                 end
                 -- A place the game refuses for the second step is not clicked and called used:
@@ -1672,7 +1721,7 @@ function M.new(host)
         if c.pending and c.armed then
             local ready = aimReady(c.pending, c.aim and c.aim.entity, c.armed.spell, now)
             if ready ~= nil then
-                local readings, use = c.pending.readings, c.pending.use
+                local readings, use, useCtx = c.pending.readings, c.pending.use, c.pending.useCtx
                 c.pending = nil
                 -- With an area spell, the others it catches are the game's answer for this
                 -- creature: the preview waits for it (watchArea), else it is said at once.
@@ -1681,7 +1730,7 @@ function M.new(host)
                 -- used now, and what is said is the use or the game's refusal. A preview that
                 -- never came is no ground for a click: whatever the game shows then is another
                 -- target's. A choice the game has not readied says so itself (useTarget).
-                if use and c.aim and c.aim.id == use.id and (ready or c.armed.chosen) then useTarget(use)
+                if use and c.aim and c.aim.id == use.id and (ready or c.armed.chosen) then useTarget(use, useCtx)
                 elseif area and watchArea({ entity = c.aim.entity }) then c.area.preview = true; c.area.readings = readings
                 else
                     say(ready and aimText(readings) or T("CombatNoPreview", "No preview for this target"), false)

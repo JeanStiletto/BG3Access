@@ -1145,6 +1145,8 @@
   <content contentuid="BG3AccessFacingTo" version="1">skierowany na [1]</content>
   <content contentuid="BG3AccessCombatFromThere" version="1">Stamtąd</content>
   <content contentuid="BG3AccessCombatFiringSpot" version="1">pozycja do ataku [1]</content>
+  <content contentuid="BG3AccessCombatFiringSpotFor" version="1">pozycja do ataku: [1]</content>
+  <content contentuid="BG3AccessCombatFiringPartialPlan" version="1">pozycja do ataku, droga [1], w tej turze [2], zostanie [3]</content>
   <content contentuid="BG3AccessCombatHigher" version="1">[1] wyżej</content>
   <content contentuid="BG3AccessCombatLower" version="1">[1] niżej</content>
   <content contentuid="BG3AccessCombatBlockedAt" version="1">zablokowane, [1]</content>
