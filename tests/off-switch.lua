@@ -190,64 +190,66 @@ end
 
 -- The game's plain keys given back while off, through the fork's live binding calls (2026-12-20).
 -- The binding table: the installer moved Sneak and the map to Ctrl, Jump is the player's own on
--- Space, and the journal keeps J beside Ctrl+J.
+-- Space, and the journal keeps J beside Ctrl+J. The fake is the fork's since bg3se#13's review:
+-- RemoveBinding takes only what AddBinding added in this run of the game.
 do
-    local table_ = { ToggleSneak = { "ctrl+key:c", "c:dpad_down" }, ToggleMap = { "ctrl+key:m" },
+    local file = { ToggleSneak = { "ctrl+key:c", "c:dpad_down" }, ToggleMap = { "ctrl+key:m" },
         Jump = { "key:space" }, ToggleJournal = { "key:j", "ctrl+key:j" },
         -- The player put I back on the inventory themselves, beside the installer's Ctrl+I.
         ToggleInventory = { "ctrl+key:i", "key:i" } }
-    local calls = {}
+    local table_, added, calls = {}, {}, {}
+    -- A new run of the game: the table read from the player's file, nothing added yet.
+    local function run()
+        table_, added = {}, {}
+        for event, list in pairs(file) do table_[event] = {}; for i, b in ipairs(list) do table_[event][i] = b end end
+    end
+    run()
     input = {
         GetBindings = function(event) local out = {}; for i, b in ipairs(table_[event] or {}) do out[i] = b end; return out end,
         AddBinding = function(event, text)
             calls[#calls + 1] = "add " .. event .. " " .. text
             for i, b in ipairs(table_[event]) do if b == text then return true, "already at slot " .. i end end
-            table.insert(table_[event], text); return true, "slot=" .. #table_[event]
+            table.insert(table_[event], text); added[event .. " " .. text] = true; return true, "slot=" .. #table_[event]
         end,
         RemoveBinding = function(event, text)
             calls[#calls + 1] = "remove " .. event .. " " .. text
-            for i, b in ipairs(table_[event]) do if b == text then table.remove(table_[event], i); return true, "slot=" .. i end end
+            if not added[event .. " " .. text] then return false, "not added here" end
+            for i, b in ipairs(table_[event]) do
+                if b == text then table.remove(table_[event], i); added[event .. " " .. text] = nil; return true, "slot=" .. i end
+            end
             return false, "not bound"
         end,
     }
     local function tick() local now = ticks; for i = 1, #now do if now[i] then now[i]() end end end
     local function bound(event, text) for _, b in ipairs(table_[event]) do if b == text then return true end end end
+    local function touched(event) for _, c in ipairs(calls) do if c:find(" " .. event .. " ", 1, true) then return true end end end
     files = {}
     boot()
-    check(#calls == 0, "a computer whose switch never gave a key is never touched")
+    check(#calls == 0, "a start with the layer on touches no binding")
     chord(); tick()
     check(bound("ToggleSneak", "key:c") and bound("ToggleSneak", "ctrl+key:c") and bound("ToggleMap", "key:m"),
         "off gives the plain key back beside the Ctrl move")
     check(not bound("Jump", "key:z") and #table_.ToggleJournal == 2, "only where the Ctrl move is; J keeps what it had")
-    check(files["A11y/layer-switch.json"] == '{"off":true,"given":{"ToggleMap":"m","ToggleSneak":"c"}}',
-        "the switch file names the keys it gave: " .. tostring(files["A11y/layer-switch.json"]))
-    local function touched(event) for _, c in ipairs(calls) do if c:find(" " .. event .. " ", 1, true) then return true end end end
+    check(files["A11y/layer-switch.json"] == '{"off":true}', "the switch file keeps only the switch: " .. tostring(files["A11y/layer-switch.json"]))
     check(not touched("ToggleInventory"), "a plain key the player bound is not given again")
     chord(); tick()
     check(not bound("ToggleSneak", "key:c") and bound("ToggleSneak", "ctrl+key:c") and not bound("ToggleMap", "key:m"),
         "on takes the plain keys away again, the Ctrl moves stay")
-    check(bound("ToggleInventory", "key:i") and not touched("ToggleInventory"), "and leaves the player's own plain key")
-    check(files["A11y/layer-switch.json"] == '{"off":false,"given":{"ToggleMap":"m","ToggleSneak":"c"}}',
-        "and keeps which keys the switch has given")
-    -- The game wrote the plain key into its file while off (a binding changed in its Controls menu):
-    -- the next start with the layer on takes it away.
-    table.insert(table_.ToggleMap, "key:m")
+    check(bound("ToggleInventory", "key:i"), "and leaves the player's own plain key")
+    -- Review of #11 (2026-12-21): the player binds C to sneak themselves in a later run; every
+    -- start and every switch on leaves it.
+    file.ToggleSneak[#file.ToggleSneak + 1] = "key:c"
+    run(); calls = {}
     boot()
-    check(not bound("ToggleMap", "key:m"), "a start with the layer on takes away a plain key the game kept")
-    check(bound("ToggleInventory", "key:i"), "but never the player's own")
-    check(files["A11y/layer-switch.json"] == '{"off":false,"given":{"ToggleMap":"m"}}',
-        "a given key not bound at the start was never written by the game, and leaves the list")
-    -- Review of #11 (2026-12-21): later, the player binds C to sneak themselves; it stays.
-    calls = {}
-    table.insert(table_.ToggleSneak, "key:c")
-    boot()
-    check(bound("ToggleSneak", "key:c") and not touched("ToggleSneak"), "a plain key the player bound after the switch gave one stays theirs")
+    check(bound("ToggleSneak", "key:c") and #calls == 0, "a plain key the player bound after the switch gave one stays theirs at a start")
+    chord(); tick(); chord(); tick()
+    check(bound("ToggleSneak", "key:c") and bound("ToggleInventory", "key:i"), "and through off and on again")
     -- A start with the layer off gives them again: the game read its file anew.
     chord(); tick()
-    table_.ToggleSneak = { "ctrl+key:c" }
+    run()
     boot()
-    check(bound("ToggleSneak", "key:c"), "a start with the layer off gives the plain keys again")
-    -- An extender without the calls: logged, nothing else.
+    check(bound("ToggleMap", "key:m"), "a start with the layer off gives the plain keys again")
+    -- An extender without the calls, at a start with the layer off: logged, nothing else.
     input, printed = nil, {}
     boot()
     local said = false

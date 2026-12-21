@@ -360,38 +360,27 @@ end
 -- Only where the Ctrl move is there and the plain key is not bound already, so a key the player
 -- placed themselves stays theirs; J, H and P keep their plain key beside Ctrl anyway
 -- (tools/rebind-vanilla.ps1, the same list).
--- `given` in the switch file names each action whose plain key the switch added, and only those
--- are ever taken away. It outlasts the session, because the game may have written them into its
--- file meanwhile (a binding changed in its Controls menu while off); then a start with the layer
--- on finds the key bound again and takes it away again. An action whose key is not bound at
--- such a start was never written there, and leaves the list. Until the review of #11
--- (2026-12-21) one flag, keysGiven, said "keys were given" for all fifteen, and every start with
--- the layer on took the plain key off each of them, also one the player had bound there.
+-- On takes away only what off added: the fork's RemoveBinding refuses a binding its AddBinding
+-- did not add in this run of the game ("not added here"), and its file writer leaves those out
+-- of the player's binding file (glos-access/bg3se#13), so a plain key the player bound, before or
+-- after, stays theirs, and a start needs to take nothing away. Until the review of #11
+-- (2026-12-21) one flag in the switch file said "keys were given" for all fifteen, and every
+-- start with the layer on took the plain key off each of them, also one the player had bound.
 local MOVED = { { "ToggleSneak", "c" }, { "ToggleMap", "m" }, { "UIToggleTadpolePowers", "b" },
     { "ToggleCharacterOverview", "n" }, { "Shove", "v" }, { "ToggleInventory", "i" }, { "ToggleSpells", "k" },
     { "Throw", "x" }, { "Jump", "z" }, { "ShortRest", "y" }, { "ToggleTacticalCamera", "o" },
     { "ToggleReactions", "l" }, { "TogglePartyCharacterView", "tab" }, { "ToggleDualWielding", "r" },
     { "ToggleCombatMode", "u" } }
-local function saveSwitch(off, given)
-    soft(Ext.IO.SaveFile, SWITCH_FILE, Ext.Json.Stringify({ off = off, given = given and next(given) and given or nil }))
-end
---- The actions the switch gave a plain key, as {event = key}; only the moved actions count.
-local function givenKeys()
-    local body = soft(Ext.IO.LoadFile, SWITCH_FILE)
-    local saved = type(body) == "string" and body ~= "" and soft(Ext.Json.Parse, body) or nil
-    local given = {}
-    if type(saved) ~= "table" or type(saved.given) ~= "table" then return given end
-    for _, m in ipairs(MOVED) do if saved.given[m[1]] == m[2] then given[m[1]] = m[2] end end
-    return given
+local function saveSwitch(off)
+    soft(Ext.IO.SaveFile, SWITCH_FILE, Ext.Json.Stringify({ off = off }))
 end
 -- Inside the client update only (the fork refuses the calls elsewhere). Says nothing: a refusal
 -- is logged per action with the game's reason, and an extender without the calls once.
--- Answers whether the calls are there, and the list of what the switch has given after the call.
-local function plainKeys(give, given)
+local function plainKeys(give)
     local input = Ext.Input
     if not (input and input.AddBinding and input.RemoveBinding and input.GetBindings) then
         P("bindings: this Script Extender build cannot change bindings live; the plain keys stay as the installer left them")
-        return false, given
+        return
     end
     for _, m in ipairs(MOVED) do
         local event, key = m[1], m[2]
@@ -413,17 +402,14 @@ local function plainKeys(give, given)
         if not read then
             P("binding %s %s: unreadable (%s)", give and "give" or "take", event, tostring(why))
         elseif give and moved and not plain then
-            if call(input.AddBinding) then given[event] = key end
+            call(input.AddBinding)
         elseif give then
             P("binding give %s: %s", event, plain and ("key:" .. key .. " is bound already, the player's") or ("no ctrl+key:" .. key .. " here"))
-        elseif given[event] and plain then
+        elseif plain then
+            -- The fork takes it only if off added it in this run; the player's own stays.
             call(input.RemoveBinding)
-        elseif given[event] then
-            -- Not bound at this start: the game never wrote it into its file.
-            given[event] = nil
         end
     end
-    return true, given
 end
 -- The switch itself runs in the client update, a tick after the key: the key arrives through
 -- Ext.Events.KeyInput, outside it, and the layer's start reads the game's UI, which the fork
@@ -442,8 +428,7 @@ local loaded
 local function setOff(off)
     if off == layerOff then return end
     layerOff = off
-    local given = givenKeys()
-    saveSwitch(off, given)
+    saveSwitch(off)
     if off then
         stopLayer()
         silence()
@@ -453,8 +438,7 @@ local function setOff(off)
         P("layer switched on (Ctrl+Shift+F11)")
         silence()
     end
-    local ok, _, after = pcall(plainKeys, off, given)
-    if ok then saveSwitch(off, after) end
+    pcall(plainKeys, off)
     if not off then
         if loaded then startLayer() else cannotStart() end
     end
@@ -520,21 +504,13 @@ kick = Ext.Events.Tick:Subscribe(function()
         silence()
         -- The game read its binding file again at its start: the plain keys are given again
         -- (on a save load they are still there, and nothing changes).
-        local ok, _, after = pcall(plainKeys, true, givenKeys())
-        if ok then saveSwitch(true, after) end
+        pcall(plainKeys, true)
         local state = gameState()
         local atStart = not IN_GAME[state or ""]
         if atStart then sayDirect(offLine()) end
         P("layer off on this computer (A11y/layer-switch.json); Ctrl+Shift+F11 turns it on; game state %s, %s",
             tostring(state), atStart and "said" or "not said")
         return
-    end
-    -- On, on a computer whose switch has given plain keys: any the game wrote into its binding
-    -- file while off are taken away again (where none are, nothing changes).
-    local given = givenKeys()
-    if next(given) then
-        local ok, _, after = pcall(plainKeys, false, given)
-        if ok then saveSwitch(false, after) end
     end
     if loaded then startLayer() end
 end)
