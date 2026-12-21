@@ -455,7 +455,12 @@ facing north" on, Q and E turn the camera with the listener (`RotationY` is the 
 45, as above) and Shift+C faces north; with it off the camera's turning is the game's. Out of
 a fight the cursor goes with the walking character, quietly, until the player moves it; in a
 fight nothing is written while another acts, and the cursor comes home when our turn begins
-and on a switch of character, as the game's camera does for a sighted player. A destination
+and on a switch of character, as the game's camera does for a sighted player. While the camera
+follows the cursor, what is in sight and what is remembered are kept within those 50 m of the
+character, measured across the ground as the leash is (a chest 49 m out and 12 m below, where the
+cursor goes, is listed), not within the scanner range around the cursor: that range was an estimate of the
+leash, and the leash is what a sighted player can put on screen without walking. The room, the
+hazards and the openings stay around the cursor, since they are what the camera looks at. A destination
 the game moved more than a metre from the last write is written back and logged
 (`camera-taken`), unless the game brought it onto the character itself, out of the player's
 control, as after a way out that moves the party: then the cursor comes home there
@@ -1226,12 +1231,29 @@ the screen gives a sighted player can turn them off, as with story item hints.
 **Remember seen objects.** Doors, containers, usable objects, items, exits, traps and bodies
 that were in sight stay in the scanner once out of sight, as "Chest, containers, seen
 earlier, ...", at the place they were last seen and within the scanner range. Living
-characters are not remembered, since they move. A body remembered and alive again (most likely a fight
+characters were not remembered at first, since they move. A body remembered and alive again (most likely a fight
 reloaded: the memory file does not go back with the save) is forgotten, not listed. On
 2026-12-04 such bodies were listed as the living creatures they were, with their side from the
 fight; on 2026-12-05 that turned out to list five bandits out of anyone's sight, live place and
-health included, "seen earlier", while the game's own target cycle left them out. A creature is
-in the scanner only while it is in sight.
+health included, "seen earlier", while the game's own target cycle left them out. Until
+2026-12-19 a creature was in the scanner only while it was in sight.
+
+People are remembered too since the movement trial (2026-12-19), in the same memory as objects
+and bodies, because a sighted player keeps in mind the goblin they walked past. A person stays
+"seen earlier" while they keep to where they were seen, and is never forgotten after a time; one
+who has moved off or died is a memory of a time that is gone, and is forgotten until seen again.
+What is said comes from the memory, not the live creature: the name and side they had when seen,
+no health or statuses, since those are not seen now. Nor is the live creature held: out of sight
+a remembered enemy is no target to aim a readied action at or to attack, and the game's own
+target, which names the one in sight, is not taken for the memory. One the client no longer holds
+(a summon that expired, or someone beyond what the client keeps loaded) is left out of the list
+but kept in the memory, and is seen earlier again once the client holds them where they were
+seen. The party is never remembered: the game
+shows every member's portrait and minimap mark. How far off counts as moved began at 2 m and
+became 7 m the next day (2026-12-20): the goblin camp's trader Grat, by his behaviour script,
+walks at random between four points beside his stall up to 6.8 m apart, and was forgotten while
+still at his stall. Most of the game's wanders (`Wander(range, ...)`) keep to 2 to 5 m; those
+that wander 10 to 20 m still drop.
 A body tells no hit points: every body read up to 2026-12-06 said 0 of its maximum, 368 times,
 and that it is a body is said by its kind. A character at 0 who is not dead is downed (dying or
 knocked out) and is said with the game's own word for it, "Downed" ("Sterbend"), not as "0 of

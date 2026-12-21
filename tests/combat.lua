@@ -363,6 +363,14 @@ do
     local rug = { id = "rug", entity = "RUG", name = "Rug", kind = "items", position = { 4, 0, 4 } }
     check(f.combat.action("interactCursor", { cursor = { 4, 0, 4 }, under = rug }) and type(f.used[n + 3]) == "table"
         and f.last() == "Main Hand Attack at the cursor", "Enter on an item that cannot be targeted stays a click on the place: " .. f.last())
+    -- An enemy remembered out of sight is listed without the live creature (a11y-world-host
+    -- scan): stepping onto it with an action readied aims at nothing, and Enter on it is a
+    -- click on the place.
+    local remembered = { id = "goblin", name = "Goblin", kind = "enemies", remembered = true, position = { 5, 0, 5 } }
+    f.combat.review(remembered)
+    check(f.aimed[#f.aimed] == false and f.combat.status().aim == nil, "a remembered enemy is not aimed at")
+    check(f.combat.action("interactCursor", { cursor = { 5, 0, 5 }, under = remembered }) and type(f.used[n + 4]) == "table",
+        "Enter on a remembered enemy is a click on the place: " .. f.last())
     f.combat.review({ id = "door", entity = "DOOR", name = "Door", kind = "doors" })
 end
 check(f.combat.action("move", {}) and f.cancelled == 1 and f.last() == "Action cancelled", "Backspace cancels the readied action")

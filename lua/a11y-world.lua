@@ -263,7 +263,7 @@ function M.new(host,keys,audio,combat,field)
         if not force and now-n.lastScan<0.4 then return end
         n.lastScan=now
         local started=clock()
-        local found=host.scan(n.cursor,n.config.range,n.actor,n.config)
+        local found=host.scan(n.cursor,n.config.range,n.actor,n.config,n.scanReach())
         tally("scans",clock()-started,(force and "forced " or "")..(found and #found or 0)
             ..(host.scanParts and " ["..host.scanParts.."]" or ""))
         n.scanAvailable=found~=nil; n.items=found or {}
@@ -609,6 +609,10 @@ function M.new(host,keys,audio,combat,field)
         if n.camWritten and n.actor and host.cameraTo then host.cameraTo(n.actor.position,true) end
         n.camWritten=nil
     end
+    -- What the scanner keeps (host.scan's reach): with the cursor as the camera, what is seen and
+    -- remembered within the camera's reach of the character, not the scanner range around the
+    -- cursor (the player's rule, 2026-12-19: that range was an estimate of this leash).
+    function n.scanReach() return follows() and CAMERA_REACH or nil end
     local function leash(point)
         if not follows() then return point,false end
         local a=n.actor.position

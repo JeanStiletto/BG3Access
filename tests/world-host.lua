@@ -1122,7 +1122,77 @@ do
     check(h.targetItem(nil)==nil,"no entity, no item")
     entities.far=nil
 end
--- A creature is only ever remembered as a body. One that lives again (a save loaded from before
+-- A person seen before stays "seen earlier" while they stand where they were seen, never
+-- forgotten after a time (the player's rule, 2026-12-19); one who moved or died is forgotten until
+-- seen again. Said from the memory: the side they had when seen, no health read out of sight.
+do
+    local goblin=entity("goblin",{0,0,6},{["ecl::Character"]=true})
+    h.visible.goblin="enemies"
+    h.scan({0,0,0},10,actor,options)
+    h.visible.goblin=nil
+    local function find() for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="goblin" then return entry end end end
+    local row=find()
+    check(row and row.remembered and row.kind=="enemies" and row.health==nil,
+        "a person seen before, out of sight on the spot, is listed as seen earlier with the side last seen: "..tostring(row and row.kind))
+    -- Not as the live creature: out of sight it is no target to aim at or attack, and the
+    -- game's target is not found as the memory.
+    check(row and row.entity==nil,"a remembered person is listed without the live creature, though the client holds it")
+    -- One the client no longer holds (a summon that expired) is not listed, and not forgotten:
+    -- once the client holds them again on the spot they are seen earlier again.
+    entities.goblin=nil
+    check(find()==nil,"a remembered person the client does not hold is not listed")
+    entities.goblin=goblin
+    check(find(),"and is listed again once the client holds them on the spot")
+    goblin.Transform.Transform.Translate={1,0,6}
+    check(find(),"shifting a metre on the spot keeps them in mind")
+    -- The goblin camp's trader walks between points beside his stall up to 6.8 m apart.
+    goblin.Transform.Transform.Translate={6.8,0,6}
+    check(find(),"going about their spot, 6.8 m off, keeps them in mind")
+    goblin.Transform.Transform.Translate={0,0,-2}
+    check(find()==nil,"one who walked away out of sight is forgotten")
+    goblin.Transform.Transform.Translate={0,0,6}
+    check(find()==nil,"and stays forgotten when back on the spot unseen")
+    h.visible.goblin="enemies"; h.scan({0,0,0},10,actor,options); h.visible.goblin=nil
+    goblin.Death={}; goblin._components.Death=true
+    check(find()==nil,"one who died out of sight is forgotten, not listed as a body unseen")
+    entities.goblin=nil
+    -- The party is never remembered: the game shows every member's portrait.
+    local friend=entity("friend",{0,0,4},{["ecl::Character"]=true})
+    friend.PartyMember={}; friend._components.PartyMember=true
+    h.visible.friend="allies"; h.scan({0,0,0},10,actor,options); h.visible.friend=nil
+    local kept=false
+    for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="friend" then kept=true end end
+    check(not kept,"a party member out of sight is not remembered")
+    entities.friend=nil
+    -- With the camera's reach, what is kept is measured from the character, not the cursor.
+    local far=entity("faraway",{0,0,30},{["ecl::Character"]=true})
+    h.visible.faraway="enemies"
+    local seen=false
+    for _,entry in ipairs(h.scan({0,0,60},10,actor,options,50)) do if entry.id=="faraway" then seen=true end end
+    check(seen,"within the camera's reach of the character it is listed wherever the cursor is")
+    seen=false
+    for _,entry in ipairs(h.scan({0,0,60},10,actor,options)) do if entry.id=="faraway" then seen=true end end
+    check(not seen,"without the reach the scanner range around the cursor still decides")
+    h.visible.faraway=nil; entities.faraway=nil
+    -- The reach is across the ground, as the cursor's leash: a chest 49 m out and 12 m below,
+    -- where the cursor goes, is listed in sight and remembered; without the reach the range
+    -- is measured as before.
+    local low=entity("lowChest",{0,-12,49},{["ecl::Item"]=true,InventoryOwner=true})
+    local function lowListed(reach)
+        for _,entry in ipairs(h.scan({0,0,0},50,actor,options,reach)) do if entry.id=="lowChest" then return entry end end
+    end
+    h.visible.lowChest="visible"
+    check(lowListed(50),"a chest 49 m out and 12 m below is within the camera's reach of 50")
+    check(lowListed()==nil,"without the reach a range of 50 still measures the height")
+    h.visible.lowChest=nil
+    local remembered=lowListed(50)
+    check(remembered and remembered.remembered,"and remembered within that reach once out of sight")
+    entities.lowChest=nil
+    -- An object the client does not hold stays seen earlier, as before.
+    remembered=lowListed(50)
+    check(remembered and remembered.remembered,"a remembered object the client does not hold is still listed")
+end
+-- A body is remembered as a body. One that lives again (a save loaded from before
 -- the fight, 2026-12-05: five bandits remembered as bodies were listed with their live place and
 -- health, "seen earlier", out of sight; the 2026-12-04 gallery bandits were the same) is a
 -- memory of a time that is gone: forgotten, not listed from its live data.

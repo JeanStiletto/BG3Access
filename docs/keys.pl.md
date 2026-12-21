@@ -183,6 +183,12 @@ Skaner wymienia to, co widzi Twoja postać, od najbliższego, z kierunkiem i odl
 kategorie: Wszystko, Cele zadań, Znaczniki, Postacie, Obiekty interaktywne, Wyjścia,
 Przedmioty, Zagrożenia, Ciekawe miejsca i Niezbadane.
 
+Gdy kamera podąża za kursorem, skaner wymienia to, co widać najwyżej 50 m od Twojej postaci, w
+zasięgu kamery, gdziekolwiek jest kursor. Przy włączonym „Zapamiętuj widziane obiekty” osoba
+widziana już wcześniej zostaje na liście jako „widziane wcześniej”, dopóki trzyma się miejsca, w
+którym ją widziano; ta, która odejdzie albo zginie, znika, dopóki nie zobaczysz jej znowu. Twoja
+drużyna nigdy nie jest tak zapamiętywana.
+
 - Page Down i Page Up: następny lub poprzedni obiekt.
 - Ctrl+Page Down i Ctrl+Page Up: następna lub poprzednia kategoria.
 - Shift+Page Down i Shift+Page Up: następna lub poprzednia podkategoria (na przykład wrogowie,
