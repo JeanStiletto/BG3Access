@@ -882,6 +882,92 @@ h.addMinimapPeople(noRange)
 check(noRange.entities["aaaaaaaa-0000-0000-0000-000000000003"]=="neutrals" and not noRange.entities["aaaaaaaa-0000-0000-0000-000000000004"],
     "a trader counts within the last known sight range when the answer has none")
 h.sightRange=nil
+-- The people in the camera's picture join the sight answer while the cursor is the camera
+-- (run 3 of the visibility study, 2026-12-20): in the picture and within the camera's reach of
+-- the character, no wall asked; not the party, a body, the nameless, the unseen-by-the-client
+-- or the sneaking. The view here: identity view, projection scaled by a tenth, so the picture
+-- is the box -10..10 in x and y (feet, chest or head), -10..10 in z.
+do
+    local scaled={0.1,0,0,0, 0,0.1,0,0, 0,0,0.1,0, 0,0,0,1}
+    local identity={1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}
+    local cameraView,query,actorBefore,nameOf=h.cameraView,Ext.Entity.GetAllEntitiesWithComponent,h.actor,_G.Nav.nameOf
+    h.cameraView=function() return {view=identity,projection=scaled,layout="columns"} end
+    local function person(id,p,extra)
+        local e=entity(id,p,{["ecl::Character"]=true}); e.Visual={}
+        for k,v in pairs(extra or {}) do e[k]=v end
+        return e
+    end
+    local shown=person("camIn",{5,0,5})
+    local beyond=person("camOut",{15,0,0})
+    local farAway=person("camFar",{9,0,9}); local farEdge=person("camEdge",{9,9.5,0})
+    local mate=person("camMate",{1,0,1},{ClientCharacter={Flags="Active|IsPlayer"}})
+    local body=person("camBody",{2,0,2},{Death={}})
+    local nameless=person("camNameless",{3,0,3})
+    local undrawn=person("camUndrawn",{4,0,4}); undrawn.Visual=nil
+    local sneaking=person("camSneak",{6,0,6},{Darkness={ActuallySneaking=true}})
+    _G.Nav.nameOf=function(e) if e==nameless then return nil end return nameOf(e) end
+    Ext.Entity.GetAllEntitiesWithComponent=function(kind)
+        if kind=="ClientCharacter" then return {shown,beyond,farAway,farEdge,mate,body,nameless,undrawn,sneaking} end
+        return query(kind)
+    end
+    h.actor={entity=player,id="player",position={0,0,0}}
+    h.cameraReach=12; h.cameraPeople=nil
+    h.readCameraPeople(h.time())
+    local answer={entities={camEdge="enemies"}}
+    h.addCameraPeople(answer)
+    check(answer.entities.camIn=="neutrals" and not answer.entities.camOut,
+        "a creature in the camera's picture joins the sight answer, one outside the picture does not")
+    check(answer.entities.camEdge=="enemies","what the server sided keeps its side")
+    check(not answer.entities.camMate and not answer.entities.camBody and not answer.entities.camNameless
+        and not answer.entities.camUndrawn and not answer.entities.camSneak,
+        "the party, a body, the nameless, one the client draws nothing for and the sneaking are not added")
+    h.cameraReach=10; h.cameraPeople=nil
+    h.readCameraPeople(h.time())
+    local near={entities={}}
+    h.addCameraPeople(near)
+    check(near.entities.camIn and not near.entities.camFar,"only within the camera's reach of the character")
+    h.cameraPeople.at=h.time()-3
+    local stale={entities={}}
+    h.addCameraPeople(stale)
+    check(next(stale.entities)==nil,"an old reading of the picture adds no one")
+    h.cameraReach=nil
+    h.readCameraPeople(h.time())
+    local own={entities={}}
+    h.addCameraPeople(own)
+    check(next(own.entities)==nil,"with the game's own camera the picture adds no one")
+    -- The reach is measured across the ground, as the cursor's leash: one 49 m out and 12 m
+    -- below is within 50 (a picture a hundred wide here).
+    local wide={0.01,0,0,0, 0,0.01,0,0, 0,0,0.01,0, 0,0,0,1}
+    h.cameraView=function() return {view=identity,projection=wide,layout="columns"} end
+    local below=person("camBelow",{0,-12,49})
+    Ext.Entity.GetAllEntitiesWithComponent=function(kind)
+        if kind=="ClientCharacter" then return {shown,below} end
+        return query(kind)
+    end
+    -- The tints are read once for the whole picture and handed to the fight's rule; one the
+    -- server sided in its last answer keeps that side without asking the fight again.
+    local worldUI,visibleShown=_G.WorldUI,h.visible.camIn
+    local tints,asked=0,{}
+    _G.WorldUI={combatHost={turnSides=function() tints=tints+1; return {camBelow="Enemy"} end,
+        relation=function(e,sides)
+            asked[#asked+1]=e
+            return sides and sides[e.Uuid.EntityUuid]=="Enemy" and "enemies" or "neutrals"
+        end}}
+    h.visible.camIn="allies"
+    h.cameraReach=50; h.cameraPeople=nil
+    h.readCameraPeople(h.time())
+    local low={entities={}}
+    h.addCameraPeople(low)
+    check(low.entities.camBelow=="enemies","one 49 m out and 12 m below is in the camera's reach of 50, sided by the fight: "..tostring(low.entities.camBelow))
+    check(tints==1 and #asked==1 and asked[1]==below,
+        "the turn order is read once a picture and the fight asked only for one the server has not sided: "..tints.." "..#asked)
+    check(low.entities.camIn=="allies","one the server sided keeps the side of its last answer")
+    _G.WorldUI,h.visible.camIn=worldUI,visibleShown
+    entities.camBelow=nil
+    for _,e in ipairs({shown,beyond,farAway,farEdge,mate,body,nameless,undrawn,sneaking}) do entities[e.Uuid.EntityUuid]=nil end
+    h.cameraView,h.actor,_G.Nav.nameOf=cameraView,actorBefore,nameOf
+    Ext.Entity.GetAllEntitiesWithComponent=query
+end
 -- The party on the controlled character's level, wherever it stands (U): not a companion in
 -- camp, nor a dead one; a member at 0 is marked downed.
 do

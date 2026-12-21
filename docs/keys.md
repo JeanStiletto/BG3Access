@@ -176,7 +176,9 @@ distance. Its categories: Everything, Quest targets, Marks, Characters, Interact
 Items, Hazards, Points of interest and Unexplored places.
 
 With the camera following the cursor, the scanner lists what is in sight within 50 m of your
-character, the camera's reach, wherever the cursor is. With "Remember seen objects" on, a person
+character, the camera's reach, wherever the cursor is. A person in the camera's picture within
+that reach counts as in sight, as a sighted player sees them on screen, even when no one in your
+party sees them. With "Remember seen objects" on, a person
 seen before stays in the list, "seen earlier", while they keep to the spot where they were seen;
 one who walks off or dies is dropped until seen again. Your party is never kept this way.
 

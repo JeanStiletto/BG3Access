@@ -184,7 +184,9 @@ kategorie: Wszystko, Cele zadań, Znaczniki, Postacie, Obiekty interaktywne, Wyj
 Przedmioty, Zagrożenia, Ciekawe miejsca i Niezbadane.
 
 Gdy kamera podąża za kursorem, skaner wymienia to, co widać najwyżej 50 m od Twojej postaci, w
-zasięgu kamery, gdziekolwiek jest kursor. Przy włączonym „Zapamiętuj widziane obiekty” osoba
+zasięgu kamery, gdziekolwiek jest kursor. Osoba w obrazie kamery w tym zasięgu liczy się jako
+widoczna, tak jak widzący gracz widzi ją na ekranie, nawet gdy nikt z Twojej drużyny jej nie
+widzi. Przy włączonym „Zapamiętuj widziane obiekty” osoba
 widziana już wcześniej zostaje na liście jako „widziane wcześniej”, dopóki trzyma się miejsca, w
 którym ją widziano; ta, która odejdzie albo zginie, znika, dopóki nie zobaczysz jej znowu. Twoja
 drużyna nigdy nie jest tak zapamiętywana.

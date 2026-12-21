@@ -396,6 +396,7 @@ function M.new()
         local cut=type(snapshot.cut)=="table" and snapshot.cut or nil
         if (cut~=nil)~=(h.sightCut~=nil) then h.sightCut=cut; h.diagnostic("sight-list-cut",{cut=cut}) end
         h.addMinimapPeople(snapshot)
+        h.addCameraPeople(snapshot)
         if h.noteSeen then h.noteSeen(snapshot.entities) end
         h.states=type(snapshot.states)=="table" and snapshot.states or {}
         if type(snapshot.storyItems)=="table" then h.storyItems={level=h.level,list=snapshot.storyItems} end
@@ -561,6 +562,61 @@ function M.new()
         return {destination=to and {to[1],to[2]-CAMERA_RISE,to[3]},current=now and {now[1],now[2]-CAMERA_RISE,now[3]},
             inControl=soft(function() return b.PlayerInControl end)==true,
             tracking=soft(function() return b.TrackTarget end)~=nil,rotation=soft(function() return b.RotationY end)}
+    end
+    -- The camera's picture: a creature's feet, chest or head projected through the game camera's
+    -- own view and projection matrices lands inside the screen, in front of the camera
+    -- (frameTest; the projection that placed the marks of the visibility study's pictures within
+    -- 0.7 px, tools/aigrid/outline.py). Walls, light and the game's interface are not asked: run 3
+    -- of the study (2026-12-20) judged 100 creatures in reach, 75 on screen, and no camera ray
+    -- told them apart much better than "all seen" (a ray mended for the eye inside geometry 80,
+    -- the plain ray 72, the game's overhead IsOnScreen answered for 22 only, darkness no use).
+    -- The misses were scenery at 15 to 25 m the game marks CanSeeThrough but fades only near the
+    -- party. The player chose the picture alone.
+    -- Of the two matrix layouts, the one that puts the camera's target nearest the middle.
+    local function matrix16(m)
+        if m==nil then return nil end
+        local out={}
+        if type(soft(function() return m[1] end))=="number" then
+            for i=1,16 do out[i]=soft(function() return m[i] end) end
+        else
+            for r=1,4 do for c=1,4 do out[#out+1]=soft(function() return m[r][c] end) end end
+        end
+        for i=1,16 do if type(out[i])~="number" then return nil end end
+        return out
+    end
+    local function entry(m,layout,r,c) if layout=="columns" then return m[(c-1)*4+r] else return m[(r-1)*4+c] end end
+    local function clipOf(view,layout,p)
+        local v,q={},{p[1],p[2],p[3],1}
+        for r=1,4 do local x=0; for c=1,4 do x=x+entry(view.view,layout,r,c)*q[c] end; v[r]=x end
+        local out={}
+        for r=1,4 do local x=0; for c=1,4 do x=x+entry(view.projection,layout,r,c)*v[c] end; out[r]=x end
+        if out[4]<=1e-6 then return nil end
+        return {out[1]/out[4],out[2]/out[4],out[3]/out[4]}
+    end
+    function h.cameraView()
+        local e=inputCamera()
+        local cam=e and soft(function() return e.Camera.Controller.Camera end)
+        if not cam then return nil end
+        local view=matrix16(soft(function() return cam.ViewMatrix end))
+        local projection=matrix16(soft(function() return cam.ProjectionMatrix end))
+        local target=vec(soft(function() return e.GameCameraBehavior.TargetCurrent end))
+        if not (view and projection) then return nil end
+        local out={view=view,projection=projection}
+        local best
+        for _,layout in ipairs({"columns","rows"}) do
+            local n=target and clipOf(out,layout,target)
+            local d=n and math.abs(n[1])<=1 and math.abs(n[2])<=1 and (n[1]^2+n[2]^2)
+            if d and (not best or d<best) then best,out.layout=d,layout end
+        end
+        return out
+    end
+    local function frameTest(cv,p)
+        if not (cv and cv.layout) then return nil end
+        for _,lift in ipairs({0.05,1.1,1.6}) do
+            local n=clipOf(cv,cv.layout,{p[1],p[2]+lift,p[3]})
+            if n and math.abs(n[1])<=1 and math.abs(n[2])<=1 and n[3]>=-1 and n[3]<=1 then return "in" end
+        end
+        return "out"
     end
     -- The passive camera log (the player's question, 2026-12-19: on the keyboard the character
     -- was sometimes heard walking close by, sometimes walking away into the distance). The game
@@ -1733,11 +1789,72 @@ function M.new()
     -- The side of a character the server has not sided this scan: record alone calls every
     -- living character neutral, so an enemy out of the scanner's sight would be walked toward
     -- rather than attacked. The side comes from the fight (a11y-combat-host).
-    local function sided(entity,kind)
+    -- sides: the turn order's tints, when the caller has read them for several creatures.
+    local function sided(entity,kind,sides)
         if kind~="neutrals" then return kind end
         local combat=_G.WorldUI and _G.WorldUI.combatHost
-        local side=combat and combat.relation and soft(function() return combat.relation(entity) end)
+        local side=combat and combat.relation and soft(function() return combat.relation(entity,sides) end)
         return side or kind
+    end
+    -- The people in the camera's picture join what the party sees (h.accept), as the minimap's
+    -- do: a sighted player who moves the camera sees them (the player's rule after run 3 of the
+    -- visibility study, 2026-12-20). In the picture is frameTest: feet, chest or head inside the
+    -- screen, no wall, light or interface asked (about one in four so taken stood behind
+    -- scenery; a ray did little better). Only within the camera's reach of the character
+    -- (h.cameraReach, set by h.scan while the cursor is the camera, CAMERA_REACH in a11y-world):
+    -- with the game's own camera there is no feed. Left out: the party (the client's IsPlayer;
+    -- the minimap has them), bodies (they follow the object rule), the nameless (run 3: 7
+    -- technical characters with nothing on screen), what the client holds no visual for, and a
+    -- sneaking character (the client's Darkness; the server leaves the sneaking and invisible out
+    -- of party sight the same way). The side is the fight's rule (sided), neutral when unknown.
+    -- Read in the world tick by h.scan, at most every CAMERA_PEOPLE_EVERY s, and kept as uuids and
+    -- sides: h.accept runs on a net message, outside the client update, and uses the last reading
+    -- while it is fresh (PEOPLE_FRESH), as the minimap's people.
+    local CAMERA_PEOPLE_EVERY=0.25
+    -- Flags as names joined by "|", whichever form the extender hands them in.
+    local function flagsOf(v)
+        if v==nil then return nil end
+        if type(v)=="number" then return v end
+        local names={}
+        local ok=pcall(function() for k,on in pairs(v) do if on==true then names[#names+1]=tostring(k) elseif type(k)=="number" then names[#names+1]=tostring(on) end end end)
+        if ok and #names>0 then table.sort(names); return table.concat(names,"|") end
+        return tostring(v)
+    end
+    local function cameraShows(e)
+        local client=flagsOf(soft(function() return e.ClientCharacter.Flags end))
+        if client and tostring(client):find("IsPlayer",1,true) then return false end
+        if component(e,"Death") or not component(e,"Visual") or not h.entityName(e) then return false end
+        local dark=component(e,"Darkness")
+        return not (dark and soft(function() return dark.ActuallySneaking or dark.CharacterSneaking end)==true)
+    end
+    function h.readCameraPeople(now)
+        local reach,me=h.cameraReach,h.actor and h.actor.position
+        if not (reach and me) then h.cameraPeople=nil; return end
+        local kept=h.cameraPeople
+        if kept and kept.scene==h.scene and now-kept.at<CAMERA_PEOPLE_EVERY then return end
+        local view=h.cameraView()
+        if not (view and view.layout) then h.cameraPeople=nil; return end
+        -- The turn order's tints are read once for the whole picture, and one the server sided
+        -- in its last answer keeps that side (its side wins in h.addCameraPeople anyway): each
+        -- reading of the tints walks the game's interface.
+        local combat=_G.WorldUI and _G.WorldUI.combatHost
+        local sides=combat and combat.turnSides and soft(combat.turnSides)
+        local ids={}
+        for _,e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("ClientCharacter") end) or {}) do
+            local p=vec(soft(function() return e.Transform.Transform.Translate end))
+            if p and flat(me,p)<=reach and frameTest(view,p)=="in" and cameraShows(e) then
+                local id=uuid(e)
+                if id then ids[id]=h.visible[id] or sided(e,"neutrals",sides) end
+            end
+        end
+        h.cameraPeople={scene=h.scene,at=now,ids=ids}
+    end
+    function h.addCameraPeople(snapshot)
+        local kept=h.cameraPeople
+        if not kept or kept.scene~=h.scene or h.time()-kept.at>PEOPLE_FRESH then return end
+        for id,kind in pairs(kept.ids) do
+            if snapshot.entities[id]==nil then snapshot.entities[id]=kind end
+        end
     end
     function h.targetItem(entity)
         local id=entity and uuid(entity)
@@ -3436,6 +3553,11 @@ function M.new()
     -- hazards and openings stay around the cursor: they are what the camera looks at.
     function h.scan(center,range,actor,options,reach)
         h.scanParts=nil
+        -- The people in the camera's picture, read here in the world tick for the next answer
+        -- from the server (h.readCameraPeople, h.addCameraPeople); only while the cursor is the
+        -- camera, which is when reach is given.
+        h.cameraReach=reach
+        h.readCameraPeople(h.time())
         -- The reach is measured across the ground, as the cursor's leash is: a chest 49 m out
         -- and 12 m below, where the cursor goes, is listed.
         local from,within,away=center,range,distance

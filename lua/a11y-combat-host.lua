@@ -231,6 +231,8 @@ function M.new()
         local _, _, me = selected()
         return sideOf(e, me and team(me), sides)
     end
+    -- The turn order's tints by uuid, for a caller asking h.relation for several creatures.
+    function h.turnSides() return (select(2, overlay())) end
     local function entityName(e) return _G.Nav.nameOf(e) or h.translate("CombatSomeone", "someone") end
 
     -- nil while the HUD is hidden (game menu, map): a fight does not end because a menu opened.

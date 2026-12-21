@@ -1425,6 +1425,26 @@ when they begin and end. The party's
 own markers came last (2026-12-10): without them a member no one else could see dropped out of
 the allies, lenar 11 m down in the phase spiders' pit while the others stood at its edge.
 
+The camera's picture came third, with the movement trial, where the cursor is the camera
+(2026-12-20). A sighted player who pushes the camera out sees people neither the party's sight
+nor the minimap holds: in a judged screenshot run, everyone seen but not listed stood 20 to 31 m
+from the party. What "on screen" means was settled by three runs of pictures, each creature
+marked and judged by a reader who saw only the picture. The game draws every creature in range
+the same way, so its render flags say nothing. A ray from the camera to the creature did little
+better than saying everyone was seen: of 100 creatures within reach, 75 were on screen; the
+rays agreed with the picture 72 to 81 times. The ones it let through stood behind rock walls,
+pillars and standing stones 15 to 25 m off, scenery the game marks as fadeable for the camera
+but fades only near the party. The game's own `IsOnScreen` on the overhead entries answered for
+22 of them, and the darkness at the creature for none usefully. So the rule is the plain one:
+a creature counts as seen when its feet, chest or head lands inside the picture, projected
+through the camera's own view and projection matrices (the projection matched the pictures
+within a pixel), and it stands within the camera's leash of the character (50 m across the
+ground, `MaxDistFromChar`). Walls, light and the interface are not asked; about one in four so taken
+stood behind something, and the memory keeps it as seen earlier only until it leaves its spot. The party,
+bodies, the nameless, the sneaking and anything the client draws nothing for are left out. The
+picture is read in the world tick, at most four times a second, and joins the next answer from
+the server, as the minimap's people do; with the game's own camera there is no picture to add.
+
 ## Who is around, in groups (2026-12-10)
 
 Stepping through the enemies with period, each with its ping, places them one at a time. By
