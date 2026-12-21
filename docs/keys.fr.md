@@ -32,6 +32,7 @@ imprimées sur votre clavier (réglage Disposition du clavier).
 - [Le monde : où suis-je](#le-monde--où-suis-je)
 - [Le monde : quêtes et repères](#le-monde--quêtes-et-repères)
 - [Le monde : sons](#le-monde--sons)
+- [La carte du journal](#la-carte-du-journal)
 - [Combat](#combat)
 - [Les touches du jeu qui servent toujours](#les-touches-du-jeu-qui-servent-toujours)
 - [Réglages du mod](#réglages-du-mod)
@@ -295,6 +296,31 @@ jamais ce qui est à venir.
 - Ctrl+Maj+F2 : sonar (sons des objets proches) désactivé, seulement en mouvement, ou en continu.
 - Maj+F1, maintenue : jouer les sons des murs tant que la touche est maintenue.
 - Maj+F2, maintenue : jouer le sonar tant que la touche est maintenue.
+
+## La carte du journal
+
+Ctrl+M ouvre la carte sur son arrêt Curseur de carte. Tab va aux points de passage et revient,
+Échap ferme la carte.
+
+- W, A, S, D ou les flèches : déplacer le curseur de carte, trois fois plus vite que dans le
+  monde et par-dessus les murs. Avec Maj : pas de 5 mètres. Le haut est le nord ; Q et E ne le
+  tournent pas. Au bord de la carte, il s'arrête et le dit.
+- Pendant le déplacement, un son marque chaque marqueur et le bord du brouillard franchis, et un
+  lieu nommé ou une salle explorée est dit quand le curseur y entre. À l'arrêt sur un marqueur,
+  il est dit.
+- Page suivante et Page précédente (avec Ctrl, les catégories) et les listes rapides : seulement
+  ce que montre la carte. Les points de passage sont avec les objets à utiliser (M), les sorties
+  sur V, les marchands avec les neutres (N), les lieux nommés et les secrets sur B.
+- Entrée : sur un point de passage, y voyager. Ailleurs, y placer le curseur du monde et fermer
+  la carte.
+- Retour arrière : y marcher ; la carte reste ouverte. En combat, le déplacement du combat.
+- Origine ou barre oblique : le curseur de carte sur ce que vous venez d'entendre. C : retour au
+  personnage.
+- K : la position du curseur de carte. Z : où il est. X : décrire. Fin : à quelle distance.
+  Ctrl+Maj+B : poser ou retirer un repère.
+- Ctrl+F1 : les touches de la carte.
+- Sur l'arrêt Points de passage : les points trouvés ; Ctrl+Haut et Ctrl+Bas sautent d'une
+  région à l'autre, Entrée y voyage.
 
 ## Combat
 

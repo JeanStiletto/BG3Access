@@ -1073,6 +1073,30 @@
   <content contentuid="BG3AccessMapZone" version="1">Région</content>
   <content contentuid="BG3AccessMapNoWaypoints" version="1">Aucun point de passage découvert</content>
   <content contentuid="BG3AccessMapTravelBlocked" version="1">Voyage rapide impossible pour le moment</content>
+  <content contentuid="BG3AccessWaypoints" version="1">Points de passage</content>
+  <content contentuid="BG3AccessMapCursorStop" version="1">Curseur de carte</content>
+  <content contentuid="BG3AccessMapCursorKept" version="1">là où vous l'avez laissé</content>
+  <content contentuid="BG3AccessMapCursorAtCharacter" version="1">sur le personnage</content>
+  <content contentuid="BG3AccessMapTravelling" version="1">Voyage vers [1]</content>
+  <content contentuid="BG3AccessMapWaypointNotListed" version="1">[1] n'est pas dans la liste des points de passage</content>
+  <content contentuid="BG3AccessMapTravelRefused" version="1">Le jeu n'a pas lancé le voyage</content>
+  <content contentuid="BG3AccessMapWorldCursorThere" version="1">Curseur du monde sur [1]</content>
+  <content contentuid="BG3AccessMapWorldCursorAway" version="1">Curseur du monde là, à [1] du personnage</content>
+  <content contentuid="BG3AccessMapNoGround" version="1">Pas de sol praticable ici</content>
+  <content contentuid="BG3AccessMapEdge" version="1">Bord de la carte</content>
+  <content contentuid="BG3AccessMapCloseFailed" version="1">la carte ne s'est pas fermée ; Échap la ferme</content>
+  <content contentuid="BG3AccessMapNorthUp" version="1">Sur la carte, le haut est le nord</content>
+  <content contentuid="BG3AccessMapKeyNotHere" version="1">Pas sur la carte</content>
+  <content contentuid="BG3AccessMapKeyEnter" version="1">sur un point de passage, y voyager ; ailleurs, le curseur du monde à cet endroit</content>
+  <content contentuid="BG3AccessMapKeyBackspace" version="1">y marcher</content>
+  <content contentuid="BG3AccessMapKeyHome" version="1">curseur de carte sur ce qui a été entendu</content>
+  <content contentuid="BG3AccessMapKeyRecenter" version="1">curseur de carte sur le personnage</content>
+  <content contentuid="BG3AccessMapKeysLead" version="1">Curseur de carte. Tab quitte la carte, Échap la ferme</content>
+  <content contentuid="BG3AccessMapKeysMove" version="1">[1], déplacer le curseur de carte, avec Maj par pas de 5 mètres</content>
+  <content contentuid="BG3AccessMapPortal" version="1">portail</content>
+  <content contentuid="BG3AccessMapCampChest" version="1">coffre du camp</content>
+  <content contentuid="BG3AccessMapSpecialItem" version="1">objet spécial</content>
+  <content contentuid="BG3AccessMapPing" version="1">signal</content>
   <content contentuid="BG3AccessReward" version="1">Récompense</content>
   <content contentuid="BG3AccessRewardGiven" version="1">Vous recevez</content>
   <content contentuid="BG3AccessRewardChoose" version="1">Choisissez-en une</content>

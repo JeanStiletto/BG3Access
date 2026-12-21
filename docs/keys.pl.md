@@ -25,6 +25,7 @@ używa Insert, CapsLock ani klawiatury numerycznej, więc klawisze czytnika ekra
 - [Świat: gdzie jestem](#świat-gdzie-jestem)
 - [Świat: zadania i znaczniki](#świat-zadania-i-znaczniki)
 - [Świat: dźwięki](#świat-dźwięki)
+- [Mapa dziennika](#mapa-dziennika)
 - [Walka](#walka)
 - [Klawisze gry, których nadal używasz](#klawisze-gry-których-nadal-używasz)
 - [Ustawienia moda](#ustawienia-moda)
@@ -272,6 +273,28 @@ na mapie, po pełnego przewodnika. Nigdy nie zdradza tego, co dopiero nadejdzie.
 - Ctrl+Shift+F2: sonar (dźwięki pobliskich obiektów) wyłączony, tylko w ruchu albo zawsze.
 - Shift+F1, przytrzymany: dźwięki ścian, dopóki klawisz jest wciśnięty.
 - Shift+F2, przytrzymany: sonar, dopóki klawisz jest wciśnięty.
+
+## Mapa dziennika
+
+Ctrl+M otwiera mapę na przystanku Kursor mapy. Tab przechodzi do punktów podróży i z powrotem,
+Escape zamyka mapę.
+
+- W, A, S, D lub strzałki: ruch kursora mapy, trzy razy szybciej niż w świecie i ponad ścianami.
+  Z Shift: kroki po 5 metrów. Góra to północ; Q i E go nie obracają. Na krawędzi mapy kursor
+  się zatrzymuje i to mówi.
+- W ruchu dźwięk oznacza każdy mijany znacznik i krawędź mgły, a nazwane miejsce lub zbadane
+  pomieszczenie jest mówione, gdy kursor do niego wchodzi. Zatrzymanie na znaczniku go mówi.
+- Page Down i Page Up (z Ctrl: kategorie) oraz szybkie listy: tylko to, co pokazuje mapa.
+  Punkty podróży są przy rzeczach do użycia (M), wyjścia na V, handlarze przy neutralnych (N),
+  nazwane miejsca i sekrety na B.
+- Enter: na punkcie podróży podróż tam. Gdzie indziej ustawia tam kursor świata i zamyka mapę.
+- Backspace: idź tam; mapa zostaje otwarta. W walce ruch walki.
+- Home lub ukośnik: kursor mapy na to, co ostatnio usłyszane. C: z powrotem do postaci.
+- K: pozycja kursora mapy. Z: gdzie jest. X: opis. End: jak daleko.
+  Ctrl+Shift+B: postaw lub usuń znacznik.
+- Ctrl+F1: klawisze mapy.
+- Na przystanku Punkty podróży: znalezione punkty; Ctrl+Góra i Ctrl+Dół skaczą między
+  regionami, Enter podróżuje.
 
 ## Walka
 

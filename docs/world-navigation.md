@@ -1447,3 +1447,44 @@ scanner as period would. The party's members are said from the character, as the
 is. Where Enter has nothing to open or choose (the counts, a member beyond the scanner's
 range), it says the line again rather than nothing. The list is read once, when it opens, so its lines do not move while
 it is read. Shift+U has no pad chord yet.
+
+## The journal's map (2026-12-20)
+
+The game's map shows more than any list of the world: every trader once seen, the waypoints,
+the quests' markers, the named places and secrets, the player's own marks, and the people
+within a party member's sight, all on one picture a sighted player pans and zooms over the
+whole level. The world's lists keep to the scanner's range around the cursor, which leaves most
+of it out. So the map is a place of its own to look around, after Wrath Access's area map: a map cursor that
+never moves the camera or the world cursor, with the world's own keys.
+
+On the keyboard the map page's stops are the journal's tabs, **Map cursor** (opened on) and
+**Waypoints**, one stop whose regions are zones (Ctrl+Up and Down). On the Map cursor stop
+the graph holds only Tab and Escape, and hands every other key to the world layer
+(`worldKeys`, `GraphUI.mapFocus`); the world asks the graph whether the stop is focused. The
+map cursor starts at the character, or where it was left within
+two minutes; W, A, S and D glide at three times the cursor's speed over walls, Shift with them
+steps 5 m, up is the map's north and nothing turns it, and it stops at the map's own square
+(`WorldMap.WorldCenter` and `WorldSize`), said once. While gliding, the fog's edge and each
+marker crossed are sounds, a named place is said as the cursor comes into it on explored
+ground, and so is a room of the live room map; on resting, the marker there or "unexplored".
+
+The lists hold only what the map draws (`h.mapScan`, the map page's own `CurrentPlayer.WorldMap`
+markers, the same object the minimap binds): people as themselves, traders named by their
+mark, waypoints, ways out and special items as interactables or exits, named places and
+secrets as points of interest, the game's custom marks and the layer's in Marks, quests one
+row each with their targets. The map's marker list held no waypoint at all on 2026-12-20 while
+the map drew them, so the found ones come from the game's own record (`DB_WaypointUnlocked`
+and the shrine table, as the map page's list is filled). Distances and directions are said
+from the map cursor, in a fight too.
+
+Enter on a waypoint travels by that waypoint's own row on the page (`GraphUI.activateWhere`),
+so the game's refusal and its greyed-out rows stay its own. Elsewhere, Enter puts the world
+cursor there, on the floor the game's sampler finds at that point whatever its height, and
+closes the map as Escape does (`GraphUI.back`, the page's Close button: its `CustomEvent` is
+the base widget's and out of reach by name). Backspace walks toward the map cursor, the map
+left open; in a fight it is the fight's own walk, with the game's movement and its cost, as in
+the world.
+
+What is logged: the map's make-up when it changes (`map-markers`, counts by type), opening
+and leaving (`map-mode`), what Enter and Backspace did or why not (`map-action`, `map-travel`,
+`map-close`), and the world cursor set from the map (`map-cursor-applied`).

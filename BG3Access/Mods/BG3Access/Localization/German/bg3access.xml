@@ -1083,6 +1083,30 @@
   <content contentuid="BG3AccessMapZone" version="1">Region</content>
   <content contentuid="BG3AccessMapNoWaypoints" version="1">Keine Wegpunkte entdeckt</content>
   <content contentuid="BG3AccessMapTravelBlocked" version="1">Schnellreise ist gerade nicht möglich</content>
+  <content contentuid="BG3AccessWaypoints" version="1">Wegpunkte</content>
+  <content contentuid="BG3AccessMapCursorStop" version="1">Kartencursor</content>
+  <content contentuid="BG3AccessMapCursorKept" version="1">an der Stelle von vorhin</content>
+  <content contentuid="BG3AccessMapCursorAtCharacter" version="1">bei der Figur</content>
+  <content contentuid="BG3AccessMapTravelling" version="1">Reise nach [1]</content>
+  <content contentuid="BG3AccessMapWaypointNotListed" version="1">[1] steht nicht in der Wegpunktliste</content>
+  <content contentuid="BG3AccessMapTravelRefused" version="1">Das Spiel ist nicht gereist</content>
+  <content contentuid="BG3AccessMapWorldCursorThere" version="1">Weltcursor auf [1]</content>
+  <content contentuid="BG3AccessMapWorldCursorAway" version="1">Weltcursor dort, [1] von der Figur</content>
+  <content contentuid="BG3AccessMapNoGround" version="1">Dort ist kein begehbarer Boden</content>
+  <content contentuid="BG3AccessMapEdge" version="1">Rand der Karte</content>
+  <content contentuid="BG3AccessMapCloseFailed" version="1">die Karte hat sich nicht geschlossen; Escape schließt sie</content>
+  <content contentuid="BG3AccessMapNorthUp" version="1">Auf der Karte ist oben Norden</content>
+  <content contentuid="BG3AccessMapKeyNotHere" version="1">Nicht auf der Karte</content>
+  <content contentuid="BG3AccessMapKeyEnter" version="1">auf einem Wegpunkt dorthin reisen; sonst den Weltcursor dorthin</content>
+  <content contentuid="BG3AccessMapKeyBackspace" version="1">dorthin gehen</content>
+  <content contentuid="BG3AccessMapKeyHome" version="1">Kartencursor auf das Gehörte</content>
+  <content contentuid="BG3AccessMapKeyRecenter" version="1">Kartencursor zur Figur</content>
+  <content contentuid="BG3AccessMapKeysLead" version="1">Kartencursor. Tab verlässt die Karte, Escape schließt sie</content>
+  <content contentuid="BG3AccessMapKeysMove" version="1">[1], Kartencursor bewegen, mit Umschalt in 5-Meter-Schritten</content>
+  <content contentuid="BG3AccessMapPortal" version="1">Portal</content>
+  <content contentuid="BG3AccessMapCampChest" version="1">Lagertruhe</content>
+  <content contentuid="BG3AccessMapSpecialItem" version="1">besonderer Gegenstand</content>
+  <content contentuid="BG3AccessMapPing" version="1">Markierung</content>
   <content contentuid="BG3AccessReward" version="1">Belohnung</content>
   <content contentuid="BG3AccessRewardGiven" version="1">Ihr erhaltet</content>
   <content contentuid="BG3AccessRewardChoose" version="1">Wählt eines aus</content>

@@ -1980,4 +1980,245 @@ do
     local alone=fixture(); alone.host.plural=plural; for i=#alone.items,1,-1 do if alone.items[i].kind=="enemies" then table.remove(alone.items,i) end end
     alone.key("U"); check(alone.spoken[#alone.spoken]=="Nobody around","alone: "..alone.spoken[#alone.spoken])
 end
+
+-- The journal's map cursor (map mode, 2026-12-20): the world's keys on a cursor of its own over
+-- what the map draws (host.mapScan), never the world's scan, the camera or the walls.
+do
+    local m=fixture()
+    local writes,travels,closes={},{},0
+    m.host.cameraTo=function(p) writes[#writes+1]={p[1],p[2],p[3]}; return true end
+    local mapItems={
+        {id="wp",name="Roadside Cliffs",kind="objects",typeWord="Waypoint",waypoint=true,position={100,0,0},visible=true,mapMarker="Waypoint"},
+        {id="grat",name="Grat",kind="neutrals",typeWord="Trader",position={20,0,0},visible=true,mapMarker="Trader"},
+        {id="note",name="Camp",kind="marks",typeWord="Custom marker",gameMark=true,position={0,0,30},visible=true,mapMarker="Custom"},
+        {id="cave",name="Cave entrance",kind="exits",typeWord="portal",roomExit=true,position={-10,0,0},visible=true,mapMarker="Portal"},
+    }
+    -- Two rooms of the room map: west of x=5 the hall, east of it the kitchen.
+    m.host.mapRoom=function(p) return p[1]<5 and {id=1,name="hall"} or {id=2,name="kitchen"} end
+    m.host.roomDescription=function(room) return "Room "..room.id..", "..room.name end
+    local scanned=0
+    m.host.mapScan=function() scanned=scanned+1; return mapItems end
+    m.host.mapPlace=function(p) if p[1]>150 then return nil,false end return "Riverside",true end
+    m.host.mapTravel=function(item) travels[#travels+1]=item.name; return true end
+    m.host.mapClose=function() closes=closes+1; return true end
+    local worldScans=0
+    local scan=m.host.scan; m.host.scan=function(...) worldScans=worldScans+1; return scan(...) end
+    m.tick()
+    local actor={context="A/player",position={0,0,0},entity="player",id="player",name="Player",combat=false,map=true}
+    m.actor(actor); m.tick()
+    local writtenBefore=#writes
+    check(m.nav.status().map,"the map stop turns the map cursor on")
+    check((m.spoken[#m.spoken] or ""):find("at the character, Riverside",1,true),"the map cursor starts at the character: "..tostring(m.spoken[#m.spoken]))
+    local before=worldScans
+    m.key("PERIOD")
+    check(worldScans==before and scanned>0,"on the map the lists come from the map, not the world's scan")
+    m.key("N")
+    check((m.spoken[#m.spoken] or ""):find("^Grat, Trader"),"a trader is said with the map's word for him: "..tostring(m.spoken[#m.spoken]))
+    m.key("M")
+    check((m.spoken[#m.spoken] or ""):find("^Roadside Cliffs, Waypoint"),"waypoints are under the interactables: "..tostring(m.spoken[#m.spoken]))
+    m.key("V")
+    check((m.spoken[#m.spoken] or ""):find("^Cave entrance, portal"),"ways out are exits on V, as in the world: "..tostring(m.spoken[#m.spoken]))
+    m.key("M")
+    -- Enter on a waypoint travels by the waypoint row.
+    m.key("RETURN")
+    check(travels[1]=="Roadside Cliffs" and closes==0,"Enter on a waypoint travels there")
+    -- Gliding flies over walls and is not leashed to the character.
+    m.block(true)
+    local start=m.nav.status().cursor
+    for _=1,30 do m.hold("D") end
+    m.unhold()
+    local now=m.nav.status().cursor
+    check(near(now[1]-start[1],30*0.02*4.572*3),"the map cursor flies over walls, three times as fast: "..tostring(now[1]-start[1]))
+    m.block(false)
+    local heardRoom=false
+    for _,line in ipairs(m.spoken) do if line=="Room 2, kitchen" then heardRoom=true end end
+    check(heardRoom,"gliding into another room of explored ground says the room")
+    check(#writes==writtenBefore,"the camera is never moved from the map")
+    -- Shift steps 5 m.
+    local at=m.nav.status().cursor
+    m.key("W",1)
+    check(near(m.nav.status().cursor[3]-at[3],5),"Shift with a cursor key steps 5 m on the map")
+    -- Enter far from the character puts the world cursor there too, at any distance.
+    m.key("C")
+    for _=1,250 do m.hold("D") end
+    m.unhold()
+    m.key("RETURN")
+    check((m.spoken[#m.spoken] or ""):find("World cursor on Riverside",1,true) and closes==1,
+        "Enter far off puts the world cursor there and closes the map: "..tostring(m.spoken[#m.spoken]))
+    -- The key list on the map names the map's keys.
+    m.key("F1",2)
+    check((m.spoken[#m.spoken] or ""):find("^Map cursor%. Tab leaves the map, Escape closes it%. ") and (m.spoken[#m.spoken] or ""):find("walk there",1,true),
+        "Ctrl+F1 on the map names the map's keys: "..tostring(m.spoken[#m.spoken]))
+    -- A key with no meaning on the map says so.
+    m.key("APOSTROPHE")
+    check(m.spoken[#m.spoken]=="Not on the map","a key with nothing to do on the map says so")
+    -- The map's quest rows carry no quest to follow: Ctrl+Shift+F is not a map key.
+    m.key("F",3)
+    check(m.spoken[#m.spoken]=="Not on the map","following a quest is not offered on the map: "..tostring(m.spoken[#m.spoken]))
+    -- Backspace walks to the map cursor.
+    local acted=#m.acted
+    m.route({reached=true,cost=60,destination={68,0,0}})
+    m.key("BACKSPACE")
+    check(#m.acted==acted+1 and m.acted[#m.acted].move,"Backspace walks toward the map cursor: "..tostring(m.spoken[#m.spoken]))
+    -- Enter near by puts the world cursor there and closes the map.
+    m.key("C"); m.key("N"); m.key("HOME"); m.key("RETURN")
+    check(closes==2 and (m.spoken[#m.spoken] or ""):find("World cursor on Grat",1,true),"Enter near by puts the world cursor there: "..tostring(m.spoken[#m.spoken]))
+    -- The journal closes: the world comes back, the world cursor where Enter put it.
+    m.actor(nil); m.tick()
+    check(not m.nav.status().map,"leaving the map stop ends the map cursor")
+    local back={context="A/player",position={0,0,0},entity="player",id="player",name="Player",combat=false}
+    m.actor(back); m.tick()
+    local c=m.nav.status().cursor
+    check(near(c[1],20) and near(c[3],0),"the world cursor stands where Enter put it: "..c[1]..","..c[3])
+    -- Back on the map within two minutes, the map cursor is where it was left.
+    m.actor(actor); m.tick()
+    check((m.spoken[#m.spoken] or ""):find("where you left it",1,true),"the map cursor is kept for the next visit: "..tostring(m.spoken[#m.spoken]))
+end
+-- The map cursor's fixes after the review of 2026-12-21: the world cursor comes back however
+-- the map is left, ground at any height, unnamed ground, no turning, the map's edge, the fight's
+-- own walk and bearings from the map cursor.
+do
+    local calls,handed={},nil
+    local fightModule={action=function(id,ctx) calls[#calls+1]=id; handed=ctx; return id=="move" end,status=function() return {} end,spot={point={50,0,50}}}
+    local m=fixture(fightModule)
+    local closes=0
+    local mapItems={{id="grat",name="Grat",kind="neutrals",typeWord="Trader",position={20,0,0},visible=true,mapMarker="Trader"}}
+    m.host.mapScan=function() return mapItems end
+    local placeName="Riverside"
+    m.host.mapPlace=function() return placeName,true end
+    m.host.mapClose=function() closes=closes+1; return true end
+    m.host.mapBounds=function() return {-40,-40,40,40} end
+    local actor={context="A/player",position={0,0,0},entity="player",id="player",name="Player",combat=false,map=true,keyboard=true}
+    m.actor(actor); m.tick()
+    check(m.nav.status().map,"the map cursor is on")
+    -- Enter on Grat, and the world comes straight back with no tick in between.
+    m.key("N"); m.key("HOME"); m.key("RETURN")
+    check(closes==1,"Enter within reach closes the map")
+    local world={context="A/player",position={0,0,0},entity="player",id="player",name="Player",combat=false,keyboard=true}
+    m.actor(world); m.tick()
+    local c=m.nav.status().cursor
+    check(not m.nav.status().map and near(c[1],20) and near(c[3],0),"the world cursor stands where Enter put it, the journal closed at once: "..c[1]..","..c[3])
+    -- Unnamed ground is said by its distance, not as "on 12 metres".
+    m.actor(actor); m.tick(); m.key("C")
+    placeName=nil
+    for _=1,30 do m.hold("D") end
+    m.unhold(); m.key("RETURN")
+    check((m.spoken[#m.spoken] or ""):find("^World cursor there, .* from the character"),"Enter on unnamed ground says the distance: "..tostring(m.spoken[#m.spoken]))
+    placeName="Riverside"
+    -- Ground on a cliff 10 m above the character is found at its own height.
+    m.actor(actor); m.tick(); m.key("C")
+    local surface=m.host.surface
+    m.host.surface=function(p) return {p[1],10,p[3]} end
+    for _=1,10 do m.hold("D") end
+    m.unhold(); m.key("RETURN")
+    m.actor(world); m.tick()
+    check(near(m.nav.status().cursor[2],10),"the world cursor is put on the cliff's floor: "..m.nav.status().cursor[2])
+    -- No walkable ground at all: refused, said, the map stays.
+    m.actor(actor); m.tick(); m.key("C")
+    m.host.surface=function() return nil end
+    local closed=closes
+    m.key("RETURN")
+    check(m.spoken[#m.spoken]=="No walkable ground there" and closes==closed,"no ground there is said and nothing done")
+    -- A mark on the map goes on the floor found there, at any height, and none is refused.
+    m.key("B",3)
+    check(#m.marks==0 and m.spoken[#m.spoken]=="No walkable ground there","a mark on the map over no ground is refused: "..tostring(m.spoken[#m.spoken]))
+    m.host.surface=function(p) return {p[1],-5,p[3]} end
+    m.key("B",3)
+    check(#m.marks==1 and near(m.marks[1].position[2],-5),"a mark on the map is placed on the floor 5 m below: "..tostring(m.marks[1] and m.marks[1].position[2]))
+    m.host.removeMark(m.marks[1].id)
+    m.host.surface=surface
+    -- Q and E do not turn the map cursor: said once.
+    local said=#m.spoken
+    for _=1,5 do m.hold("Q") end
+    m.unhold()
+    local norths=0
+    for i=said+1,#m.spoken do if m.spoken[i]=="On the map, up is north" then norths=norths+1 end end
+    check(norths==1 and m.nav.status().facing==0,"Q on the map says up is north once and turns nothing")
+    -- The map's edge holds the cursor and is said once.
+    m.key("C")
+    for _=1,400 do m.hold("D") end
+    m.unhold()
+    local edges=0
+    for _,line in ipairs(m.spoken) do if line=="Edge of the map" then edges=edges+1 end end
+    check(near(m.nav.status().cursor[1],40) and edges==1,"the map cursor stops at the map's edge and says it once: "..m.nav.status().cursor[1])
+    -- In a fight: bearings from the map cursor, not the planned spot, and Backspace is the fight's walk.
+    m.key("C")
+    local fighting={context="A/player",position={0,0,0},entity="player",id="player",name="Player",combat=true,map=true,keyboard=true}
+    m.actor(fighting); m.tick()
+    m.key("N")
+    check((m.spoken[#m.spoken] or ""):find("east, 20.0 metres",1,true),"in a fight on the map, distances are from the map cursor: "..tostring(m.spoken[#m.spoken]))
+    m.key("BACKSPACE")
+    check(calls[#calls]=="move","Backspace on the map in a fight is the fight's own walk")
+    -- The map cursor carries the character's height: the fight is handed the ground under it,
+    -- 5 m below, and no ground there is refused as Enter refuses it.
+    m.key("C"); for _=1,10 do m.hold("D") end
+    m.unhold()
+    local surfaceBefore=m.host.surface
+    m.host.surface=function(p) return {p[1],-5,p[3]} end
+    m.key("BACKSPACE")
+    check(calls[#calls]=="move" and handed and handed.cursor and near(handed.cursor[2],-5),
+        "in a fight Backspace on the map hands the ground under the map cursor: "..tostring(handed and handed.cursor and handed.cursor[2]))
+    local asked=#calls
+    m.host.surface=function() return nil end
+    m.key("BACKSPACE")
+    check(#calls==asked and m.spoken[#m.spoken]=="No walkable ground there","in a fight Backspace on the map over no ground is refused: "..tostring(m.spoken[#m.spoken]))
+    m.host.surface=surfaceBefore
+end
+-- A map that did not close on Enter: the world cursor Enter put waits for Escape, however long.
+do
+    local m=fixture()
+    m.host.mapScan=function() return {} end
+    m.host.mapPlace=function() return "Riverside",true end
+    m.host.mapClose=function() return false end
+    local onMap={context="A/player",position={0,0,0},entity="player",id="player",name="Player",combat=false,map=true,keyboard=true}
+    local world={context="A/player",position={0,0,0},entity="player",id="player",name="Player",combat=false,keyboard=true}
+    m.actor(onMap); m.tick()
+    for _=1,30 do m.hold("D") end
+    m.unhold(); m.key("RETURN")
+    local put=m.nav.status().cursor[1]
+    check(put>1 and (m.spoken[#m.spoken] or ""):find("Escape closes it",1,true),"Enter whose close failed says Escape closes the map: "..tostring(m.spoken[#m.spoken]))
+    m.tick(30)
+    m.actor(nil); m.tick(); m.actor(world); m.tick()
+    check(near(m.nav.status().cursor[1],put),"Escape half a minute later still puts the world cursor where Enter said: "..m.nav.status().cursor[1])
+end
+-- The journal opens and closes through blocked ticks (no context): the world cursor is the
+-- same after the map as before it, on the same level and character; anything else recenters.
+do
+    local m=fixture()
+    m.host.mapScan=function() return {} end
+    m.host.mapPlace=function() return "Riverside",true end
+    m.host.mapClose=function() return true end
+    local function actorAt(context,position,map)
+        return {context=context,position=position,entity="player",id=context,name="Player",combat=false,map=map or nil,keyboard=true}
+    end
+    local world=actorAt("A/player",{0,0,0})
+    local function moveWorld()
+        m.actor(world); m.tick()
+        for _=1,30 do m.hold("D") end
+        m.unhold()
+        return m.nav.status().cursor[1]
+    end
+    local function through(...)
+        local list={...}
+        for i=1,select("#",...) do m.actor(list[i]); m.tick() end
+        return m.nav.status().cursor
+    end
+    -- A dialogue or any other blocked stretch away from the map recenters, as before.
+    local x=moveWorld()
+    check(x>1,"the world cursor moved east: "..x)
+    local c=through(nil,world)
+    check(near(c[1],0),"a blocked stretch without the map recenters the world cursor: "..c[1])
+    -- Opening and closing the map, each through a blocked tick: the world cursor comes back.
+    x=moveWorld()
+    c=through(nil,actorAt("A/player",{0,0,0},true),nil,world)
+    check(near(c[1],x),"Escape gives the world cursor back where it was before the map: "..c[1].." for "..x)
+    -- Another level while the map was open: recentered on the character there.
+    x=moveWorld()
+    c=through(nil,actorAt("A/player",{0,0,0},true),nil,actorAt("B/player",{5,0,5}))
+    check(near(c[1],5) and near(c[3],5),"a level changed while the map was open recenters: "..c[1]..","..c[3])
+    -- Another character taken over while the map was open: recentered on that character.
+    world=actorAt("A/player",{0,0,0}); x=moveWorld()
+    c=through(nil,actorAt("A/player",{0,0,0},true),nil,actorAt("A/other",{7,0,7}))
+    check(near(c[1],7) and near(c[3],7),"a character switched while the map was open recenters: "..c[1]..","..c[3])
+end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")

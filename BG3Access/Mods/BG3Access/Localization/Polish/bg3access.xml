@@ -1083,6 +1083,30 @@
   <content contentuid="BG3AccessMapZone" version="1">Region</content>
   <content contentuid="BG3AccessMapNoWaypoints" version="1">Nie odkryto punktów orientacyjnych</content>
   <content contentuid="BG3AccessMapTravelBlocked" version="1">Szybka podróż nie jest teraz możliwa</content>
+  <content contentuid="BG3AccessWaypoints" version="1">Punkty podróży</content>
+  <content contentuid="BG3AccessMapCursorStop" version="1">Kursor mapy</content>
+  <content contentuid="BG3AccessMapCursorKept" version="1">tam, gdzie go zostawiono</content>
+  <content contentuid="BG3AccessMapCursorAtCharacter" version="1">przy postaci</content>
+  <content contentuid="BG3AccessMapTravelling" version="1">Podróż do: [1]</content>
+  <content contentuid="BG3AccessMapWaypointNotListed" version="1">[1] nie ma na liście punktów podróży</content>
+  <content contentuid="BG3AccessMapTravelRefused" version="1">Gra nie rozpoczęła podróży</content>
+  <content contentuid="BG3AccessMapWorldCursorThere" version="1">Kursor świata na: [1]</content>
+  <content contentuid="BG3AccessMapWorldCursorAway" version="1">Kursor świata tam, [1] od postaci</content>
+  <content contentuid="BG3AccessMapNoGround" version="1">Brak tam podłoża do chodzenia</content>
+  <content contentuid="BG3AccessMapEdge" version="1">Krawędź mapy</content>
+  <content contentuid="BG3AccessMapCloseFailed" version="1">mapa się nie zamknęła; Escape ją zamyka</content>
+  <content contentuid="BG3AccessMapNorthUp" version="1">Na mapie góra to północ</content>
+  <content contentuid="BG3AccessMapKeyNotHere" version="1">Nie na mapie</content>
+  <content contentuid="BG3AccessMapKeyEnter" version="1">na punkcie podróży podróż tam; gdzie indziej kursor świata tam</content>
+  <content contentuid="BG3AccessMapKeyBackspace" version="1">idź tam</content>
+  <content contentuid="BG3AccessMapKeyHome" version="1">kursor mapy na to, co usłyszano</content>
+  <content contentuid="BG3AccessMapKeyRecenter" version="1">kursor mapy do postaci</content>
+  <content contentuid="BG3AccessMapKeysLead" version="1">Kursor mapy. Tab opuszcza mapę, Escape ją zamyka</content>
+  <content contentuid="BG3AccessMapKeysMove" version="1">[1], ruch kursora mapy, z Shift kroki po 5 metrów</content>
+  <content contentuid="BG3AccessMapPortal" version="1">portal</content>
+  <content contentuid="BG3AccessMapCampChest" version="1">skrzynia obozowa</content>
+  <content contentuid="BG3AccessMapSpecialItem" version="1">przedmiot specjalny</content>
+  <content contentuid="BG3AccessMapPing" version="1">sygnał</content>
   <content contentuid="BG3AccessReward" version="1">Nagroda</content>
   <content contentuid="BG3AccessRewardGiven" version="1">Otrzymujesz</content>
   <content contentuid="BG3AccessRewardChoose" version="1">Wybierz jedną</content>
