@@ -628,9 +628,9 @@ function M.scan(radius, quiet)
     -- entry: both come off a widget, and reading it once for a list of thirty is the
     -- difference between a filter and a cost.
     --
-    -- But not with *every* scan. The sweep itself is a sub-millisecond engine query; this is a
-    -- six-hundred-node walk of the minimap's widget tree, and once the scan runs on a timer it
-    -- would be the only expensive thing in the pass. The labels change when the story does, so
+    -- But not with *every* scan. The sweep itself is a sub-millisecond engine query; this reads
+    -- the minimap's whole marker list, and once the scan runs on a timer it would be the only
+    -- expensive thing in the pass. The labels change when the story does, so
     -- twice a second is nonsense and every two seconds is plenty.
     local nowMs = soft(Ext.Utils.MonotonicTime) or 0
     if M.objAt == nil or (nowMs - M.objAt) > M.OBJ_MS then
@@ -3399,10 +3399,13 @@ end
 -- nautiloid crashes", on a clock of fifteen turns - and none of that was being said, while
 -- it decides everything the player should do.
 --
--- The minimap widget carries both the objective and the clock, next to the coordinate
--- readout and an update marker that have to be dropped.
+-- The minimap widget carried both the objective and the clock once. In Patch 8 it carries
+-- neither (Minimap.xaml, Minimap_c.xaml: the region name, the coordinates, the tadpole count),
+-- and its markers draw no text (Minimap.MarkerItemStyle): what it shows is read from the data
+-- it binds, CurrentPlayer, not from its widget tree.
 
-local OBJECTIVE_NOISE = { ["[ForceUpdate]"] = true }
+-- The marker types the map writes a name for: waypoints, ways out and named places.
+local NAMED_MARKERS = { Waypoint = true, Portal = true, LocationMarker = true }
 
 --- Does the string contain a lowercase letter?
 ---
@@ -3442,31 +3445,28 @@ function M.objective()
     -- none. Measured 2026-08-06 with the journal open on «Бежать с наутилоида»:
     -- bookObjective returned the task and objective() still answered nil.
     local out = { text = nil, turns = nil, place = nil, markers = {} }
-    local info = node ~= nil and pad.visibleScan(node, 600, 24) or { texts = {} }
-    for _, s in ipairs(info.texts) do
-        if not OBJECTIVE_NOISE[s] then
-            -- The coordinate readout arrives in two spellings, "X:285 Y:290" and "285 Y:290";
-            -- the second one slipped past a check for the prefix and was taken for the turn
-            -- counter, so both are recognised by the Y: instead.
-            if s:find("^X:") or s:find("Y:") then
-            elseif s:find("^%d+$") then                 -- the bare number beside the clock
-            elseif s:find(":%s*%d+%s*$") then out.turns = s
-            elseif not hasLower(s) then
-                -- Set in capitals: the region title. It shares the widget with everything
-                -- else and passed the old length test, so "МЕСТО КРУШЕНИЯ" was read as the
-                -- objective and the quest category matched things named after the shipwreck.
-                if #s > 8 then out.place = s end
-            elseif #s > 40 then
-                out.text = s                            -- a sentence: the objective proper
-            elseif #s > 6 then
-                -- A short phrase in mixed case is a **map marker label** - "Заросшие руины",
-                -- "Древняя дверь". These are the points the story runs through, and they are
-                -- the only thing in the game that answers "where do I go" without eyes: no
-                -- entity nearby carries MapMarkerStyle, and the marker components the client
-                -- registers hold no entities at all.
-                out.markers[#out.markers + 1] = s
-            end
-        end
+    -- Read as the world host reads the minimap's markers (h.readMinimap). Walking the widget
+    -- tree instead read every element's whole property list, about once a second: 10 to 17 ms
+    -- a pass, and two warnings each time for the map control and a toggle, whose
+    -- ProjectionMatrix and IsChecked the extender cannot fetch (3,500 pairs in one session,
+    -- 2026-12-21).
+    local function props(o) return o ~= nil and soft(function() return o:GetAllProperties() end) or {} end
+    local function loca(handle)
+        if type(handle) ~= "string" or handle == "" then return nil end
+        local t = soft(function() return Ext.Loca.GetTranslatedString(handle) end)
+        if type(t) == "string" and t ~= "" then return t end
+        return nil
+    end
+    local player = props(props(node ~= nil and soft(function() return node:GetProperty("DataContext") end) or nil).CurrentPlayer)
+    -- The region title over the minimap.
+    out.place = loca(props(props(player.SelectedCharacter).PlayerCharacterProperties).CurrentSubregionName)
+    -- The names the map writes: these are the points the story runs through, "Заросшие руины",
+    -- "Древняя дверь", the game's own answer to "where do I go" without eyes.
+    local markers = props(player.WorldMap).Markers
+    for i = 1, (soft(function() return #markers end) or 0) do
+        local m = props(soft(function() return markers[i] end))
+        local name = NAMED_MARKERS[tostring(m.Type)] and loca(m.Name) or nil
+        if name ~= nil then out.markers[#out.markers + 1] = name end
     end
     -- The minimap says nothing about the task on a beach where nothing has been discovered
     -- yet, and that is most of the time a player is lost. The journal knows - it is read and
