@@ -606,7 +606,7 @@ do
     local j
     j = fixture({ groundOnly = function(spell) return spell == "Projectile_Jump" end,
         aimArea = function() return true end, trace = function(line) traced[#traced + 1] = line end,
-        pointPreviewMatches = function() return j and j.pointMatch end })
+        pointPreviewMatches = function() return j and j.pointMatch end, takeoff = function() return j and j.off end })
     j.tick(1)
     j.state.inCombat = true; j.state.acting = { "Tav" }; j.state.myTurn = true; j.tick()
     j.armed = { key = "Projectile_Jump/0", name = "Jump", spell = "Projectile_Jump" }; j.tick()
@@ -627,6 +627,20 @@ do
     j.combat.restAt({ 6, 0, 6 }); j.tick(0.05); j.tick(0.05)
     check(j.last() == "can be used here, provokes attacks of opportunity",
         "and the game's warning when the way there provokes: " .. j.last())
+    -- Beyond the jump's own reach the game walks to a take-off spot first: the walk is said
+    -- instead, with the hazard on it, and no jump reach (Gale through a burning web, 2026-12-20).
+    j.off = { point = { 7, 0, 3 }, distance = 2.5, walk = 2.9, hazard = { name = "Fire", at = 1.1 } }
+    j.combat.restAt({ 7, 0, 7 }); j.tick(0.05); j.tick(0.05)
+    check(j.last() == "walk 2.9 m, then jump, on the way: Fire, in 1.1 m, provokes attacks of opportunity",
+        "a jump that walks first says the walk and the fire on it: " .. j.last())
+    j.preview = { canExecute = true, info = {} }
+    j.off = { point = { 8, 0, 3 }, distance = 3, hazard = { name = "Fire", at = 3, ends = true } }
+    j.combat.restAt({ 8, 0, 8 }); j.tick(0.05); j.tick(0.05)
+    check(j.last() == "walk 3 m, then jump, ends in Fire", "without a route, the straight line: " .. j.last())
+    j.preview = { canExecute = false, info = { "Not enough movement." } }
+    j.combat.restAt({ 9, 0, 9 }); j.tick(0.05); j.tick(0.05)
+    check(j.last() == "Not enough movement.", "a refused point keeps the game's reason alone: " .. j.last())
+    j.off = nil
 end
 -- The walk's own jump (c.useAtPoint, a11y-world autoJump): readied from the bar, aimed at the
 -- landing, used there once the game's preview for that point allows it, unsaid as an aim; a
@@ -1038,6 +1052,21 @@ do
     check(r.firing and r.firing.walk == 7 and r.firing.rise == 2, "a firing spot 6 m off, walked 7 m")
     r = h.aimReadings(imp, "Projectile_FireBolt")
     check(routes == 1, "the walk there is asked once")
+    -- An action aimed at a point walks to the cast's start first (h.takeoff): the game's route
+    -- there and the hazard on it; nothing when it goes from where the character stands.
+    _G.WorldUI.host.path = function() return { reached = true, cost = 6.5, nodes = { { 6, 2, 0 } } } end
+    _G.WorldUI.host.hazardOnRoute = function(nodes, from)
+        return nodes[1][1] == 6 and from[1] == 0 and { name = "Fire", at = 1 } or nil
+    end
+    local off = h.takeoff()
+    check(off and off.walk == 6.5 and off.distance == 6 and off.hazard and off.hazard.name == "Fire",
+        "a take-off spot 6 m off, walked 6.5 m, through fire")
+    _G.WorldUI.host.path = function() return { reached = false } end
+    off = h.takeoff()
+    check(off and off.walk == nil and off.hazard == nil and off.distance == 6, "without a route, only the straight line")
+    targeting.CastStartPosition = { 0.5, 0, 0 }
+    check(h.takeoff() == nil, "a take-off where the character stands is none")
+    targeting.CastStartPosition = { 6, 2, 0 }
     -- The game's preview task: a readied action is previewed as a Spell task; the default
     -- attack's hover preview counts only while nothing is readied (h.previewMatches).
     local preview = { TaskType = "DefaultTargetAction", Target = { Target = imp } }

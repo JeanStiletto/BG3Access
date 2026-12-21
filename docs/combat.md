@@ -256,7 +256,13 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   beyond the jump's reach, and gives no reason), "No preview for this target" is still said: five
   such points on 2026-12-10, each about 4.6 m from Gale. Until 2026-12-10 the warning was left
   out: a jump that walked to its take-off spot out of an ettercap's reach drew its attack
-  unannounced.
+  unannounced. A point beyond the jump's own reach is taken by walking to a take-off spot
+  first (the cast's `CastStartPosition`), and the walk and the jump both come out of the
+  movement: in place of "can be used here" the walk is said, by the game's route there, with the
+  hazard it ends in or crosses, "walk 2.9 m, then jump, on the way: Fire, in 1.1 m"; the jump's
+  own reach is not said (too many numbers, the player, 2026-12-20). Until then Gale and Wyll
+  each walked about 3 m through a burning web to their take-off, caught fire, and had heard only
+  "can be used here".
   The action stays readied afterwards (a second attack). Not on our turn: "Not your turn".
 - Enter on an enemy picked in the scanner with nothing readied attacks it with the main hand,
   as a click does.

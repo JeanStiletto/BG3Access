@@ -53,6 +53,17 @@ function M.new(host)
         return v == math.floor(v) and string.format("%d", v) or string.format("%.1f", v)
     end
     local function metres(v) return F("CombatMetres", "%s m", number(v)) end
+    -- The walk before an action aimed at a point (host.takeoff): its length by the game's route,
+    -- else the straight line, and the hazard on that route, as the cursor's route says it.
+    local function takeoffText(spell, off)
+        local walk = metres(off.walk or off.distance)
+        local hazard = off.hazard
+        return join({
+            type(spell) == "string" and spell:find("^Projectile_Jump") and F("CombatWalkThenJump", "walk %s, then jump", walk)
+                or F("CombatWalkThenUse", "walk %s, then use", walk),
+            hazard and (hazard.ends and F("HazardAtRouteEnd", "ends in %s", hazard.name)
+                or F("HazardOnRoute", "on the way: %s, in %s", hazard.name, metres(hazard.at))) or nil })
+    end
 
     local function healthText(h)
         if not h or not h.hp then return nil end
@@ -1637,9 +1648,12 @@ function M.new(host)
             if ready ~= nil then
                 c.pointAim = nil
                 local p = ready and host.preview() or nil
+                local off = p and p.canExecute ~= false and host.takeoff and host.takeoff() or nil
                 if host.trace then
-                    host.trace(string.format("point preview %s at %.1f/%.1f/%.1f ready=%s canExecute=%s info=%s", tostring(c.armed.spell),
-                        q.point[1], q.point[2], q.point[3], tostring(ready), tostring(p and p.canExecute), table.concat(p and p.info or {}, " | ")))
+                    host.trace(string.format("point preview %s at %.1f/%.1f/%.1f ready=%s canExecute=%s info=%s%s", tostring(c.armed.spell),
+                        q.point[1], q.point[2], q.point[3], tostring(ready), tostring(p and p.canExecute), table.concat(p and p.info or {}, " | "),
+                        off and string.format(" takeoff=%.1f/%.1f/%.1f walk=%s straight=%.1f hazard=%s", off.point[1], off.point[2], off.point[3],
+                            tostring(off.walk), off.distance, off.hazard and tostring(off.hazard.name) or "-") or ""))
                 end
                 if not p then say(T("CombatNoPreview", "No preview for this target"), false)
                 elseif p.canExecute == false then say(previewText(p, false), false)
@@ -1647,7 +1661,10 @@ function M.new(host)
                     -- The game's warning goes with it: a jump that first walks out of a foe's
                     -- reach provokes as a walk does (Astarion, 2026-12-10: the cursor said so,
                     -- "can be used here" alone did not, and the ettercap struck).
-                    say(join({ T("CombatCanUseHere", "can be used here"),
+                    -- A point beyond the action's own reach is gone to first (a jump's take-off
+                    -- spot): the walk there and the hazard on it are said instead, the jump's
+                    -- reach is not (the player, 2026-12-20: too many numbers).
+                    say(join({ off and takeoffText(c.armed.spell, off) or T("CombatCanUseHere", "can be used here"),
                         p.aoo and T("CombatProvokes", "provokes attacks of opportunity") or nil }), false)
                 end
             end

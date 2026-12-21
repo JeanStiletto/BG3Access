@@ -830,6 +830,8 @@
   <content contentuid="BG3AccessCombatCanKill" version="1">może zabić</content>
   <content contentuid="BG3AccessCombatCannotUseHere" version="1">nie można tu użyć</content>
   <content contentuid="BG3AccessCombatCanUseHere" version="1">można użyć tutaj</content>
+  <content contentuid="BG3AccessCombatWalkThenJump" version="1">przejść [1], potem skok</content>
+  <content contentuid="BG3AccessCombatWalkThenUse" version="1">przejść [1], potem użyć</content>
   <content contentuid="BG3AccessCombatNoTarget" version="1">Brak celu</content>
   <content contentuid="BG3AccessCombatConcentration" version="1">koncentracja</content>
   <content contentuid="BG3AccessCombatCostAction" version="1">akcja</content>
