@@ -3014,7 +3014,12 @@ local function onNet(channel, payload)
         M.index, M.indexMiss, M.indexRefusedAt = nil, 0, nil
         _P("[nav] level index received for " .. tostring(msg.level))
     end
-    if msg.cmd == "index" and msg.refused then
+    if msg.cmd == "index" and msg.refused and msg.tooLarge then
+        -- Too large to send: asking again builds the same index, so not until the level changes.
+        M.indexAsked, M.indexRefusedAt = true, nil
+        _P("[nav] the server's index for " .. tostring(msg.level) .. " is " .. tostring(msg.tooLarge) ..
+           " bytes, over the message limit - not asked again on this level")
+    elseif msg.cmd == "index" and msg.refused then
         M.indexRefusedAt = soft(Ext.Utils.MonotonicTime) or 0
         _P("[nav] the server built no index for " .. tostring(msg.level) .. " - asking again in " ..
            (M.INDEX_RETRY_MS / 1000) .. " s")

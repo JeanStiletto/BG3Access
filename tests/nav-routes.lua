@@ -198,6 +198,20 @@ do
     clock = clock + nav.INDEX_RETRY_MS
     nav.indexMiss = 0; nav.levelIndex()
     check(asked == 2, "after a refusal the index is asked again once the retry time has passed")
+    -- An index too large for one message (review of #11, 2026-12-21): the server says so and
+    -- sends nothing the extender would drop, and the client does not ask again on this level.
+    sent = {}
+    server.indexing, server.indexWaiting = nil, {}
+    server.INDEX_LIMIT = 20
+    server.buildIndex(true, "guest-hero", 131072)
+    tick()
+    check(#sent == 1 and sent[1].body.refused and sent[1].body.tooLarge and sent[1].body.text == nil,
+        "an index over the message limit is refused with its size, not sent")
+    server.INDEX_LIMIT = 1000000
+    listener({ Channel = nav.CHANNEL, Payload = sent[1].body })
+    clock = clock + nav.INDEX_RETRY_MS
+    nav.indexMiss = 0; nav.levelIndex()
+    check(asked == 2, "a client told its index is too large does not ask again on this level")
     nav.toServer = toServer
     Ext.Utils.MonotonicTime = function() return 0 end
     _G.Osi = osi; Ext.Entity = nil; Ext.Events = nil; Ext.Net = net; Ext.Json = json

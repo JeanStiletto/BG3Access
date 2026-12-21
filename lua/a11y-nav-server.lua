@@ -400,6 +400,7 @@ local function indexKind(tpl)
 end
 
 M.indexing = nil
+M.INDEX_LIMIT = 1000000  -- the extender drops a message of 0xff000 bytes or more (ExtenderNet.h)
 -- Players waiting for the index of a level other than the one being walked, by level: in a
 -- multiplayer game two players can stand in two levels, and one walk must not drop the other.
 M.indexWaiting = {}
@@ -480,12 +481,28 @@ function M.walkIndex(level, users)
             -- index was discarded (found 2026-12-13: "entrance: hatch" and a passage's thing
             -- never came, as nothing near a portal was known).
             local text = "#level\t" .. st.level .. "\n" .. table.concat(st.rows, "\n")
+            -- The extender drops a message of 0xff000 bytes or more with a line in its own log
+            -- and no error, and the client, having asked, never asked again (review of #11,
+            -- 2026-12-21: ours here is 108 KB, 786 rows). Measured as the JSON that goes, its
+            -- tabs and line ends written as two characters each; over the limit the askers are
+            -- told, and a client so told does not ask again on this level.
+            local reply = { cmd = "index", level = st.level, text = text }
+            local body = soft(Ext.Json.Stringify, reply)
+            local size = type(body) == "string" and #body or #text
             local sent = 0
-            for u in pairs(st.users) do
-                M.reply({ cmd = "index", level = st.level, text = text }, u)
-                sent = sent + 1
+            if size >= M.INDEX_LIMIT then
+                _P("[nav-srv] index: " .. st.kept .. " rows of " .. st.level .. " are " .. size ..
+                   " bytes, over the message limit of " .. M.INDEX_LIMIT .. " - not sent, refused")
+                for u in pairs(st.users) do
+                    M.reply({ cmd = "index", refused = true, tooLarge = size, level = st.level }, u)
+                end
+            else
+                for u in pairs(st.users) do
+                    M.reply(reply, u)
+                    sent = sent + 1
+                end
             end
-            _P("[nav-srv] index: " .. st.kept .. " of " .. st.seen .. " (" .. #text .. " bytes) -> " ..
+            _P("[nav-srv] index: " .. st.kept .. " of " .. st.seen .. " (" .. size .. " bytes) -> " ..
                sent .. " player(s)")
             M.indexing = nil
             -- Then a level another player asked for while this one was walked.
