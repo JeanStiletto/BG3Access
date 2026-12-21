@@ -660,7 +660,8 @@ panelFor = function(name, widget)
             buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, twinClaim = H.twinClaim,
             sentences = H.sentences, time = function() return H.time() end,
             translate = function(key, fallback) return H.translate(key, fallback) end,
-            format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
+            format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
+            keepOutOfLog = function(value) if _G.A11y and _G.A11y.keepOutOfLog then _G.A11y.keepOutOfLog(value) end end })
     end
     local panel = panelsAdapter.find(name, widget)
     -- A twin another adapter follows (Trade_c, RewardPanel_c, the camp) shares the keyboard

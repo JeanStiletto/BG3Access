@@ -120,8 +120,44 @@ end
 M.seq = 0
 M.speechRequests = 0
 
+-- What the player typed into the Larian account's fields (the e-mail, the account's name, the
+-- code sent by mail) is spoken as the field's value, but never written to the log (review of
+-- #11, 2026-12-21: the log goes into the bundle a player sends). The reader hands each value
+-- here as it reads it; the speech log writes "[typed text]" in its place. Values shorter than
+-- three letters are left alone, so a single letter cannot blank every word it is in; the
+-- newest UNLOGGED_MAX are kept, as a field filled letter by letter hands one value per read.
+M.unlogged = {}
+M.UNLOGGED_MAX = 32
+function M.keepOutOfLog(value)
+    if type(value) ~= "string" or #value < 3 then return end
+    for i = #M.unlogged, 1, -1 do
+        if M.unlogged[i] == value then table.remove(M.unlogged, i) end
+    end
+    M.unlogged[#M.unlogged + 1] = value
+    while #M.unlogged > M.UNLOGGED_MAX do table.remove(M.unlogged, 1) end
+end
+local function unlogged(text)
+    if #M.unlogged == 0 then return text end
+    -- The longest first, so a whole address goes before the name inside it.
+    local values = {}
+    for i, v in ipairs(M.unlogged) do values[i] = v end
+    table.sort(values, function(a, b) return #a > #b end)
+    for _, value in ipairs(values) do
+        local out, from = {}, 1
+        while true do
+            local at, to = text:find(value, from, true)
+            if not at then break end
+            out[#out + 1] = text:sub(from, at - 1) .. "[typed text]"
+            from = to + 1
+        end
+        if #out > 0 then text = table.concat(out) .. text:sub(from) end
+    end
+    return text
+end
+
 local function logSpeech(text, interrupt, accepted, err)
     M.speechRequests = M.speechRequests + 1
+    text = unlogged(text)
     local escaped = text:gsub("\\", "\\\\"):gsub("\r", "\\r"):gsub("\n", "\\n"):gsub('"', '\\"')
     local time = soft(Ext.Utils.MonotonicTime) or 0
     soft(Ext.Utils.Print, string.format('[speech] t=%s request=%d accepted=%s interrupt=%s text="%s"%s',

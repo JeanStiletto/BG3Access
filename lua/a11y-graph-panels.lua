@@ -1319,8 +1319,9 @@ function M.new(ui)
         -- (CodeEdit), BackBtn (CancelBack) and the step's own button (NextBtn, CreateAccountBtn,
         -- LoginBtn). Its pad twin SignUp_c (Clairmont override).
         { name = "SignUp", title = { "LarianAccount", "Larian account" }, rank = 8, pad = "SignUp_c", back = "BackBtn",
-            -- Its boxes are fields, each named by the line before it.
-            fields = {},
+            -- Its boxes are fields, each named by the line before it. What is typed into them (the
+            -- e-mail, the account's name, the code) is spoken but kept out of the speech log.
+            fields = {}, unlogged = true,
             labels = { TermsCheck = { "h433ee9f9g56fcg4107g8612gf3711bcad6cb", "Terms of service" },
                 SubscribeCheck = { "hcb35a7e4g4ebbg4245gb800g8cddab337d22", "Newsletter" } } },
         -- Report.xaml (ContextName ReportContext): the reported player (Report.Data), the reasons
@@ -1538,6 +1539,7 @@ function M.new(ui)
                     local field = spec.fields and id and spec.fields[id]
                     local label = (field and ui.translate(field[1], field[2])) or lastText or ui.translate("TextField", "Text field")
                     local value = not secret and read(o, "Text") or nil
+                    if spec.unlogged and ui.keepOutOfLog then ui.keepOutOfLog(value) end
                     if not field and lastText and label == lastText then
                         local last = snapshot.entries[#snapshot.entries]
                         if last and last.role == "Text" and last.label == lastText then

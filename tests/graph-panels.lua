@@ -849,6 +849,24 @@ do
         check(p.Name == "PasswordEdit" and p.Text == nil and p.Password == nil and legacy.realType(box) == "ls.LSPasswordBox",
             "the old probes never take a password box's letters: " .. legacy.realType(box))
     end
+    -- What is typed into the account's fields is spoken, but the speech log writes it out
+    -- (review of #11, 2026-12-21: the e-mail, the name and the mailed code reached the log).
+    do
+        local logged, spoken = {}, {}
+        local savedA11y, savedUtils, savedSpeech, savedP = _G.A11y, Ext.Utils, Ext.Speech, _P
+        _P = function() end
+        Ext.Utils = setmetatable({ Print = function(line) logged[#logged + 1] = line end, PrintError = function() end },
+            { __index = function(_, k) return savedUtils and savedUtils[k] end })
+        Ext.Speech = { Speak = function(text) spoken[#spoken + 1] = text; return true end }
+        _G.A11y = assert(loadfile(root .. "/lua/a11y-menu.lua"))()
+        _P = savedP
+        s = assert(Host.snapshot())
+        _G.A11y.say("Account name, " .. entry(s, "field/UsernameEdit").value, true)
+        _G.A11y, Ext.Utils, Ext.Speech = savedA11y, savedUtils, savedSpeech
+        check(spoken[1] == "Account name, Fabian", "the account's name is spoken: " .. tostring(spoken[1]))
+        check(logged[1] and logged[1]:find("Account name, [typed text]", 1, true) and not logged[1]:find("Fabian", 1, true),
+            "and kept out of the speech log: " .. tostring(logged[1]))
+    end
     local terms = entry(s, "button/TermsCheck")
     check(terms and terms.label == "I accept the terms of service" and terms.role == "TickBox" and terms.value == false,
         "the terms box is named by the game's caption beside it")
