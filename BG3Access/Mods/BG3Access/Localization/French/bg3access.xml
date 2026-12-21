@@ -624,13 +624,13 @@
   <content contentuid="BG3AccessWorldBindingholdWalls" version="1">Sons des murs tant que la touche est maintenue</content>
   <content contentuid="BG3AccessWorldBindinginspectCursor" version="1">Examiner la cible sous le curseur</content>
   <content contentuid="BG3AccessWorldBindinginspectReview" version="1">Examiner la cible sélectionnée</content>
-  <content contentuid="BG3AccessWorldBindinginteractCursor" version="1">Interagir au curseur</content>
+  <content contentuid="BG3AccessWorldBindinginteractCursor" version="2">Aller à la cible et l’utiliser</content>
   <content contentuid="BG3AccessWorldBindinginteractReview" version="1">Interagir avec la cible sélectionnée</content>
-  <content contentuid="BG3AccessWorldBindingmenuReview" version="1">Menu du jeu pour la cible sélectionnée</content>
+  <content contentuid="BG3AccessWorldBindingmenuReview" version="2">Menu du jeu pour la cible</content>
   <content contentuid="BG3AccessWorldBindingleft" version="1">Déplacer le curseur à gauche</content>
   <content contentuid="BG3AccessWorldBindingmarkers" version="1">Parcourir les points d'intérêt</content>
   <content contentuid="BG3AccessWorldBindingmarkersPrevious" version="1">Point d'intérêt précédent</content>
-  <content contentuid="BG3AccessWorldBindingmove" version="1">Aller au curseur</content>
+  <content contentuid="BG3AccessWorldBindingmove" version="2">Aller à la cible</content>
   <content contentuid="BG3AccessWorldBindingneutrals" version="1">Parcourir les personnages neutres</content>
   <content contentuid="BG3AccessWorldBindingneutralsPrevious" version="1">Personnage neutre précédent</content>
   <content contentuid="BG3AccessWorldBindingnext" version="1">Élément suivant du scanner</content>
@@ -852,7 +852,7 @@
   <content contentuid="BG3AccessCombatMovementLeft" version="1">[1] de mouvement</content>
   <content contentuid="BG3AccessCombatMovePlan" version="1">Accessible, coûte [1]</content>
   <content contentuid="BG3AccessCombatMoveTooFar" version="1">Trop loin, [1], il reste [2]</content>
-  <content contentuid="BG3AccessCombatWalkThereFirst" version="1">[1]. À [2], appuyez de nouveau sur I pour y aller</content>
+  <content contentuid="BG3AccessCombatWalkThereFirst" version="2">[1]. À [2], appuyez de nouveau sur Entrée pour y aller</content>
   <content contentuid="BG3AccessCombatWalkingTo" version="1">Marche vers [1]</content>
   <content contentuid="BG3AccessCombatMovePartialPlan" version="1">Trop loin, [1]. Ce tour-ci, [2] du trajet, il restera [3]</content>
   <content contentuid="BG3AccessCombatMovingToward" version="1">Déplacement de [1] vers [2], il restera [3]</content>
@@ -954,19 +954,19 @@
   <content contentuid="BG3AccessRouteDoorNamed" version="1">itinéraire par une porte fermée, [1], à [2]</content>
   <content contentuid="BG3AccessRouteDoorLocked" version="1">itinéraire par une porte verrouillée, [1], à [2]</content>
   <content contentuid="BG3AccessMovingToDoor" version="1">En route vers la porte fermée sur le chemin, [1]</content>
-  <content contentuid="BG3AccessAtShutDoor" version="1">Devant la porte fermée ; M la sélectionne, I agit dessus</content>
+  <content contentuid="BG3AccessAtShutDoor" version="2">Devant la porte fermée ; M la sélectionne, Entrée agit dessus</content>
   <content contentuid="BG3AccessWorldSettingusePassages" version="1">Emprunter les passages en chemin</content>
   <content contentuid="BG3AccessRouteThroughPassageNamed" version="1">par [1]</content>
   <content contentuid="BG3AccessRouteThroughPassage" version="1">par un passage</content>
   <content contentuid="BG3AccessMovingToPassageNamed" version="1">En route vers [1] sur le chemin, [2]</content>
   <content contentuid="BG3AccessMovingToPassage" version="1">En route vers le passage sur le chemin, [1]</content>
-  <content contentuid="BG3AccessAtPassageNamed" version="1">Devant [1] sur le chemin ; V l'affiche dans la liste, I passe</content>
-  <content contentuid="BG3AccessAtPassage" version="1">Devant le passage sur le chemin ; V l'affiche dans la liste, I passe</content>
+  <content contentuid="BG3AccessAtPassageNamed" version="2">Devant [1] sur le chemin ; V l'affiche dans la liste, Entrée passe</content>
+  <content contentuid="BG3AccessAtPassage" version="2">Devant le passage sur le chemin ; V l'affiche dans la liste, Entrée passe</content>
   <content contentuid="BG3AccessGoingThroughPassageNamed" version="1">Traversée de [1]</content>
   <content contentuid="BG3AccessGoingThroughPassage" version="1">Traversée du passage</content>
   <content contentuid="BG3AccessPassageNotTaken" version="1">Le passage n'a pas emmené le groupe</content>
-  <content contentuid="BG3AccessPassageLockedNamed" version="1">Devant [1] sur le chemin ; c'est verrouillé : une clé ou un crochetage l'ouvre, I agit dessus</content>
-  <content contentuid="BG3AccessPassageLocked" version="1">Devant le passage sur le chemin ; il est verrouillé : une clé ou un crochetage l'ouvre, I agit dessus</content>
+  <content contentuid="BG3AccessPassageLockedNamed" version="2">Devant [1] sur le chemin ; c'est verrouillé : une clé ou un crochetage l'ouvre, Entrée agit dessus</content>
+  <content contentuid="BG3AccessPassageLocked" version="2">Devant le passage sur le chemin ; il est verrouillé : une clé ou un crochetage l'ouvre, Entrée agit dessus</content>
   <content contentuid="BG3AccessPassageClosedNamed" version="1">Aucun itinéraire ; la suite passe par [1], qu'on ne peut pas emprunter simplement</content>
   <content contentuid="BG3AccessPassageClosed" version="1">Aucun itinéraire ; la suite passe par un passage qu'on ne peut pas emprunter simplement</content>
   <content contentuid="BG3AccessPassageFitsSmall" version="1">, seul un petit personnage peut y passer</content>
@@ -1275,4 +1275,6 @@
   <content contentuid="BG3AccessGlossaryIllusion" version="1">Position prévue : le sort d'illusion choisi atteint un ennemi</content>
   <content contentuid="BG3AccessGlossaryNecromancy" version="1">Position prévue : le sort de nécromancie choisi atteint un ennemi</content>
   <content contentuid="BG3AccessGlossaryTransmutation" version="1">Position prévue : le sort de transmutation choisi atteint un ennemi</content>
+  <content contentuid="BG3AccessArrivedNotInSight" version="1">Arrivé ; [1] n’est pas en vue</content>
+  <content contentuid="BG3AccessKeysPadAUse" version="1">A, aller et utiliser : après un pas du scanner, son objet, sinon la cible du jeu</content>
 </contentList>

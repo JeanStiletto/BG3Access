@@ -549,7 +549,7 @@ function M.new(host)
                     or ctx.ground and ctx.ground(last) or { last[1], last[2], last[3] }
                 c.farObject = { entity = pending.entity, point = point, at = host.time() }
                 local why = (refusalText(p):gsub("[%.!%s]+$", ""))
-                say(F("CombatWalkThereFirst", "%s. %s away, I again walks there", why, metres(route.cost))); return
+                say(F("CombatWalkThereFirst", "%s. %s away, Enter again walks there", why, metres(route.cost))); return
             end
             if p and p.canExecute == false then say(refusalText(p)); return end
             left = nil
@@ -988,9 +988,22 @@ function M.new(host)
         if not route or not route.reached then c.plan = nil; say(T("NoPathToCursor", "No path to cursor")); return true end
         local left = s.resources and s.resources.movement
         local text
+        -- A spot the cursor came to rest on had its path and cost said then (the world's
+        -- settle), as the pad's selector has before the game's A: that was the check, so one
+        -- press walks (the player's rule, 2026-12-19). A target picked in
+        -- the scanner was not said so: it keeps the two presses.
+        local now = ctx.previewed == true
         if left and route.cost > left + 0.05 then
             local point, budget = partialPoint(route, ctx, left)
-            if point then
+            if point and now then
+                c.plan = nil
+                keepGoal(ctx, ctx.cursor, ctx.name)
+                if ctx.walkTo and ctx.walkTo(point) then
+                    say(F("CombatMovingToward", "Moving %s toward %s, %s still to go", metres(budget),
+                        ctx.name or T("CombatGoal", "the goal"), metres(math.max(0, route.cost - budget))))
+                else say(T("MovementUnavailable", "Movement unavailable")) end
+                return true
+            elseif point then
                 c.plan = key
                 c.partial = { point = point, budget = budget, rest = math.max(0, route.cost - budget), name = ctx.name }
                 keepGoal(ctx, ctx.cursor, ctx.name)
@@ -1003,6 +1016,8 @@ function M.new(host)
         else
             -- A move somewhere else in reach gives up a far goal kept from an earlier turn.
             if c.goal and gap(c.goal.point, ctx.cursor) > 2 then c.goal = nil end
+            -- Checked already: the world walks there now.
+            if now then c.plan = nil; c.planSpot(ctx.cursor); return false end
             text = F("CombatMovePlan", "Reachable, costs %s", metres(route.cost))
             if left then text = text .. ", " .. F("CombatMoveAfter", "%s left after", metres(math.max(0, left - route.cost))) end
             c.plan = key

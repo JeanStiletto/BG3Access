@@ -73,7 +73,7 @@ check(approachTarget=="door" and #approach.acted==1 and approach.acted[1].positi
 -- An unexplored opening lies beyond the party's sight, at the edge of the fog. Walking to it
 -- (Backspace with the cursor on it) or pressing I on it goes there on the game's path, even
 -- though its ground is not yet seen; I never tries to "use" it.
-for _,keyName in ipairs({"BACKSPACE","I"}) do
+for _,keyName in ipairs({"BACKSPACE","RETURN"}) do
     local fog=fixture()
     fog.items[#fog.items+1]={id="frontier/1:1",name="Unexplored boundary",kind="unexplored",marker=true,position={9,0,0},visible=true}
     fog.block(true)
@@ -89,7 +89,7 @@ for _,keyName in ipairs({"BACKSPACE","I"}) do
 end
 -- Delete goes onto a marker's very ground, as Home and Backspace do; I stops within its
 -- nearness (the player's wish, 2026-12-12).
-for _,keyName in ipairs({"DELETE","I"}) do
+for _,keyName in ipairs({"BACKSPACE","RETURN"}) do
     local g=fixture()
     g.items[#g.items+1]={id="frontier/2:2",name="Unexplored boundary",kind="unexplored",marker=true,near=3,position={9,0,0},visible=true}
     local resolve=g.host.resolve
@@ -101,7 +101,7 @@ for _,keyName in ipairs({"DELETE","I"}) do
     g.host.reach=function(_,to,_,_,near) asked={to=to,near=near}
         return {reached=true,cost=9,destination={to[1],to[2],to[3]}} end
     g.key("PAGEUP",2); g.key(keyName)
-    if keyName=="DELETE" then
+    if keyName=="BACKSPACE" then
         check(asked and asked.near==nil and asked.to[1]==9,"Delete walks onto the marker's own ground: near "..tostring(asked and asked.near))
     else
         check(asked and asked.near==3,"I keeps the marker's nearness: "..tostring(asked and asked.near))
@@ -120,7 +120,7 @@ quest.host.path=function(_,_,_,target,near) questNear=near; return {reached=true
 quest.key("PAGEDOWN",2)
 check((quest.spoken[#quest.spoken] or ""):find("^Quest targets, Escape the Nautiloid. Helm, route 43.0 metres, 1 ladder"),
     "the quest category names the quest, its target and the route: "..tostring(quest.spoken[#quest.spoken]))
-quest.key("I")
+quest.key("RETURN")
 check(questNear==3 and quest.acted[1] and quest.acted[1].move and quest.acted[1].position[1]==8,
     "I on a quest target walks to the route's end near the marker")
 quest.host.path=function() return {reached=false} end
@@ -318,7 +318,7 @@ do
     said=q.spoken[#q.spoken] or ""
     check(said:find("^Captive")==1 and said:find("target 2 of 2",1,true),"Shift+Page Down steps to the quest's next target: "..said)
     q.route({reached=true,cost=8,destination={0,0,7}})
-    q.key("I")
+    q.key("RETURN")
     check(#q.acted==1 and q.acted[1].move and q.acted[1].position[3]==7,"interacting with a quest row walks to its chosen target")
     -- Home puts the cursor where the game's route ends, the nearest point the party can reach.
     q.route({reached=true,cost=5,destination={0,0,5}})
@@ -374,8 +374,8 @@ f.key("C"); f.key("COMMA",2); check(f.nav.cursor[2]==6,"Ctrl comma moves up a fl
 f.route({reached=false,cost=0}); f.key("BACKSPACE"); check(#f.acted==0,"partial path never dispatches movement on another floor")
 f.key("PERIOD",2); check(f.nav.cursor[2]==0,"Ctrl period moves down a floor")
 f.route({reached=true,cost=2}); f.key("BACKSPACE"); check(#f.acted==1 and f.acted[1].move,"complete path dispatches explicit movement")
-f.key("V"); f.items[1].visible=false; f.key("I"); check(#f.acted==1,"stale target rechecked before interaction")
-f.items[1].visible=true; f.key("V"); f.key("I"); f.key("I",0,true); check(#f.acted==2,"activation repeat does not repeat action")
+f.key("V"); f.items[1].visible=false; f.key("RETURN"); check(#f.acted==1,"stale target rechecked before interaction")
+f.items[1].visible=true; f.key("V"); f.key("RETURN"); f.key("RETURN",0,true); check(#f.acted==2,"activation repeat does not repeat action")
 f.key("C"); f.hold("W"); check(f.nav.cursor[3]>0 and near(f.nav.cursor[3],f.nav.config.speed*0.02),"continuous cursor uses seconds and metres")
 f.block(true); local z=f.nav.cursor[3]; f.tick(); check(near(f.nav.cursor[3],z),"continuous cursor stops at blocked ground")
 check(f.diagnostics[#f.diagnostics].kind=="cursor-movement" and f.diagnostics[#f.diagnostics].data.detail.outcome=="blocked"
@@ -437,6 +437,16 @@ do
     check(farLine:find("^Barton, enemies, ")~=nil and farLine:find("20.0 metres",1,true)~=nil and farLine:find("13 of 18",1,true)~=nil
         and farLine:find("health 13 of 18$")~=nil,"with kind, place and health, and no place in a list: "..farLine)
     check(#reviewed==1 and reviewed[1]=="far","and handed to the fight once, for its preview")
+    -- The game's target is the spot's, in the scanner or not: bare A goes back to the game
+    -- (a scanner step before held it for the scanner's object).
+    for _,case in ipairs({"outside","looted"}) do
+        local s=fixture({review=function() end,action=function() return false end})
+        s.items[#s.items+1]={id="box",entity="box",name="Box",kind="containers",contents="empty",position={0,0,3},visible=true}
+        s.host.targetItem=function(e) if e=="far" then return {id="far",entity="far",name="Barton",kind="enemies",position={0,0,20},visible=true} end end
+        s.key("PAGEDOWN"); check(s.nav.touched=="scanner","a scanner step touches the scanner")
+        check(s.nav.describeEntity(case=="outside" and "far" or "box")==true and s.nav.touched=="spot",
+            "the game's target "..case.." the scanner is the spot's: "..tostring(s.nav.touched))
+    end
     -- The world layer itself follows the game's target on the pad (actor.target), once per target.
     local t=fixture(); t.host.entityName=function(e) return "Name of "..tostring(e) end
     local function target(id) t.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=false,target=id}) end
@@ -675,7 +685,7 @@ do
     said=far.spoken[#far.spoken] or ""
     check(said:find("target in The Lands, fast travel: Shrine",1,true) and not said:find("metres",1,true),
         "a shrine to travel to names the visited area and says no route: "..said)
-    far.key("I")
+    far.key("RETURN")
     check((far.spoken[#far.spoken] or ""):find("Ctrl+M",1,true) and #far.acted==0,"I on a shrine says how to travel instead of walking")
 end
 -- Goal 5 (2026-11-30): what a quest row says when there is no target.
@@ -696,7 +706,7 @@ do
     none.tick(1); none.key("PAGEUP",2); none.key("PAGEDOWN",2)
     check((none.spoken[#none.spoken] or ""):find("Lost Quest, Find it. Fight; when it is quiet, a target will appear",1,true),
         "in a fight the row says to fight first: "..tostring(none.spoken[#none.spoken]))
-    none.key("I")
+    none.key("RETURN")
     check((none.spoken[#none.spoken] or ""):find("Fight; when it is quiet",1,true),"I on it says the same instead of walking")
     row.noTarget="explored"
     none.tick(1); none.key("PAGEUP",2); none.key("PAGEDOWN",2)
@@ -736,7 +746,7 @@ do
         if d>35 then return {reached=false} end
         return {reached=true,cost=d,destination={to[1],to[2],to[3]}}
     end
-    hop.tick(1); hop.key("PAGEDOWN",2); hop.key("I")
+    hop.tick(1); hop.key("PAGEDOWN",2); hop.key("RETURN")
     local said=hop.spoken[#hop.spoken] or ""
     local walked=hop.acted[#hop.acted]
     check(walked and walked.move and walked.position[3]>25 and walked.position[3]<35 and said:find("Moving toward it",1,true)
@@ -800,7 +810,7 @@ do
         if not first then return {reached=true,cost=d,destination={from[1]+30,from[2],from[3]}} end
         return {reached=true,cost=d,destination={to[1],to[2],to[3]}}
     end
-    stuck.tick(1); stuck.key("PAGEDOWN",2); stuck.key("I")
+    stuck.tick(1); stuck.key("PAGEDOWN",2); stuck.key("RETURN")
     first=false
     local at=stuck.acted[#stuck.acted]; local orders=#stuck.acted
     stuck.actor({context="A/player",position={at.position[1],at.position[2],at.position[3]},entity="player",name="Player",combat=false})
@@ -847,7 +857,7 @@ do
     door.name="Iron gate"; door.locked=true; g.key("PAGEDOWN")
     check((g.spoken[#g.spoken] or ""):find("route through a locked door, Iron gate, 20",1,true),
         "a door in sight is named and said locked")
-    g.key("I")
+    g.key("RETURN")
     local walked=g.acted[#g.acted]; said=g.spoken[#g.spoken] or ""
     check(walked and walked.move and walked.position[3]==19 and said:find("Moving to the shut door on the way",1,true),
         "I walks up to the door in the way: "..said)
@@ -890,7 +900,7 @@ do
     g.host.jumpToward=function(from,goal,entity,near) asked={goal=goal,near=near}
         return {takeoff={0,0,12},landing={0,0.5,17},gap=5,walk={reached=true,cost=12,nodes={{0,0,6},{0,0,12}},destination={0,0,12}}}
     end
-    g.tick(1); g.key("PAGEDOWN",2); g.key("I")
+    g.tick(1); g.key("PAGEDOWN",2); g.key("RETURN")
     local walked=g.acted[#g.acted]; local said=g.spoken[#g.spoken] or ""
     check(asked and asked.goal[3]==40 and walked and walked.move and walked.position[3]==12 and said:find("needs a jump of 5",1,true),
         "with no route but a jump, I walks to the edge and says the jump: "..said)
@@ -905,8 +915,8 @@ end
 -- the same target. The game's refusal there is said with the player's own way; off, the jump
 -- stays the player's.
 for _,case in ipairs({"jump","refused","off"}) do
-    local used
-    local g=fixture({action=function() return false end,review=function() end,
+    local used,fought
+    local g=fixture({action=function(id) fought=id; return false end,review=function() end,
         useAtPoint=function(spell,point,done) used={spell=spell,point=point,done=done}; return true end})
     g.nav.config.autoJump=case~="off"
     local far={id="trigger/leap",name="someone",kind="quests",questMarker=true,marker=true,near=3,act="talk",
@@ -918,11 +928,15 @@ for _,case in ipairs({"jump","refused","off"}) do
     local across=false
     g.host.path=function(from) if across then return {reached=true,cost=22,destination={0,0,39},nodes={{0,0,30},{0,0,39}}} end return {reached=false} end
     g.host.jumpToward=function() return {takeoff={0,0,12},landing={0,0.5,17},gap=5,walk={reached=true,cost=12,nodes={{0,0,6},{0,0,12}},destination={0,0,12}}} end
-    g.tick(1); g.key("PAGEDOWN",2); g.key("I")
+    g.tick(1); g.key("PAGEDOWN",2); g.key("RETURN")
     g.actor({context="A/player",position={0,0,12},entity="player",name="Player",combat=false}); g.tick(0.1)
     local said=g.spoken[#g.spoken] or ""
     if case=="off" then
         check(used==nil and said:find("At the edge; the landing is under the cursor",1,true),"with the setting off the jump is the player's: "..said)
+        -- The landing under the cursor is the spot's: Enter (the jump readied) acts there, not on
+        -- the scanner's object the walk began from.
+        fought=nil; g.key("RETURN")
+        check(g.nav.touched=="spot" and fought=="interactCursor","Enter at the edge acts at the landing: "..tostring(fought))
     elseif case=="refused" then
         check(used and used.spell=="Projectile_Jump" and said:find("Jumping across, 5",1,true),"at the edge the walk jumps itself: "..said)
         used.done(false,"Target is too far!")
@@ -954,10 +968,11 @@ do
     g.host.resolve=function(id) if id==far.id then return far end return resolve(id) end
     g.host.path=function() return {reached=false} end
     g.host.jumpToward=function() return {takeoff={0,0,0},landing={0,0.5,5},gap=5,walk={reached=true,cost=0,destination={0,0,0}}} end
-    g.tick(1); g.key("PAGEDOWN",2); g.key("I")
+    g.tick(1); g.key("PAGEDOWN",2); g.key("RETURN")
     used.done(true)
     for _=1,50 do g.tick(0.3) end
-    check((g.spoken[#g.spoken] or ""):find("The jump was not made",1,true),"a jump that never lands is said: "..(g.spoken[#g.spoken] or ""))
+    check((g.spoken[#g.spoken] or ""):find("The jump was not made",1,true) and g.nav.touched=="spot",
+        "a jump that never lands is said, with Enter on the landing: "..(g.spoken[#g.spoken] or "")..", "..tostring(g.nav.touched))
 end
 -- A target on another island of the level, behind a passage the game does not route through
 -- (live 2026-12-13: nine of eleven near Tav): the walk goes to the passage, uses it ("Go through
@@ -981,7 +996,7 @@ for _,use in ipairs({true,false}) do
         if from[1]>=100 then return {reached=true,cost=20,nodes={{500,0,510},{500,0,518}},destination={500,0,518}} end
         return {reached=false}
     end
-    g.tick(1); g.key("PAGEDOWN",2); g.key("I")
+    g.tick(1); g.key("PAGEDOWN",2); g.key("RETURN")
     local walked=g.acted[#g.acted]; local said=g.spoken[#g.spoken] or ""
     check(asked and asked[3]==520 and walked and walked.move and walked.position[3]==9
         and said:find("Moving to wooden hatch on the way, 9",1,true),
@@ -999,7 +1014,7 @@ for _,use in ipairs({true,false}) do
         check(on and on.move and on.position[3]==518 and said:find("Moving",1,true),
             "out on the far side the walk goes on to the target: "..said)
     else
-        check(#g.acted==orders and said:find("At wooden hatch on the way; V lists it, I goes through",1,true),
+        check(#g.acted==orders and said:find("At wooden hatch on the way; V lists it, Enter goes through",1,true),
             "with the setting off the walk stops at the passage and says how to go through: "..said)
     end
 end
@@ -1018,7 +1033,7 @@ do
     g.host.path=function() return {reached=false} end
     g.tick(1); g.key("PAGEDOWN",2)
     local orders=#g.acted
-    g.key("I")
+    g.key("RETURN")
     local said=g.spoken[#g.spoken] or ""
     check(#g.acted==orders and said:find("the way on is through stony crevice, which cannot be used plainly, only a small character fits through",1,true),
         "a passage the game disables is said and not walked to: "..said)
@@ -1037,7 +1052,7 @@ do
         if target=="hatch entity" then return {reached=true,cost=9,nodes={{0,0,5},{0,0,9}},destination={0,0,9}} end
         return {reached=false}
     end
-    g.tick(1); g.key("PAGEDOWN",2); g.key("I")
+    g.tick(1); g.key("PAGEDOWN",2); g.key("RETURN")
     g.actor({context="A/player",position={0,0,6},entity="player",name="Player",combat=false})
     for _=1,6 do g.tick(1) end
     local used=g.acted[#g.acted]
@@ -1061,7 +1076,7 @@ for _,known in ipairs({true,false}) do
     g.host.passageLocked=function() return locked end
     g.tick(1); g.key("PAGEDOWN",2)
     local orders=#g.acted
-    g.key("I")
+    g.key("RETURN")
     if known then
         check(#g.acted==orders and (g.spoken[#g.spoken] or ""):find("At old doors on the way; it is locked",1,true),
             "a locked passage is said and not tried: "..(g.spoken[#g.spoken] or ""))
@@ -1085,7 +1100,7 @@ do
     g.host.resolve=function(id) if id==far.id then return far elseif id=="hatch" then return known and hatch or nil end return resolve(id) end
     g.host.passageOnWay=function() return {id="hatch",position={0,0,1}} end
     g.host.path=function() return {reached=false} end
-    g.tick(1); g.key("PAGEDOWN",2); g.key("I")
+    g.tick(1); g.key("PAGEDOWN",2); g.key("RETURN")
     known=true; g.tick(1); g.tick(1)
     local used=g.acted[#g.acted]
     check(used and used.target=="hatch entity" and (g.spoken[#g.spoken] or ""):find("Going through the passage",1,true),
@@ -1103,7 +1118,7 @@ do
     g.host.resolve=function(id) if id==far.id then return far elseif id=="hatch" then return hatch end return resolve(id) end
     g.host.passageOnWay=function() return {id="hatch",position={0,0,1}} end
     g.host.path=function() return {reached=false} end
-    g.tick(1); g.key("PAGEDOWN",2); g.key("I")
+    g.tick(1); g.key("PAGEDOWN",2); g.key("RETURN")
     check((g.spoken[#g.spoken] or ""):find("Going through the passage",1,true),"a passage within reach is used at once: "..(g.spoken[#g.spoken] or ""))
     for _=1,20 do g.tick(1) end
     check((g.spoken[#g.spoken] or ""):find("The passage did not take the party",1,true),
@@ -1123,16 +1138,90 @@ do
         asked={to=to,target=target,near=near}
         return {reached=true,approach=true,cost=160,destination={0,22,148}}
     end
-    g.tick(1); g.key("PAGEDOWN",2); g.key("I")
-    check(#g.acted==0 and (g.spoken[#g.spoken] or ""):find("Target no longer available",1,true),"I still acts only on a target in sight")
-    g.key("DELETE")
+    g.tick(1); g.key("PAGEDOWN",2); g.key("RETURN")
+    -- Enter on a target out of sight (the player's rule, 2026-12-19) walks there with the mod's
+    -- walk and keeps the use for the arrival.
+    check(#g.acted==1 and g.acted[1].move and (g.spoken[#g.spoken] or ""):find("nearest reachable spot",1,true),
+        "Enter walks toward a target out of sight: "..tostring(g.spoken[#g.spoken]))
+    g.key("BACKSPACE")
     local walked=g.acted[#g.acted]; local said=g.spoken[#g.spoken] or ""
     check(walked and walked.move and not walked.target and walked.position[3]==148 and asked and asked.target==nil and asked.near==3
         and said:find("nearest reachable spot",1,true),"Delete walks toward an unseen target to the nearest ground: "..said)
     g.host.reach=function() return {reached=false} end
     g.host.path=function() return {reached=false} end
-    g.key("DELETE")
+    g.key("BACKSPACE")
     check((g.spoken[#g.spoken] or ""):find("No route toward the target",1,true),"with no route at all the guide says so")
+end
+-- Enter's walk to a target out of sight ends in its use once it is in sight
+-- on arrival; out of sight there, it is said and nothing is used; Backspace never uses.
+do
+    for _,case in ipairs({{key="RETURN",seen=true},{key="RETURN",seen=false},{key="BACKSPACE",seen=true}}) do
+        local g=fixture()
+        -- Listed as seen earlier (the scanner's visible), out of sight to the game (resolve).
+        g.items[#g.items+1]={id="chest",entity="chest",name="Chest",kind="containers",position={0,0,20},visible=true,remembered=true}
+        local chest={id="chest",entity="chest",name="Chest",kind="containers",position={0,0,20},visible=false}
+        local resolve=g.host.resolve
+        g.host.resolve=function(id) if id==chest.id then return chest end return resolve(id) end
+        g.host.reach=function() return {reached=true,cost=19,destination={0,0,19}} end
+        g.tick(1)
+        g.nav.selected="chest"; g.nav.touched="scanner"
+        g.key(case.key)
+        local walked=g.acted[#g.acted]
+        check(walked and walked.move and walked.position[3]==19,"the walk goes to the chest first ("..case.key..")")
+        chest.visible=case.seen
+        g.actor({context="A/player",position={0,0,19},entity="player",name="Player",combat=false}); g.tick(0.1)
+        local last=g.acted[#g.acted]
+        if case.key=="BACKSPACE" then
+            check(last==walked,"Backspace walks only")
+        elseif case.seen then
+            check(last~=walked and last.target=="chest" and not last.move,"on arrival Enter uses the chest")
+        else
+            check(last==walked and (g.spoken[#g.spoken] or ""):find("is not in sight",1,true),
+                "out of sight on arrival it is said: "..tostring(g.spoken[#g.spoken]))
+        end
+    end
+end
+-- An Enter whose walk never starts (no route) leaves the use with nobody: the Backspace walk
+-- still watched ends as its own, with its "Arrived", and uses nothing.
+do
+    local g=fixture()
+    g.items[#g.items+1]={id="chestA",entity="chestA",name="Chest A",kind="containers",position={0,0,20},visible=true,remembered=true}
+    g.items[#g.items+1]={id="chestB",entity="chestB",name="Chest B",kind="containers",position={0,0,10},visible=true,remembered=true}
+    local chests={chestA={id="chestA",entity="chestA",name="Chest A",kind="containers",position={0,0,20},visible=false},
+        chestB={id="chestB",entity="chestB",name="Chest B",kind="containers",position={0,0,10},visible=false}}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) return chests[id] or resolve(id) end
+    g.host.reach=function(_,to) if to[3]==10 then return {reached=false} end return {reached=true,cost=19,destination={0,0,19}} end
+    g.tick(1)
+    g.nav.selected="chestA"; g.nav.touched="scanner"; g.key("BACKSPACE")
+    local walked=g.acted[#g.acted]
+    g.nav.selected="chestB"; g.key("RETURN")
+    check(g.acted[#g.acted]==walked and (g.spoken[#g.spoken] or ""):find("No route toward the target",1,true),
+        "Enter with no route says so and orders nothing: "..tostring(g.spoken[#g.spoken]))
+    chests.chestB.visible=true
+    g.actor({context="A/player",position={0,0,19},entity="player",name="Player",combat=false}); g.tick(0.1)
+    check(g.acted[#g.acted]==walked and (g.spoken[#g.spoken] or ""):find("Arrived; the target is near",1,true),
+        "the older walk arrives as its own and uses nothing: "..tostring(g.spoken[#g.spoken]))
+end
+-- The use at the end of Enter's walk is the character's who was given it: another character
+-- taken over on the way, or another level, uses nothing; the same character still does.
+for _,case in ipairs({"same","switched","level"}) do
+    local g=fixture()
+    g.actor({id="tav",context="A/player",position={0,0,0},entity="player",name="Player",combat=false}); g.tick(1)
+    g.items[#g.items+1]={id="chest",entity="chest",name="Chest",kind="containers",position={0,0,20},visible=true,remembered=true}
+    local chest={id="chest",entity="chest",name="Chest",kind="containers",position={0,0,20},visible=false}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id==chest.id then return chest end return resolve(id) end
+    g.host.reach=function() return {reached=true,cost=19,destination={0,0,19}} end
+    g.tick(1)
+    g.nav.selected="chest"; g.nav.touched="scanner"; g.key("RETURN")
+    local walked=g.acted[#g.acted]
+    chest.visible=true
+    g.actor({id=case=="switched" and "gale" or "tav",context=case=="level" and "B/player" or "A/player",
+        position={0,0,19},entity=case=="switched" and "gale" or "player",name="Player",combat=false}); g.tick(0.1); g.tick(0.1)
+    local last=g.acted[#g.acted]
+    if case=="same" then check(last~=walked and last.target=="chest","the same character uses the chest on arrival")
+    else check(last==walked,"after a "..case.." on the way the chest is not used") end
 end
 -- The game refuses a move order 236 m into unexplored ground (live 2026-11-30): the guide orders
 -- the farthest point of the game's route it accepts, goes on from each leg's end, and Shift+Delete
@@ -1159,7 +1248,7 @@ do
         if math.abs(p[3]-here[3])>60 then return false end
         g.acted[#g.acted+1]={position=p,target=target,move=move}; return true
     end
-    g.tick(1); g.key("PAGEDOWN",2); g.key("DELETE")
+    g.tick(1); g.key("PAGEDOWN",2); g.key("BACKSPACE")
     local first=g.acted[#g.acted]
     check(first and first.position[3]==50 and #orders==3,"a refused far order falls back to the farthest accepted point of the route: "
         ..tostring(first and first.position[3]))
@@ -1171,8 +1260,8 @@ do
     local ended; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
     check(ended and ended.result=="arrived" and ended.legs==2,"the journal counts the legs")
     here={0,0,0}; g.actor({context="A/player",position=here,entity="player",name="Player",combat=false}); g.tick(0.1)
-    g.key("DELETE"); local before=#g.acted
-    g.key("DELETE",1)
+    g.key("BACKSPACE"); local before=#g.acted
+    g.key("BACKSPACE",1)
     local stopAt=g.acted[#g.acted]
     check(#g.acted==before+1 and stopAt.position[3]==0 and (g.spoken[#g.spoken] or ""):find("Stopped",1,true),
         "Shift+Delete orders a move to the character's own spot")
@@ -1196,9 +1285,9 @@ do
     g.host.walkMove=function(_,p) legs[#legs+1]=p; return true end
     local stops=0
     g.host.walkStop=function() stops=stops+1; return true end
-    g.tick(1); g.key("PAGEDOWN",2); g.key("DELETE")
+    g.tick(1); g.key("PAGEDOWN",2); g.key("BACKSPACE")
     check(#legs==1 and legs[1][3]==40,"the server leg is the farthest route point within 40 m: "..tostring(legs[1] and legs[1][3]))
-    g.key("DELETE",1)
+    g.key("BACKSPACE",1)
     check(stops==1 and (g.spoken[#g.spoken] or ""):find("Stopped",1,true),"Shift+Delete stops a server leg on the server")
 end
 -- The live test's journal: a walk, and how it ended (2026-11-30).
@@ -1275,20 +1364,23 @@ do
             local modifier=entry.chord//32-1
             if modifier<0 and entry.id=="padHelp" then
                 check(entry.chord==Keys.padButtons.TRIGGERS,"both triggers alone name the keys, wherever the world is")
+            elseif modifier<0 and entry.scanner then
+                -- A, only after a scanner step (a11y-world publish).
+                check(entry.chord==Keys.padButtons.A and entry.id=="interactCursor","bare A after a scanner step walks there and uses it")
             elseif modifier<0 then check(entry.plain,"a bare button is only taken on the plain HUD"); bare[entry.chord%32]=entry.id
             else
                 check(modifier==Keys.padButtons.B or modifier==Keys.padButtons.BACK,"every chord holds B or Back")
                 layers[modifier]=(layers[modifier] or 0)+1
             end
         end
-        check(layers[Keys.padButtons.BACK]==11,layout..": eleven information chords (markers, the quest guide and how far among them)")
+        check(layers[Keys.padButtons.BACK]==10,layout..": ten information chords (markers and how far among them; the quest guide's is free)")
         if layout=="chords" then
-            check(next(bare)==nil and layers[Keys.padButtons.B]==24,"chords only: sixteen navigation chords (walk to the cursor on the right trigger) (the threat on the left trigger, the list on both), eight flicks and no bare button")
+            check(next(bare)==nil and layers[Keys.padButtons.B]==23,"chords only: fifteen navigation chords (walk on B + A, the threat on the left trigger, the list on both), eight flicks and no bare button but A")
         else
             local b=Keys.padButtons
             check(bare[b.DPAD_LEFT]=="previous" and bare[b.DPAD_RIGHT]=="next" and bare[b.DPAD_UP]=="categoryPrevious"
                 and bare[b.DPAD_DOWN]=="categoryNext" and bare[b.RIGHTSTICK]=="describe","scanner on d-pad: the bare d-pad and R3")
-            check(layers[b.B]==24,"scanner on d-pad: sixteen B chords, walk to the cursor, Jump, Sneak, the threat on the left trigger and the list on both among them, and eight flicks")
+            check(layers[b.B]==23,"scanner on d-pad: fifteen B chords, walk on B + A, Jump, Sneak, the threat on the left trigger and the list on both among them, and eight flicks")
             check(Keys.padChord("LEFTTRIGGER","B")==22+(1+1)*32,"the left trigger is the extender's virtual button 22")
         end
     end
@@ -1304,11 +1396,11 @@ do
     d.button("DPAD_RIGHT","B")
     check((d.spoken[#d.spoken] or ""):find("enemies"),"B + d-pad right is the next subcategory: "..tostring(d.spoken[#d.spoken]))
     d.button("RIGHTSTICK"); check(d.spoken[#d.spoken]=="Upper","bare R3 describes the review target")
-    -- B + X and Shift+I: the game's own menu for the review target, the same command.
+    -- B + X and I: the game's own menu for the target, the same command.
     local menus={}; d.host.contextMenu=function(item) menus[#menus+1]=item.id; return true end
     k.host.contextMenu=d.host.contextMenu
-    d.button("X","B"); k.key("I",1)
-    check(menus[1]=="upper" and menus[2]==k.nav.selected,"B + X and Shift+I open the game's menu for the review target")
+    d.button("X","B"); k.key("I")
+    check(menus[1]=="upper" and menus[2]==k.nav.selected,"B + X and I open the game's menu for the target")
     d.host.contextMenu=function() return false end
     d.button("X","B"); check(d.spoken[#d.spoken]=="Game menu unavailable","a refused menu says so")
     local spoken=#d.spoken
@@ -1331,31 +1423,45 @@ do
     d.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,plain=false,armed="Mage Armour",radials=true}); d.tick()
     check(not published(d,"DPAD_UP") and not published(d,"DPAD_DOWN"),"on the radial the bare d-pad is the game's")
     check(published(d,"TRIGGERS") and published(d,"TRIGGERS","B"),"both triggers name the keys even on the radial")
-    -- Walk to the cursor on B + the right trigger always; the quest guide on Back + the right
-    -- trigger only while the quest helper is the guide, else that chord is left free.
+    -- B + A walks only, always; bare A is ours only after a scanner step,
+    -- the game's after a move of the stick; the right trigger chords are free.
     d.actor(plainHud); d.tick()
-    check(published(d,"RIGHTTRIGGER","B"),"B + right trigger walks to the cursor")
-    check(d.nav.config.questHelp~="lead" and not published(d,"RIGHTTRIGGER","BACK"),"with the guide off its chord is free")
-    d.nav.config.questHelp="lead"; d.tick()
-    check(published(d,"RIGHTTRIGGER","BACK"),"with the guide on, Back + right trigger is the guide")
-    d.nav.config.questHelp="hints"; d.tick()
+    check(published(d,"A","B") and not published(d,"RIGHTTRIGGER","B") and not published(d,"RIGHTTRIGGER","BACK"),
+        "B + A walks, the right trigger chords are free")
+    d.button("DPAD_RIGHT"); d.tick()
+    check(d.nav.touched=="scanner" and published(d,"A"),"after a scanner step bare A is the layer's")
+    d.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false,plain=true,stick=true,keyboard=false}); d.tick()
+    check(d.nav.touched=="spot" and not published(d,"A"),"after the stick moved bare A is the game's")
+    -- The scanner's object gone from the scan (out of range, a level change): bare A is the
+    -- game's again; Enter on the keyboard still says nothing is selected.
+    do
+        local e,kb=fixture(),fixture()
+        e.actor(plainHud); e.tick(); e.button("DPAD_RIGHT"); e.tick()
+        check(e.nav.selected~=nil and published(e,"A"),"a scanner step holds bare A")
+        for i=#e.items,1,-1 do e.items[i]=nil end
+        e.tick(1); e.tick()
+        check(e.nav.selected==nil and not published(e,"A"),"with the selection gone bare A is the game's")
+        kb.key("PAGEDOWN"); for i=#kb.items,1,-1 do kb.items[i]=nil end
+        kb.tick(1); local before=#kb.acted; kb.key("RETURN")
+        check(#kb.acted==before and kb.spoken[#kb.spoken]=="Nothing selected","Enter with the selection gone says so: "..tostring(kb.spoken[#kb.spoken]))
+    end
     -- The key lists: Ctrl+F1 on the keyboard, both triggers on the pad, B and both triggers for every chord.
     do
         local h=fixture()
         h.actor(plainHud); h.tick()
         h.key("F1",2)
         local said=h.spoken[#h.spoken] or ""
-        check(said:find("^W, A, S, D, move the cursor%. Interact at cursor, RETURN%. Move to cursor, BACKSPACE")
-            and said:find("Game menu for review target, Shift%+I") and not said:find("Turn order"),"Ctrl+F1 names the world's keys: "..said)
+        check(said:find("^W, A, S, D, move the cursor%. Walk to and use the target, RETURN%. Walk to the target, BACKSPACE")
+            and said:find("Game menu for the target, I") and not said:find("Turn order"),"Ctrl+F1 names the world's keys: "..said)
         local planned=0; h.host.path=function() planned=planned+1; return {reached=true,cost=2,straight=true} end
         h.button("TRIGGERS")
         said=h.spoken[#h.spoken] or ""
-        check(said:find("^Left stick, walk%. A, the game's interact") and said:find("Next scanner item, D%-pad Right")
-            and said:find("Interact with review target, B %+ A") and said:find("Describe review target, B %+ Y, Right stick press")
+        check(said:find("^Left stick, walk%. A, walk to and use") and said:find("Next scanner item, D%-pad Right")
+            and said:find("Walk to the target, B %+ A") and not said:find("Walk to and use the target, A") and said:find("Describe review target, B %+ Y, Right stick press")
             and said:find("Hold B for navigation, hold View button for information"),"both triggers name the pad's: "..said)
         h.button("TRIGGERS","B")
         said=h.spoken[#h.spoken] or ""
-        check(said:find("Interact with review target, B %+ A") and said:find("B %+ left stick, step the cursor one cell")
+        check(said:find("Walk to the target, B %+ A") and said:find("B %+ left stick, step the cursor one cell")
             and said:find("Jump, B %+ D%-pad Up") and said:find("Where am I, View button %+ A")
             and not said:find("Who can reach") and not said:find("Turn order") and not said:find("both triggers"),
             "B and both triggers name every chord, the fight's left out in calm: "..said)
@@ -1776,8 +1882,10 @@ do
     check(f.spoken[#f.spoken]=="Goblin, north, 8.0 metres, 1 of 2","Enter opens a group into its members: "..f.spoken[#f.spoken])
     f.key("ESCAPE"); check(f.nav.menu and f.spoken[#f.spoken]:find("^2 Goblin") and f.spoken[#f.spoken]:find("4 of 4$"),
         "Escape goes back to the groups: "..f.spoken[#f.spoken])
+    f.nav.touched="spot"
     f.key("RETURN"); f.key("DOWN"); f.key("RETURN")
     check(not f.nav.menu and f.nav.selected=="gob2" and f.spoken[#f.spoken]:find("^Goblin"),"Enter on a member chooses it in the scanner")
+    check(f.nav.touched=="scanner","and Enter and Backspace act on it after a move of the cursor: "..tostring(f.nav.touched))
     f.key("U",1); f.key("ESCAPE")
     check(not f.nav.menu and f.spoken[#f.spoken]=="List closed","Escape closes the list")
     -- Said from the cursor when it stands away from the character.

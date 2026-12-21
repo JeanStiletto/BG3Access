@@ -624,14 +624,14 @@
   <content contentuid="BG3AccessWorldBindingholdWalls" version="1">Dźwięki ścian przy przytrzymaniu</content>
   <content contentuid="BG3AccessWorldBindinginspectCursor" version="1">Zbadaj obiekt pod kursorem</content>
   <content contentuid="BG3AccessWorldBindinginspectReview" version="1">Zbadaj wybrany obiekt</content>
-  <content contentuid="BG3AccessWorldBindinginteractCursor" version="1">Interakcja w miejscu kursora</content>
+  <content contentuid="BG3AccessWorldBindinginteractCursor" version="2">Podejdź do celu i użyj</content>
   <content contentuid="BG3AccessWorldBindingcastNow" version="1">Rzuć z wybranymi celami</content>
   <content contentuid="BG3AccessWorldBindinginteractReview" version="1">Interakcja z wybranym obiektem</content>
-  <content contentuid="BG3AccessWorldBindingmenuReview" version="1">Menu gry dla wybranego obiektu</content>
+  <content contentuid="BG3AccessWorldBindingmenuReview" version="2">Menu gry dla celu</content>
   <content contentuid="BG3AccessWorldBindingleft" version="1">Kursor w lewo</content>
   <content contentuid="BG3AccessWorldBindingmarkers" version="1">Wybierz ciekawe miejsce</content>
   <content contentuid="BG3AccessWorldBindingmarkersPrevious" version="1">Wybierz poprzednie ciekawe miejsce</content>
-  <content contentuid="BG3AccessWorldBindingmove" version="1">Idź do kursora</content>
+  <content contentuid="BG3AccessWorldBindingmove" version="2">Idź do celu</content>
   <content contentuid="BG3AccessWorldBindingneutrals" version="1">Wybierz neutralną postać</content>
   <content contentuid="BG3AccessWorldBindingneutralsPrevious" version="1">Wybierz poprzednią neutralną postać</content>
   <content contentuid="BG3AccessWorldBindingnext" version="1">Następny obiekt skanera</content>
@@ -862,7 +862,7 @@
   <content contentuid="BG3AccessCombatMovementLeft" version="1">ruch: [1]</content>
   <content contentuid="BG3AccessCombatMovePlan" version="1">Osiągalne, koszt [1]</content>
   <content contentuid="BG3AccessCombatMoveTooFar" version="1">Za daleko, [1], zostało [2]</content>
-  <content contentuid="BG3AccessCombatWalkThereFirst" version="1">[1]. Do celu [2]; ponowne I tam idzie</content>
+  <content contentuid="BG3AccessCombatWalkThereFirst" version="2">[1]. Do celu [2]; ponowny Enter tam idzie</content>
   <content contentuid="BG3AccessCombatWalkingTo" version="1">Idę do: [1]</content>
   <content contentuid="BG3AccessCombatMovePartialPlan" version="1">Za daleko, [1]. W tej turze [2] drogi, zostanie [3]</content>
   <content contentuid="BG3AccessCombatMovingToward" version="1">Idę [1] w stronę celu „[2]”, zostało [3]</content>
@@ -964,19 +964,19 @@
   <content contentuid="BG3AccessRouteDoorNamed" version="1">droga przez zamknięte drzwi, [1], [2] do nich</content>
   <content contentuid="BG3AccessRouteDoorLocked" version="1">droga przez zamknięte na klucz drzwi, [1], [2] do nich</content>
   <content contentuid="BG3AccessMovingToDoor" version="1">Idę do zamkniętych drzwi na drodze, [1]</content>
-  <content contentuid="BG3AccessAtShutDoor" version="1">Przy zamkniętych drzwiach; M je wybiera, I działa na nie</content>
+  <content contentuid="BG3AccessAtShutDoor" version="2">Przy zamkniętych drzwiach; M je wybiera, Enter działa na nie</content>
   <content contentuid="BG3AccessWorldSettingusePassages" version="1">Przechodź przez przejścia na drodze</content>
   <content contentuid="BG3AccessRouteThroughPassageNamed" version="1">przez przejście: [1]</content>
   <content contentuid="BG3AccessRouteThroughPassage" version="1">przez przejście</content>
   <content contentuid="BG3AccessMovingToPassageNamed" version="1">Idę do przejścia na drodze: [1], [2]</content>
   <content contentuid="BG3AccessMovingToPassage" version="1">Idę do przejścia na drodze, [1]</content>
-  <content contentuid="BG3AccessAtPassageNamed" version="1">Przy przejściu na drodze: [1]; V pokazuje je na liście, I przechodzi</content>
-  <content contentuid="BG3AccessAtPassage" version="1">Przy przejściu na drodze; V pokazuje je na liście, I przechodzi</content>
+  <content contentuid="BG3AccessAtPassageNamed" version="2">Przy przejściu na drodze: [1]; V pokazuje je na liście, Enter przechodzi</content>
+  <content contentuid="BG3AccessAtPassage" version="2">Przy przejściu na drodze; V pokazuje je na liście, Enter przechodzi</content>
   <content contentuid="BG3AccessGoingThroughPassageNamed" version="1">Przechodzę: [1]</content>
   <content contentuid="BG3AccessGoingThroughPassage" version="1">Przechodzę przez przejście</content>
   <content contentuid="BG3AccessPassageNotTaken" version="1">Nie udało się przejść przez przejście</content>
-  <content contentuid="BG3AccessPassageLockedNamed" version="1">Przy przejściu na drodze: [1]; zamknięte na klucz: otworzy je klucz albo wytrych, I działa na nie</content>
-  <content contentuid="BG3AccessPassageLocked" version="1">Przy przejściu na drodze; zamknięte na klucz: otworzy je klucz albo wytrych, I działa na nie</content>
+  <content contentuid="BG3AccessPassageLockedNamed" version="2">Przy przejściu na drodze: [1]; zamknięte na klucz: otworzy je klucz albo wytrych, Enter działa na nie</content>
+  <content contentuid="BG3AccessPassageLocked" version="2">Przy przejściu na drodze; zamknięte na klucz: otworzy je klucz albo wytrych, Enter działa na nie</content>
   <content contentuid="BG3AccessPassageClosedNamed" version="1">Brak drogi: dalej tylko przez przejście, [1]; nie da się go po prostu użyć</content>
   <content contentuid="BG3AccessPassageClosed" version="1">Brak drogi: dalej tylko przez przejście; nie da się go po prostu użyć</content>
   <content contentuid="BG3AccessPassageFitsSmall" version="1">; przejdzie tylko mała postać</content>
@@ -1285,4 +1285,6 @@
   <content contentuid="BG3AccessGlossaryIllusion" version="1">Planowane miejsce: przygotowany czar szkoły iluzji sięga wroga</content>
   <content contentuid="BG3AccessGlossaryNecromancy" version="1">Planowane miejsce: przygotowany czar szkoły nekromancji sięga wroga</content>
   <content contentuid="BG3AccessGlossaryTransmutation" version="1">Planowane miejsce: przygotowany czar szkoły przemian sięga wroga</content>
+  <content contentuid="BG3AccessArrivedNotInSight" version="1">Na miejscu; [1] nie jest w zasięgu wzroku</content>
+  <content contentuid="BG3AccessKeysPadAUse" version="1">A, podejdź i użyj: po kroku skanera jego obiekt, w przeciwnym razie cel gry</content>
 </contentList>

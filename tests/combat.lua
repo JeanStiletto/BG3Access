@@ -512,7 +512,7 @@ do
     local usedBeforeWeb = #b.used
     b.combat.action("interactReview", wctx)
     for _ = 1, 8 do b.tick(0.25) end
-    check(#b.used == usedBeforeWeb and b.last() == "Target is too far away. 14.3 m away, I again walks there",
+    check(#b.used == usedBeforeWeb and b.last() == "Target is too far away. 14.3 m away, Enter again walks there",
         "out of a fight, too far says the game's reason and the distance: " .. b.last())
     b.aimed = {}
     b.combat.action("interactReview", wctx)
