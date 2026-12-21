@@ -1224,6 +1224,27 @@ do
     g.nav.stop()
     check(#writes==before+1 and writes[#writes].back==true,"stopping the layer gives the camera back")
 end
+-- Resting beside the character after a walk does not read the character itself, but a
+-- companion the cursor rests on is named, the scanner on any category.
+do
+    local g=fixture()
+    g.actor({context="A/player",id="me",position={0,0,0},entity="player",name="Player",combat=false})
+    g.items[#g.items+1]={id="me",entity="player",name="Player",kind="allies",party=true,position={0,0,0},visible=true}
+    g.items[#g.items+1]={id="shart",entity="shart",name="Shadowheart",kind="allies",party=true,position={0,0,6},visible=true}
+    g.nav.refresh(); g.tick(0.1)
+    local function settle(key,ticks)
+        local mark=#g.spoken
+        g.hold(key); for _=1,ticks do g.tick(0.05) end; g.unhold(); g.tick(0.05); g.tick(0.05)
+        local said={}; for i=mark+1,#g.spoken do said[#said+1]=g.spoken[i] end
+        return table.concat(said," / ")
+    end
+    g.nav.cursor={0,0,5.5}
+    local said=settle("W",4)
+    check(said:find("Shadowheart",1,true),"a companion the cursor rests on is named: "..said)
+    g.nav.cursor={0,0,1}
+    said=settle("S",4)
+    check(not said:find("Player",1,true),"the character itself is not read on resting beside it: "..said)
+end
 -- The game refuses a move order 236 m into unexplored ground (live 2026-11-30): the guide orders
 -- the farthest point of the game's route it accepts, goes on from each leg's end, and Shift+Delete
 -- stops it with an order at the character's feet.

@@ -2035,6 +2035,12 @@ function M.new(host,keys,audio,combat,field)
         if not a.combat and n.followWalk and moving and not same(n.cursor,a.position) then
             if distance(n.cursor,a.position)>3 then n.audio.lastHeight=nil end
             n.cursor=copy(a.position)
+            -- The rooms passed on the way are not said afterwards at the next key (heard
+            -- 2026-12-19): the cursor's room is kept quietly while it follows.
+            if host.roomAt and now-(n.followRoomAt or -math.huge)>=0.5 then
+                n.followRoomAt=now
+                local room=host.roomAt(n.cursor); if room then n.roomId=room.id end
+            end
         end
         local write=not n.camWritten or distance(n.camWritten,n.cursor)>0.05
         if not write and now-(n.camCheckAt or -math.huge)>=CAMERA_CHECK then
@@ -2355,7 +2361,12 @@ function M.new(host,keys,audio,combat,field)
                 end
                 -- On settling, the object under the cursor, only when it changed.
                 local item=cursorItem()
-                if item and item.id~=n.settledId then describe(item) end
+                -- Not the character itself: the cursor rests beside it after every walk it
+                -- followed (heard 2026-12-19: "lenar, north, 0.1 metres" at each nudge). A
+                -- companion the cursor rests on is still named. In a fight resting on the
+                -- character is said: it gives up the planned spot.
+                local quiet=item and n.actor and not n.actor.combat and item.id==n.actor.id
+                if item and item.id~=n.settledId and not quiet then describe(item) end
                 n.settledId=item and item.id
                 -- Resting on the character itself is no place to walk to: the game finds no
                 -- route to the ground it stands on, which was said as "No path to cursor"
