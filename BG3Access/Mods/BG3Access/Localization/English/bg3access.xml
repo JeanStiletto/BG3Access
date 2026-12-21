@@ -1285,4 +1285,8 @@
   <content contentuid="BG3AccessGlossaryIllusion" version="1">Planned spot: the readied illusion spell reaches an enemy</content>
   <content contentuid="BG3AccessGlossaryNecromancy" version="1">Planned spot: the readied necromancy spell reaches an enemy</content>
   <content contentuid="BG3AccessGlossaryTransmutation" version="1">Planned spot: the readied transmutation spell reaches an enemy</content>
+  <content contentuid="BG3AccessWorldSettingcameraFollows" version="1">Camera follows the cursor</content>
+  <content contentuid="BG3AccessWorldBindingfaceNorth" version="1">Face north</content>
+  <content contentuid="BG3AccessCameraReachEdge" version="1">Edge of the camera's reach</content>
+  <content contentuid="BG3AccessCursorAtReachEdge" version="1">[1] is beyond the camera's reach; cursor at its edge, [2] from it</content>
 </contentList>

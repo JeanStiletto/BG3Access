@@ -53,6 +53,9 @@ M.defaults={
     -- rotate key (Q stays) and as UIDelete in its own screens, where this layer is not active.
     bind("guide","Go toward the quest target",{"DELETE"}),
     bind("stopWalk","Stop walking",{"DELETE"},1),
+    -- With the camera following the cursor, Q and E turn the view too; this brings it back
+    -- north (WrathAccess's Alt+R; Shift+C, beside C that brings the cursor home).
+    bind("faceNorth","Face north",{"C"},1),
     -- How far is left to the walk's target, or to the selected object, from the character
     -- (the player's wish, 2026-12-13). End, beside Delete (the player's choice that day): the
     -- game has it only as the second camera rotate key, and the mod holds the camera north.

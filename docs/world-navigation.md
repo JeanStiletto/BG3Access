@@ -20,7 +20,7 @@ at the exploration cursor, and I requests the action on the review target.
 | Ctrl+Shift+M | Spoken mod settings: navigation settings, key rebinding, audio glossary |
 | WASD or arrows | Move the exploration cursor continuously |
 | Shift+WASD or Shift+arrows | Move the cursor by cells; default cell size is 5 feet |
-| Q / E | Turn the navigation listener left / right |
+| Q / E | Turn the navigation listener left / right; the camera too while it follows the cursor and is kept north |
 | Shift+Q / Shift+E | Turn 45 degrees |
 | Page Down / Page Up | Review next / previous object |
 | Ctrl+Page Down / Ctrl+Page Up | Next / previous scanner category |
@@ -30,6 +30,7 @@ at the exploration cursor, and I requests the action on the review target.
 | I / Enter / Backspace | Act on review target / act at cursor / move to cursor |
 | Shift+I | Open the game's own menu for the review target |
 | C | Recenter cursor on the controlled character |
+| Shift+C | Face north again |
 | Z / X / Shift+X | Current location / review description / cursor location |
 | Period / comma / N | Review enemies / allies / neutral characters |
 | M / B / V | Review interactables / points of interest / exits of the cursor's room |
@@ -441,6 +442,29 @@ builds the view (0x141feb9b0), so the view's bearing is `RotationY` minus 45, 0 
 journal map's up. Its input handler (0x141e0ee20) turns the camera only through
 `XRotationSpeed` and `XRotationSpeedMouse`, it passes input only to a camera whose `Camera`
 component `AcceptsInput` (0x141e0b7ab), and it never recomputes `RotationY`, so a write holds.
+
+On the keyboard the camera follows the exploration cursor ("Camera follows the cursor", on by
+default), as the pad's cursor is the camera's spot. The cursor is written as the camera's
+`TargetDestination` (at the camera's 1.6 m over the feet, with `PlayerInControl` set, as the
+game's own pan leaves it) on each change, never frame by frame (`h.cameraTo`); the game glides
+there in about half a second and snaps past `TargetSnapDistance`, 50 m (camera probe,
+2026-12-19). A written destination has no leash, so the layer keeps its own: the cursor stays
+within `MaxDistFromChar` of the character, 50 m in all four camera profiles, says "Edge of the
+camera's reach" there, and Home on something farther stops at the edge. With "Keep the camera
+facing north" on, Q and E turn the camera with the listener (`RotationY` is the view yaw plus
+45, as above) and Shift+C faces north; with it off the camera's turning is the game's. Out of
+a fight the cursor goes with the walking character, quietly, until the player moves it; in a
+fight nothing is written while another acts, and the cursor comes home when our turn begins
+and on a switch of character, as the game's camera does for a sighted player. A destination
+the game moved more than a metre from the last write is written back and logged
+(`camera-taken`), unless the game brought it onto the character itself, out of the player's
+control, as after a way out that moves the party: then the cursor comes home there
+(`camera-home-by-game`). When the layer stops holding the camera (the setting off, navigation focus
+off, the pad taken, the layer stopped), it gives the camera back once: the destination on the
+character and `PlayerInControl` cleared, the state in which the game's camera follows the
+character; nothing in the game brings back a camera left in the player's hold. The passive
+`camera-watch` log, with the setting on or off, records who holds the camera, how far it looks
+from the character, the walk under way and the last key.
 
 The game's own target on the pad (its d-pad cycle, and what it picks by itself as the character
 walks) is said with period's line, kind included, but without period's "3 of 4": that place

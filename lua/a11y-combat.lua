@@ -761,6 +761,9 @@ function M.new(host)
         reachCues(c.spot.point)
     end
     function c.clearSpot() c.spot = nil; dropWalk() end
+    -- In a fight and the selected character's turn (the world brings the keyboard's camera home
+    -- when it begins).
+    function c.ourTurn() local s = c.state; return s ~= nil and s.inCombat == true and s.myTurn == true end
     local function rise(v)
         if math.abs(v) < 0.5 then return nil end
         return v > 0 and F("CombatHigher", "%s higher", metres(v)) or F("CombatLower", "%s lower", metres(-v))

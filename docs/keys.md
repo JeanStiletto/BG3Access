@@ -151,10 +151,19 @@ spellbook lists spells by level with a "prepared" mark; Enter prepares or unprep
 The exploration cursor is a point you move over the ground to explore without moving your
 party. It starts at your character. Sounds tell you about walls and objects around it.
 
+The camera looks where the cursor is, as it does on a controller (the setting "Camera follows
+the cursor", on by default), so the game's sounds around the cursor are heard. The cursor stays
+within 50 m of your character, the camera's reach, and says "Edge of the camera's reach" when it
+gets there; Home on something farther puts the cursor at the edge and says how far is left. Out
+of a fight the cursor goes along while your character walks, until you move it. In a fight it
+comes back to your character when your turn begins, and on a switch of character too.
+
 - W, A, S, D or the arrow keys: move the cursor smoothly while held.
 - Shift with W, A, S, D or the arrows: move the cursor one step (5 feet, 1.5 m, by default).
-- Q and E: turn your listening direction left or right.
+- Q and E: turn your listening direction left or right. With the camera following the cursor
+  and "Keep the camera facing north" on, the camera turns with it.
 - Shift+Q and Shift+E: turn 45 degrees.
+- Shift+C: face north again.
 - C: bring the cursor back to your character.
 - Ctrl+Comma and Ctrl+Period: move the cursor to the walkable surface above or below (a
   balcony, a lower deck).
@@ -233,8 +242,9 @@ the next one; add Shift for the previous one.
 - Shift+Delete: stop walking.
 - End: how far is left. While walking, to the walk's target; otherwise to the object
   selected in the scanner: the game's route from your character, then the direction and the
-  straight distance. (The scanner measures from the exploration cursor, which stays where it
-  was while you walk; C brings it back to your character.)
+  straight distance. (The scanner measures from the exploration cursor. With the camera
+  following the cursor, it goes along while you walk out of a fight; otherwise it stays where it
+  was, and C brings it back to your character.)
 - Ctrl+Shift+F: follow the selected quest, or stop following it. A followed quest comes first
   in Quest targets.
 - Ctrl+Shift+B: put a mark where the cursor is. With a mark selected in the scanner, remove it.
@@ -338,6 +348,7 @@ Navigation:
 - Wall tones, Wall tone range, Slope tone, Slide along walls, Sonar, Sonar range, Navigation
   audio volume.
 - Keep the camera facing north (on by default).
+- Camera follows the cursor (on by default; see [exploration cursor](#the-world-exploration-cursor)).
 - Keyboard layout: automatic (AZERTY in French, QWERTZ in German, QWERTY otherwise), QWERTY,
   AZERTY or QWERTZ. Keys are said as printed on your keyboard: the game names them by their QWERTY
   place, so on AZERTY its Ctrl+Z (jump) is said, and pressed, as Ctrl+W.

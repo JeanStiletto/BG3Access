@@ -1285,4 +1285,8 @@
   <content contentuid="BG3AccessGlossaryIllusion" version="1">Illusion erreicht einen Feind</content>
   <content contentuid="BG3AccessGlossaryNecromancy" version="1">Nekromantie erreicht einen Feind</content>
   <content contentuid="BG3AccessGlossaryTransmutation" version="1">Verwandlung erreicht einen Feind</content>
+  <content contentuid="BG3AccessWorldSettingcameraFollows" version="1">Kamera folgt dem Cursor</content>
+  <content contentuid="BG3AccessWorldBindingfaceNorth" version="1">Nach Norden ausrichten</content>
+  <content contentuid="BG3AccessCameraReachEdge" version="1">Rand der Kamerareichweite</content>
+  <content contentuid="BG3AccessCursorAtReachEdge" version="1">[1] liegt außerhalb der Kamerareichweite; Cursor an ihrem Rand, [2] davon entfernt</content>
 </contentList>

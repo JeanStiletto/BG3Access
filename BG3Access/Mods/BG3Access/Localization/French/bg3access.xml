@@ -1275,4 +1275,8 @@
   <content contentuid="BG3AccessGlossaryIllusion" version="1">Position prévue : le sort d'illusion choisi atteint un ennemi</content>
   <content contentuid="BG3AccessGlossaryNecromancy" version="1">Position prévue : le sort de nécromancie choisi atteint un ennemi</content>
   <content contentuid="BG3AccessGlossaryTransmutation" version="1">Position prévue : le sort de transmutation choisi atteint un ennemi</content>
+  <content contentuid="BG3AccessWorldSettingcameraFollows" version="1">La caméra suit le curseur</content>
+  <content contentuid="BG3AccessWorldBindingfaceNorth" version="1">Faire face au nord</content>
+  <content contentuid="BG3AccessCameraReachEdge" version="1">Limite de portée de la caméra</content>
+  <content contentuid="BG3AccessCursorAtReachEdge" version="1">[1] est hors de portée de la caméra ; curseur à sa limite, à [2]</content>
 </contentList>

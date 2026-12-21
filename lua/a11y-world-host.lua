@@ -482,7 +482,11 @@ function M.new()
         end
         h.northCamera,h.northSpeeds=nil,nil
     end
-    function h.keepNorth(enabled)
+    -- yaw: the view's bearing in degrees clockwise from north, 0 when left out. With the camera
+    -- following the keyboard cursor (a11y-world), Q and E turn the view with the listener; the
+    -- write is the same, RotationY being the view yaw plus the game's 45 (camera probe
+    -- 2026-12-19: RotationY 135 looked east, 88 read against the camera's own eye).
+    function h.keepNorth(enabled,yaw)
         if not enabled then restoreTurning(); return end
         local now=h.time()
         local e=h.northCamera
@@ -506,11 +510,82 @@ function M.new()
         if not soft(function() return e.Camera.AcceptsInput end) then return end
         local ok,err=pcall(function()
             local b=e.GameCameraBehavior
-            b.RotationY=45; b.XRotationSpeed=0; b.XRotationSpeedMouse=0
+            b.RotationY=(45+(yaw or 0))%360; b.XRotationSpeed=0; b.XRotationSpeedMouse=0
         end)
         if not ok and h.northError~=tostring(err) then
             h.northError=tostring(err); h.diagnostic("north-up",{error=h.northError})
         end
+    end
+    -- The keyboard's camera follows the navigation cursor (a11y-world, the setting "Camera
+    -- follows the cursor"), as the pad's cursor is the camera's spot. The spot is written as the
+    -- camera's destination at the camera's height over the feet (CAMERA_RISE, as TargetCurrent
+    -- reads over a standing character), with the player in control, as the game's own pan
+    -- leaves it. The camera probe (2026-12-19) found: the game glides there in about half a
+    -- second and snaps past TargetSnapDistance (50 m); written once it holds; the game neither
+    -- follows the walking character nor takes the camera back in our turn while it is set; a
+    -- written destination has no leash, so the layer keeps its own (a11y-world). Only a camera
+    -- that takes input is written: a dialogue's or a cutscene's is left alone, as the north
+    -- lock leaves it.
+    local CAMERA_RISE=1.6
+    local function inputCamera()
+        local e,active=activeCamera()
+        if not active or not soft(function() return e.Camera.AcceptsInput end) then return nil end
+        return e
+    end
+    -- giveBack: the layer lets go of the camera (a11y-world, when it stops holding it). The
+    -- destination goes onto the character and the player's hold is let go, the state in which
+    -- the game's camera follows the character (PlayerInControl false, the camera probe): a
+    -- camera left in the player's hold is brought back by nothing in the game.
+    function h.cameraTo(point,giveBack)
+        local e=type(point)=="table" and inputCamera()
+        if not e then return false end
+        local ok,err=pcall(function()
+            local b=e.GameCameraBehavior
+            b.TargetDestination={point[1],point[2]+CAMERA_RISE,point[3]}; b.PlayerInControl=not giveBack; b.LastPlayerInputTime=0
+        end)
+        if not ok and h.cameraError~=tostring(err) then
+            h.cameraError=tostring(err); h.diagnostic("camera-write",{error=h.cameraError})
+        end
+        return ok
+    end
+    -- Where the camera is going (its destination, at the feet), whether the player holds it, and
+    -- where it looks now; nil when no camera takes input.
+    function h.cameraState()
+        local e=inputCamera()
+        local b=e and soft(function() return e.GameCameraBehavior end)
+        if not b then return nil end
+        local to=vec(soft(function() return b.TargetDestination end))
+        local now=vec(soft(function() return b.TargetCurrent end))
+        return {destination=to and {to[1],to[2]-CAMERA_RISE,to[3]},current=now and {now[1],now[2]-CAMERA_RISE,now[3]},
+            inControl=soft(function() return b.PlayerInControl end)==true,
+            tracking=soft(function() return b.TrackTarget end)~=nil,rotation=soft(function() return b.RotationY end)}
+    end
+    -- The passive camera log (the player's question, 2026-12-19: on the keyboard the character
+    -- was sometimes heard walking close by, sometimes walking away into the distance). The game
+    -- camera either follows the character (PlayerInControl false) or stays where it was left
+    -- (true, after any camera input; auto-follow is off in all four camera profiles), and what
+    -- brings it back was seen once and not another time. Nothing here moves the camera: each
+    -- change of who holds it, and once a second while the character moves or a walk is
+    -- watched, one line with where it looks against the character, what the layer last wrote,
+    -- the walk under way and the last key. Read every CAMERA_WATCH s.
+    local CAMERA_WATCH,CAMERA_WATCH_MOVING=0.25,1
+    function h.cameraWatch(info)
+        local now=h.time()
+        if now-(h.cameraWatchAt or -math.huge)<CAMERA_WATCH then return end
+        h.cameraWatchAt=now
+        local s=h.cameraState()
+        local p=info and info.position
+        if not s or not p then h.cameraWatched=nil; return end
+        local function away(q) return q and math.floor(math.sqrt((q[1]-p[1])^2+(q[3]-p[3])^2)*10+0.5)/10 or nil end
+        local moving=info.moving or info.walk~=nil
+        local key=tostring(s.inControl)..":"..tostring(s.tracking)..":"..tostring(info.follows)
+        local changed=key~=h.cameraWatched
+        if not changed and not (moving and now-(h.cameraWatchLogged or -math.huge)>=CAMERA_WATCH_MOVING) then return end
+        h.cameraWatched,h.cameraWatchLogged=key,now
+        h.diagnostic("camera-watch",{changed=changed,inControl=s.inControl,tracking=s.tracking,
+            destinationAway=away(s.destination),currentAway=away(s.current),writtenAway=away(info.written),
+            follows=info.follows,moving=info.moving,walk=info.walk,lastKey=info.lastKey,combat=info.combat,
+            rotation=s.rotation and math.floor(s.rotation+0.5)})
     end
     -- The game's own name for an entity, for one the scanner does not hold.
     function h.entityName(entity) return entity and _G.Nav.nameOf(entity) or nil end

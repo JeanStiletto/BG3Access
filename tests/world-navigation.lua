@@ -1134,6 +1134,96 @@ do
     g.key("DELETE")
     check((g.spoken[#g.spoken] or ""):find("No route toward the target",1,true),"with no route at all the guide says so")
 end
+-- With "Camera follows the cursor" the keyboard's cursor is written as the
+-- camera's spot on each change, held within the camera's 50 m reach of the character, and Q
+-- turns the camera with the listener; off, nothing is written.
+do
+    local g=fixture()
+    local writes,yaw={},nil
+    g.host.cameraTo=function(p) writes[#writes+1]={p[1],p[2],p[3]}; return true end
+    g.host.keepNorth=function(on,y) yaw=y end
+    g.tick(0.1)
+    check(#writes==1 and writes[1][3]==0,"the camera is written onto the cursor at the start")
+    g.tick(0.1)
+    check(#writes==1,"an unmoved cursor is not written again")
+    g.hold("W"); for _=1,20 do g.tick(0.05) end; g.unhold()
+    local last=writes[#writes]
+    check(#writes>2 and math.abs(last[3]-g.nav.cursor[3])<0.001,"the camera follows the moving cursor")
+    g.nav.cursor={0,0,49.9}; g.hold("W"); for _=1,20 do g.tick(0.05) end; g.unhold()
+    check(g.nav.cursor[3]<=50.001,"the cursor stays within the camera's reach: "..g.nav.cursor[3])
+    local edge=false; for _,line in ipairs(g.spoken) do if line=="Edge of the camera's reach" then edge=true end end
+    check(edge,"meeting the edge is said")
+    g.hold("E"); for _=1,10 do g.tick(0.05) end; g.unhold()
+    check(yaw and yaw>10 and math.abs(yaw-g.nav.facing)<0.001,"E turns the camera with the listener: "..tostring(yaw))
+    g.key("C",1)
+    g.tick(0.05)
+    check(g.nav.facing==0 and yaw==0,"Shift+C faces north again")
+    g.nav.config.cameraFollows=false
+    local before=#writes
+    g.nav.cursor={0,0,80}; g.tick(0.1)
+    check(#writes==before+1 and writes[#writes][3]==0 and yaw==0,"turned off, the camera is given back onto the character once")
+    g.tick(0.1)
+    check(#writes==before+1,"off, the camera is left alone")
+end
+-- Walking, the cursor follows the character until the player moves it: Home onto an object
+-- during the walk keeps it there (the walk goes on); the camera is not taken back to the feet.
+do
+    local g=fixture()
+    local me={context="A/player",id="me",position={0,0,0},entity="player",name="Player",combat=false}
+    g.actor(me)
+    g.host.cameraTo=function() return true end
+    g.tick(0.1)
+    g.nav.cursor={20,0,0}; g.key("BACKSPACE")
+    for i=1,10 do me.position={i*0.3,0,0}; g.tick(0.05) end
+    check(math.abs(g.nav.cursor[1]-me.position[1])<0.001,"the cursor follows the walking character: "..g.nav.cursor[1])
+    g.key("PAGEDOWN"); g.key("HOME")
+    check((g.spoken[#g.spoken] or ""):find("^Cursor on Door"),"Home puts the cursor on the door: "..tostring(g.spoken[#g.spoken]))
+    for i=11,20 do me.position={i*0.3,0,0}; g.tick(0.05) end
+    check(g.nav.cursor[1]==0 and g.nav.cursor[3]==2,"the cursor stays where Home put it while the walk goes on: "..g.nav.cursor[1]..","..g.nav.cursor[3])
+end
+-- The game brings its camera onto the character itself (a way out that moved the party 127 m,
+-- heard 2026-12-21): the cursor comes home there, as the game's camera does for a sighted
+-- player, instead of being written back to where it was. A destination the game moved anywhere
+-- else is still written back.
+do
+    local g=fixture()
+    local me={context="A/player",id="me",position={0,0,0},entity="player",name="Player",combat=false}
+    g.actor(me)
+    local writes={}
+    g.host.cameraTo=function(p) writes[#writes+1]={p[1],p[2],p[3]}; return true end
+    local state={destination={20,0,0},inControl=true}
+    g.host.cameraState=function() return state end
+    g.tick(0.1)
+    g.nav.cursor={20,0,0}; g.tick(0.1)
+    check(writes[#writes][1]==20,"the cursor is written as the camera's spot")
+    state={destination={5,0,40},inControl=true}
+    for _=1,12 do g.tick(0.05) end
+    check(writes[#writes][1]==20 and g.nav.cursor[1]==20,"a destination the game moved elsewhere is written back")
+    me.position={130,0,0}
+    state={destination={130,0,0},inControl=false}
+    for _=1,12 do g.tick(0.05) end
+    check(g.nav.cursor[1]==130 and writes[#writes][1]==130,
+        "the game's camera brought onto the character brings the cursor home: "..g.nav.cursor[1]..", written "..writes[#writes][1])
+end
+-- Navigation focus off (Ctrl+Shift+A) or the layer stopped: the camera is given back once,
+-- onto the character, and not written again while the game's keys move it.
+do
+    local g=fixture()
+    local writes={}
+    g.host.cameraTo=function(p,back) writes[#writes+1]={p[1],p[2],p[3],back=back}; return true end
+    g.host.cameraState=function() return {destination={30,0,30},inControl=true} end
+    g.tick(0.1)
+    g.nav.cursor={0,0,10}; g.tick(0.1)
+    local before=#writes
+    g.key("A",3)
+    for _=1,40 do g.tick(0.05) end
+    check(#writes==before+1 and writes[#writes].back==true and writes[#writes][3]==0,
+        "focus off gives the camera back onto the character once: "..(#writes-before).." writes")
+    g.key("A",3); g.tick(0.1)
+    before=#writes
+    g.nav.stop()
+    check(#writes==before+1 and writes[#writes].back==true,"stopping the layer gives the camera back")
+end
 -- The game refuses a move order 236 m into unexplored ground (live 2026-11-30): the guide orders
 -- the farthest point of the game's route it accepts, goes on from each leg's end, and Shift+Delete
 -- stops it with an order at the character's feet.
