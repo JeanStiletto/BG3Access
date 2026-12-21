@@ -201,8 +201,15 @@ function M.new(host)
         -- while it lasts.
         local portraits = widgets.PlayerPortraits
         local data = portraits and path(ui, ui.read(portraits, "DataContext"), "Data")
-        local players = data and tonumber(path(ui, data, "Players.Count"))
-        local localPlayers = data and tonumber(path(ui, data, "LocalPlayers.Count"))
+        -- Counted by their length: a Noesis collection has no Count the graph's read can ask for
+        -- ("number expected, got string", which ended the whole pass, 625 times in a session of
+        -- 2026-12-21); its length is its size (one ls.LocalPlayer, logged the same day).
+        local function size(collection)
+            local ok, n = pcall(function() return #collection end)
+            return ok and tonumber(n) or nil
+        end
+        local players = data and size(path(ui, data, "Players"))
+        local localPlayers = data and size(path(ui, data, "LocalPlayers"))
         local others = players == nil or localPlayers == nil or players ~= localPlayers
         local walked, failed = true, nil
         if portraits and others then

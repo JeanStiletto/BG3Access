@@ -356,10 +356,16 @@ do
     check(unreadLogged == 1, "the unread portraits are logged once while it lasts: " .. unreadLogged)
     banner.children = {}
     -- Alone, the game shows no ear (its LocalPlayers.Count equals Players.Count), and the
-    -- portraits are not walked at all.
+    -- portraits are not walked at all. The two are Noesis collections, as the game hands them:
+    -- a named field raises, the length is the size (2026-12-21).
+    local function collection(size)
+        return setmetatable({}, { __len = function() return size end, __index = function(_, key)
+            if type(key) ~= "number" then error("bad argument #2 to '__index' (number expected, got string)") end
+        end })
+    end
     local function counts(players, here)
         portraits.props.DataContext = node("VMPlayerPortraits", { Data = node("VMData", {
-            Players = node("Collection", { Count = players }), LocalPlayers = node("Collection", { Count = here }) }) })
+            Players = collection(players), LocalPlayers = collection(here) }) })
     end
     counts(1, 1)
     count = #spoken
