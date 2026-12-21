@@ -192,9 +192,21 @@ function M.new(host)
         end
         -- Another player's conversation, as its portrait shows it: "Gale is talking to someone.
         -- Ctrl+Shift+L listens in."
+        --
+        -- Only while players on other computers are in the game: the ear shows only then (its
+        -- trigger in DataTemplates_k.xaml compares the widget's Data.LocalPlayers.Count with
+        -- Data.Players.Count), and unreadable counts walk anyway. With a pcall of its own, so a
+        -- tree past the walk's limit costs only this line, not the whole pass with its toasts,
+        -- barks and tutorial texts (blindadventurer, review of #11, 2026-12-21); logged once
+        -- while it lasts.
         local portraits = widgets.PlayerPortraits
-        if portraits then
-            ui.walk(portraits, function(object)
+        local data = portraits and path(ui, ui.read(portraits, "DataContext"), "Data")
+        local players = data and tonumber(path(ui, data, "Players.Count"))
+        local localPlayers = data and tonumber(path(ui, data, "LocalPlayers.Count"))
+        local others = players == nil or localPlayers == nil or players ~= localPlayers
+        local walked, failed = true, nil
+        if portraits and others then
+            walked, failed = pcall(ui.walk, portraits, function(object)
                 if ui.read(object, "Name") ~= M.LISTEN then return end
                 local character = ui.read(object, "DataContext")
                 local name = character and (ui.text(ui.read(character, "Name")) or (host.nameOf and host.nameOf(ui.read(character, "EntityUUID"))))
@@ -204,6 +216,8 @@ function M.new(host)
                 return true
             end, 8000, 64)
         end
+        if not walked and not N.portraitsUnread then host.log("[notices] the portraits cannot be looked through for another player's talk: " .. tostring(failed)) end
+        N.portraitsUnread = not walked
         local widget = widgets[M.WIDGET]
         if widget then
             ui.walk(widget, function(object)

@@ -342,7 +342,36 @@ do
     result, why = Notices.listenIn()
     check(result == false and why == "unread" and traced[#traced]:find("limit", 1, true),
         "a walk that cannot finish is logged and is not 'nobody is talking': " .. tostring(why))
+    -- In the notices pass the same crowd costs only the ear: a toast beside it is still said,
+    -- and the walk's failure is logged once (review of #11, 2026-12-21).
+    local loggedBefore = #logged
+    banner.children = { text("Quest updated"), text("Find the hidden door") }
+    pass()
+    check(last():find("Find the hidden door", 1, true), "portraits past the walk's limit silence no other notice: " .. last())
+    pass()
+    local unreadLogged = 0
+    for i = loggedBefore + 1, #logged do
+        if tostring(logged[i]):find("portraits cannot be looked through", 1, true) then unreadLogged = unreadLogged + 1 end
+    end
+    check(unreadLogged == 1, "the unread portraits are logged once while it lasts: " .. unreadLogged)
+    banner.children = {}
+    -- Alone, the game shows no ear (its LocalPlayers.Count equals Players.Count), and the
+    -- portraits are not walked at all.
+    local function counts(players, here)
+        portraits.props.DataContext = node("VMPlayerPortraits", { Data = node("VMData", {
+            Players = node("Collection", { Count = players }), LocalPlayers = node("Collection", { Count = here }) }) })
+    end
+    counts(1, 1)
+    count = #spoken
+    pass()
+    check(#spoken == count, "a single player's portraits are not walked, past the limit or not")
     portraits.children = ears
+    pass()
+    check(#spoken == count, "alone, no other player's conversation is looked for")
+    counts(2, 1)
+    pass()
+    check(last() == "Gale is talking to someone. Ctrl+Shift+L listens in.", "with a player on another computer it is: " .. last())
+    portraits.props.DataContext = nil
     -- Only the portraits are searched: an ear elsewhere is not a conversation shown there.
     canvas.children[#canvas.children] = node("ls.UIWidget", { Name = "Elsewhere" }, { ear })
     check(Notices.listenIn() == nil, "with no conversation shown there is nothing to join")
