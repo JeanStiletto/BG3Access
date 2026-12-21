@@ -401,18 +401,23 @@ function M.new(host,keys,audio,combat,field,minigames)
     -- One target of a quest: its name, what the story wants done with it, the game's route
     -- and where it is. A story item in a chest or on a body arrives as that chest or body to
     -- search (a11y-world-host), so what lies inside is never said.
-    local function targetText(t)
+    -- named: the target's name was said already (the quest's own, as many map pins carry it).
+    local function targetText(t,named)
         -- A target on another level (goal 4): where it is, then the way: a found shrine to
         -- travel to (no route here), or the way out toward it.
         if t.otherLevel then
             local where=t.area and F("QuestOtherAreaNamed", "target in %s", t.area) or T("QuestOtherArea", "target in another area")
-            if t.travel then return where..", "..t.name end
-            return where..", "..t.name..routeText(t)..", "..spatial(t.position)
+            if t.travel then return named and where or where..", "..t.name end
+            return (named and where or where..", "..t.name)..routeText(t)..", "..spatial(t.position)
         end
-        local text=t.name
-        if t.storyTarget then text=text..", "..T("h489da407g8c63g442bgb59dg4f13763ceedd", "story item") end
-        if t.act then text=text..", "..T("QuestAct"..t.act, t.act) end
-        return text..routeText(t)..", "..spatial(t.position)
+        local parts={}
+        if not named then parts[1]=t.name end
+        if t.storyTarget then parts[#parts+1]=T("h489da407g8c63g442bgb59dg4f13763ceedd", "story item") end
+        if t.act then parts[#parts+1]=T("QuestAct"..t.act, t.act) end
+        local route=routeText(t):gsub("^, ","")
+        if route~="" then parts[#parts+1]=route end
+        parts[#parts+1]=spatial(t.position)
+        return table.concat(parts,", ")
     end
     -- What a quest with no target here says (goal 5): the fight first, then the map.
     local function noTargetText(item)
@@ -427,10 +432,15 @@ function M.new(host,keys,audio,combat,field,minigames)
         if item.followed then text=T("QuestFollowedMark", "followed")..", "..text end
         if item.objective then text=text..", "..item.objective end
         local t,i=activeTarget(item)
+        -- A title that ends its own sentence ("Rette Volo.") takes no second full stop.
+        text=text..(text:find("[%.!?]$") and " " or ". ")
         if t then
-            text=text..". "..(t.explore and (T("QuestNoMapTarget", "No target on the map")..", ") or "")..targetText(t)
+            -- A pin named as the quest ("Suche das Nachtlied." twice) is not named again.
+            local function bare(s) return tostring(s or ""):gsub("[%s%.!?]+$","") end
+            local named=bare(t.name)==bare(item.name)
+            text=text..(t.explore and (T("QuestNoMapTarget", "No target on the map")..", ") or "")..targetText(t,named)
             if #item.targets>1 then text=text..", "..F("TargetOf", "target %s of %s", i, #item.targets) end
-        else text=text..". "..noTargetText(item) end
+        else text=text..noTargetText(item) end
         if index then text=text..", "..F("PositionOf", "%s of %s", index, count) end
         speak(lead(prefix,text))
         if t and not n.map then n.audio.review(t,n) end

@@ -200,6 +200,21 @@ check(questNear==3 and quest.acted[1] and quest.acted[1].move and quest.acted[1]
 quest.host.path=function() return {reached=false} end
 quest.key("PAGEDOWN")
 check((quest.spoken[#quest.spoken] or ""):find("no route",1,true),"an unreachable quest target says so: "..tostring(quest.spoken[#quest.spoken]))
+-- A pin named as its quest is not named twice, and a title that ends its own sentence takes no
+-- second full stop ("Suche das Nachtlied.. Suche das Nachtlied.", heard 2026-12-21).
+do
+    local same=fixture()
+    local pin={id="quest/song",name="Find the Nightsong.",kind="quests",marker=true,questMarker=true,position={9,6,0},visible=true}
+    same.items[#same.items+1]={id="questrow/song",questRow=true,name="Find the Nightsong.",kind="quests",
+        marker=true,visible=true,position={9,6,0},targets={pin}}
+    local resolve=same.host.resolve
+    same.host.resolve=function(id) if id==pin.id then return pin end return resolve(id) end
+    same.host.path=function() return {reached=true,cost=12,destination={8,6,0}} end
+    same.key("PAGEDOWN",2)
+    local line=same.spoken[#same.spoken] or ""
+    check(line:find("^Quest targets, Find the Nightsong%. route 12%.0 metres") and not line:find("Nightsong.*Nightsong")
+        and not line:find("%.%."),"a pin named as its quest says the name once: "..line)
+end
 -- Category switching: the name and the first object in one utterance; empty ones passed over.
 local cats=fixture()
 local function said() return cats.spoken[#cats.spoken] or "" end
