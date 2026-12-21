@@ -324,8 +324,8 @@ Appuyez de nouveau pour le suivant ; ajoutez Maj pour le précédent.
 - Ctrl+Maj+L : dans une partie multijoueur, écouter la conversation d'un autre joueur. Quand
   une conversation commence, le mod dit qui parle et donne cette touche.
 - Ctrl+Maj+B : poser un repère à l'emplacement du curseur. Avec un repère sélectionné dans le
-  scanner, le supprimer. Les repères sont gardés pour chaque zone, d'une sauvegarde à l'autre et
-  après un redémarrage.
+  scanner, le supprimer. Les repères sont gardés pour chaque zone dans la sauvegarde : une
+  sauvegarde plus ancienne a les repères qu'elle avait alors.
 
 La quantité d'informations que donne l'aide aux quêtes est un réglage (Aide aux quêtes) : de
 seulement ce qu'un joueur voyant voit sur la carte, jusqu'à un guide complet. Elle ne nomme

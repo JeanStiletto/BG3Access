@@ -327,10 +327,15 @@ do
     Ext.Events = nil
 end
 
--- The old files on this computer go into the first save loaded after the update, once.
+-- The old files on this computer go into the first save loaded of each playthrough, once: its
+-- own avatar's files and the ones every save showed, never another avatar's, never the retired
+-- quest_state.json (review of #11, 2026-12-21).
 local files = {}
 local said = {}
 _G.A11y = { say = function(text) said[#said + 1] = text end }
+local avatar = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+local other = "11111111-2222-3333-4444-555555555555"
+local party = { avatar }
 -- The server's Ext is made anew with each load; the computer's files stay.
 local function installIO() Ext.IO = { LoadFile = function(path) return files[path] end,
     SaveFile = function(path, body) files[path] = body; return true end,
@@ -341,9 +346,16 @@ local function installIO() Ext.IO = { LoadFile = function(path) return files[pat
             if name then out[#out + 1] = name end
         end
         return out
-    end } end
+    end }
+    Ext.Entity = { GetAllEntitiesWithComponent = function(name)
+        check(name == "Avatar", "the playthrough is read from the Avatar component")
+        local out = {}
+        for i, id in ipairs(party) do out[i] = { Uuid = { EntityUuid = id } } end
+        return out
+    end }
+end
 local function json(t) return encode(t) end
-local avatar = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+local function flag() return files["A11y/knowledge-imported.json"] and decode(files["A11y/knowledge-imported.json"]) end
 files["A11y/world-navigation.json"] = json({ wallTones = "changes" })
 files["A11y/marks-WLD_A.json"] = json({ next = 3, rows = { { id = "mark/1", name = "Mark 1", position = { 1, 0, 1 } },
     { id = "mark/2", name = "Mark 2, chest", position = { 2, 0, 2 } } } })
@@ -352,7 +364,10 @@ files["A11y/seen-" .. avatar .. ".json"] = json({ rows = { ["door-1"] = true, tr
     levels = { WLD_A = true }, places = { ["WLD_A/1"] = true }, regions = { ["WLD_A/2"] = true } })
 files["A11y/quests-" .. avatar .. ".json"] = json({ last = "TUT_Escape",
     quests = { TUT_Escape = { title = "Escape", tasks = { { handle = "hold" } } } } })
-files["A11y/quest_state.json"] = json({ quests = { ORI_Old = { title = "Old", tasks = {} } } })
+files["A11y/seen-" .. other .. ".json"] = json({ rows = { ["mind-flayer-colony"] = true }, levels = { WLD_Colony = true } })
+files["A11y/quests-" .. other .. ".json"] = json({ last = "ORI_Colony", quests = { ORI_Colony = { title = "Colony", tasks = {} } } })
+files["A11y/way-back-" .. other .. ".json"] = json({ WLD_Colony = { ["5"] = { row = 1, source = { 0, 0, 0 } } } })
+files["A11y/quest_state.json"] = json({ last = "ORI_Old", quests = { ORI_Old = { title = "Old", tasks = {} } } })
 files["A11y/quest-follow.json"] = json({ quests = { TUT_Escape = true } })
 files["A11y/way-back.json"] = json({ WLD_B = { row = 4, region = 7, source = { 1, 2, 3 } } })
 files["A11y/way-back-" .. avatar .. ".json"] = json({ WLD_A = { ["2"] = { row = 9, source = { 4, 5, 6 } } } })
@@ -365,38 +380,60 @@ me = newClient(131072)
 talk(me, function() me.hello() end)
 check(next(me.get("seen")) == nil and next(me.get("marks")) == nil and #said == 0
     and files["A11y/knowledge-imported.json"] == nil, "a guest copies nothing, says nothing and leaves the import for later")
--- The save already knows door-1 differently, and its own last quest.
+Ext.Net.IsHost = function() return true end
+-- A load still building the party has no avatar: nothing is copied yet, and it is asked again.
 loadSave({ seen = { ["door-1"] = "saved" }, quests = { last = "ORI_Gale", quests = { TUT_Escape = { title = "Escape", tasks = { { handle = "hsave" } } } } } })
 installIO()
+party = {}
 me = newClient(65536)
 talk(me, function() me.hello() end)
+check(next(me.get("marks")) == nil and files["A11y/knowledge-imported.json"] == nil, "with no avatar yet nothing is copied")
+party = { avatar, "ffffffff-0000-0000-0000-000000000000" }
+clock = clock + 2000
+talk(me, function() me.tick() end)
 local held = save.A11yKnowledge
-check(held.marks.WLD_A.rows["mark/1-old"] and held.marks.WLD_A.rows["mark/2-old"].name == "Mark 2, chest"
-    and held.marks.WLD_A.rows["mark/2-old"].number == 2, "old marks are copied into the save, each its own row")
+check(held.marks and held.marks.WLD_A.rows["mark/1-old"] and held.marks.WLD_A.rows["mark/2-old"].name == "Mark 2, chest"
+    and held.marks.WLD_A.rows["mark/2-old"].number == 2, "once the avatar is known, old marks are copied into the save, each its own row")
 check(held.objects.WLD_A.rows["door-9"].name == "Door" and held.seen.trader == true and held.levels.WLD_A
     and held.places["WLD_A/1"] and held.regions["WLD_A/2"], "old objects, sights, levels, places and islands are copied")
-check(held.quests.quests.ORI_Old and held.follow.TUT_Escape and held.explored.anchor1
+check(held.follow.TUT_Escape and held.explored.anchor1
     and held.wayBack.WLD_B["7"].row == 4 and held.wayBack.WLD_A["2"].row == 9,
-    "old quests, followed quests, explored anchors and both kinds of way back are copied")
+    "followed quests, explored anchors and both kinds of way back are copied")
+check(held.seen["mind-flayer-colony"] == nil and held.levels.WLD_Colony == nil and held.wayBack.WLD_Colony == nil
+    and held.quests.quests.ORI_Colony == nil, "another playthrough's sights, levels, way back and quests are not copied")
+check(held.quests.quests.ORI_Old == nil and held.quests.last == "ORI_Gale", "the retired quest_state.json is never read")
 check(held.seen["door-1"] == "saved" and held.quests.last == "ORI_Gale" and held.quests.quests.TUT_Escape.tasks[1].handle == "hsave",
     "what the save already holds wins over the old files")
 check(me.get("marks", "WLD_A", "rows")["mark/1-old"] and me.get("seen").trader, "the player's own copy holds them too")
-check(files["A11y/knowledge-imported.json"] and #said == 1 and said[1] == "Memory from before the update copied into this save",
-    "the import is marked done on this computer and said once")
+check(flag() and flag().avatars[avatar] and flag().avatars[other] == nil and #said == 1
+    and said[1] == "Memory from before the update copied into this save", "the import is marked done for this avatar and said once")
 check(files["A11y/marks-WLD_A.json"] ~= nil, "the old files are left in place")
--- Another save afterwards takes nothing.
+-- Another save of the same playthrough afterwards takes nothing.
 loadSave(nil)
 installIO()
+party = { avatar }
 me = newClient(65536)
 talk(me, function() me.hello() end)
-check(next(me.get("seen")) == nil and next(me.get("marks")) == nil and #said == 1, "the flag keeps a second save from taking them")
+check(next(me.get("seen")) == nil and next(me.get("marks")) == nil and #said == 1, "the flag keeps a second save of the playthrough from taking them")
+-- The other playthrough's first save takes its own files, and the ones every save showed.
+loadSave(nil)
+installIO()
+party = { other }
+me = newClient(65536)
+talk(me, function() me.hello() end)
+held = save.A11yKnowledge
+check(held.seen["mind-flayer-colony"] and held.levels.WLD_Colony and held.wayBack.WLD_Colony["5"].row == 1
+    and held.quests.last == "ORI_Colony" and held.marks.WLD_A.rows["mark/1-old"], "another playthrough takes its own files later, and the shared ones")
+check(held.seen.trader == nil and held.wayBack.WLD_A == nil and held.quests.quests.TUT_Escape == nil and held.quests.quests.ORI_Old == nil,
+    "and none of the first playthrough's")
+check(flag().avatars[avatar] and flag().avatars[other] and #said == 2, "both avatars are in the flag, each said once")
 -- A computer with nothing to bring: nothing said, and done.
 files = {}
 loadSave(nil)
 installIO()
 me = newClient(65536)
 talk(me, function() me.hello() end)
-check(#said == 1 and files["A11y/knowledge-imported.json"], "with no old files nothing is said, and the import is marked done")
-Ext.IO, _G.A11y = nil, nil
+check(#said == 2 and flag().avatars[other], "with no old files nothing is said, and the import is marked done")
+Ext.IO, Ext.Entity, _G.A11y = nil, nil, nil
 
 print("Knowledge: " .. checks .. " save store checks passed")

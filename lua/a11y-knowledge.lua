@@ -235,7 +235,8 @@ function M.onMessage(payload)
         for _, entry in ipairs(entries(M.sinceHello)) do apply(M.data, entry.path, entry.value) end
         M.sinceHello = queue()
         M.ready, M.asked = true, 0
-        if not M.importChecked then M.importChecked = true; soft(M.importOld) end
+        M.importAsk, M.importTriedAt = true, nil
+        M.importTick()
     elseif msg.cmd == "again" and msg.token == M.token then
         -- The server does not know this player (its Lua began again, 2026-12-20): the batch it
         -- refused comes back, goes first, and is sent again once the store has come anew.
@@ -258,17 +259,26 @@ function M.onMessage(payload)
     end
 end
 
--- The old files, copied once into a save (2026-12-20) ----------------------------------------
+-- The old files, copied once into each playthrough's save (2026-12-20) -----------------------
 -- Until this change every memory was a file in Script Extender/A11y on the player's computer.
--- So an update does not start everyone from nothing, the first save loaded after it takes them
--- in, once per computer: the user's decision, on the assumption that nobody has several
--- playthroughs yet, so every file is taken whatever avatar or level it was kept for. What the
--- save already holds wins. The files stay where they are, never read again once
--- knowledge-imported.json says they were sent; that flag keeps a second save from taking them
--- too. This exists for the update that brings the change, and can be deleted a couple of
--- releases later, with its call in onMessage and in flush.
+-- So an update does not start everyone from nothing, the old files are copied into the save:
+-- the first save loaded of each playthrough takes them in, once. A playthrough is the party's
+-- avatar, as the old files were named (A11y/seen-<avatar>.json, quests-<avatar>,
+-- way-back-<avatar>; the lowest UUID with the game's Avatar component): a save takes only its
+-- own avatar's files, never another playthrough's. The first version copied every avatar's
+-- files into whichever save loaded first, once per computer, so that save took another game's
+-- sights, levels and last quest, and every later playthrough started empty (blindadventurer,
+-- review of #11, 2026-12-21). The files kept per level or for the whole computer (the marks,
+-- the remembered objects, the followed quests, the explored anchors, the oldest way-back.json)
+-- were shown in every save before the update, so every playthrough takes them in. The retired
+-- A11y/quest_state.json is never read: main stopped reading it on 2026-12-13, because it spoke
+-- a quest of another save. What the save already holds wins. The files stay where they are;
+-- knowledge-imported.json lists the avatars that took them. This exists for the update that
+-- brings the change, and can be deleted a couple of releases later, with its call in onMessage,
+-- tick and flush.
 M.IMPORT_FLAG = "A11y/knowledge-imported.json"
-local OLD_FIXED = { "quest_state.json", "quest-follow.json", "way-back.json", "explored.json" }
+M.IMPORT_TRY_MS = 1000   -- while a load has no avatar yet, asked again this often
+local OLD_FIXED = { "quest-follow.json", "way-back.json", "explored.json" }
 local function readOld(name)
     local body = soft(function() return Ext.IO.LoadFile("A11y/" .. name) end)
     if type(body) ~= "string" or body == "" then return nil end
@@ -296,8 +306,21 @@ local function heldAt(path)
     end
     return t
 end
---- Every old file as entries of the store, counted by kind.
-function M.oldEntries()
+--- The playthrough's key, as the old files were named: the lowest UUID carrying the game's
+--- Avatar component, or nil while a load is still building the party.
+function M.avatarKey()
+    local ids = {}
+    local found = soft(function() return Ext.Entity.GetAllEntitiesWithComponent("Avatar") end)
+    for _, e in ipairs(type(found) == "table" and found or {}) do
+        local id = soft(function() return e.Uuid.EntityUuid end)
+        if id ~= nil then ids[#ids + 1] = tostring(id) end
+    end
+    table.sort(ids)
+    return ids[1]
+end
+--- Every old file of this avatar, and the ones kept for every save, as entries of the store,
+--- counted by kind.
+function M.oldEntries(avatar)
     local out = {}
     local function add(kind, path, value)
         if value == nil or not validPath(path) then return end
@@ -312,10 +335,14 @@ function M.oldEntries()
         local level = name:match("^marks%-(.+)%.json$")
         local seenOf = name:match("^seen%-(.+)%.json$")
         local wayOf = name:match("^way%-back%-(.+)%.json$")
-        local quests = name == "quest_state.json" or name:match("^quests%-.+%.json$") ~= nil
+        local questsOf = name:match("^quests%-(.+)%.json$")
+        local isAvatar = seenOf and seenOf:match("^%x+%-%x+%-%x+%-%x+%-%x+$") ~= nil
+        -- Another playthrough's files are not this save's.
+        local mine = (questsOf == nil or questsOf == avatar) and (wayOf == nil or wayOf == avatar)
+            and (not isAvatar or seenOf == avatar)
         -- Only the memory's own files are read; settings and logs beside them are not.
-        local ours = level or seenOf or wayOf or quests or name == "quest-follow.json" or name == "way-back.json"
-            or name == "explored.json"
+        local ours = mine and (level or seenOf or wayOf or questsOf or name == "quest-follow.json"
+            or name == "way-back.json" or name == "explored.json")
         local t = ours and readOld(name) or nil
         if t then files = files + 1 end
         if not t then
@@ -328,7 +355,7 @@ function M.oldEntries()
                     add("marks", { "marks", level, "rows", id }, { id = id, number = number, name = row.name, position = row.position })
                 end
             end
-        elseif seenOf and seenOf:match("^%x+%-%x+%-%x+%-%x+%-%x+$") then
+        elseif isAvatar then
             -- Per avatar: everything in sight, the levels, places and islands stood in.
             keys("seen", "seen", t.rows); keys("levels", "levels", t.levels)
             keys("places", "places", t.places); keys("regions", "regions", t.regions)
@@ -337,7 +364,7 @@ function M.oldEntries()
             for id, row in pairs(type(t.rows) == "table" and t.rows or {}) do
                 if type(row) == "table" then add("objects", { "objects", seenOf, "rows", tostring(id) }, row) end
             end
-        elseif quests then
+        elseif questsOf then
             for key, entry in pairs(type(t.quests) == "table" and t.quests or {}) do
                 if type(entry) == "table" then add("quests", { "quests", "quests", tostring(key) }, entry) end
             end
@@ -369,17 +396,32 @@ end
 -- Only the host's computer copies: a guest's files were kept in the guest's own games, never in
 -- the save the host has loaded (review of the multiplayer branch, 2026-12-20). A guest's files
 -- stay unread and unflagged, for the guest's own next game as host or alone.
+local function importFlag()
+    local body = soft(function() return Ext.IO.LoadFile(M.IMPORT_FLAG) end)
+    local t = type(body) == "string" and body ~= "" and soft(function() return Ext.Json.Parse(body) end)
+    -- The first version's flag ({entries, kinds}, once per computer) names no avatar.
+    local avatars = type(t) == "table" and type(t.avatars) == "table" and t.avatars or {}
+    return { avatars = avatars }
+end
+--- Copy this playthrough's old files into the save, if its avatar has not taken them yet.
+--- Answers true once settled for this load (copied, already taken, or a guest), false while the
+--- avatar or the folder cannot be read yet, to be asked again.
 function M.importOld()
     local host = soft(function() return Ext.Net.IsHost() end)
     if host == false then
         say("the old files on this computer are not copied: this computer is a guest in another player's game")
-        return false
+        return true
     end
-    local flag = soft(function() return Ext.IO.LoadFile(M.IMPORT_FLAG) end)
-    if type(flag) == "string" and flag ~= "" then return false end
-    local list, files = M.oldEntries()
+    local avatar = M.avatarKey()
+    if avatar == nil then return false end
+    -- Taken already, or on its way (a store asked again while the copy is being sent).
+    if importFlag().avatars[avatar] ~= nil or (M.importWaiting and M.importAvatar == avatar) then return true end
+    local list, files = M.oldEntries(avatar)
     if list == nil then
-        warn("the folder A11y cannot be listed (Ext.IO.FindFiles); the old files are not copied, and are offered again next load")
+        if not M.importListWarned then
+            M.importListWarned = true
+            warn("the folder A11y cannot be listed (Ext.IO.FindFiles); the old files are not copied yet, and are asked for again")
+        end
         return false
     end
     local counts, total = {}, 0
@@ -389,33 +431,42 @@ function M.importOld()
             total = total + 1
         end
     end
-    M.importCounts, M.importTotal, M.importWaiting = counts, total, true
+    M.importAvatar, M.importCounts, M.importTotal, M.importWaiting = avatar, counts, total, true
     local parts = {}
     for kind, n in pairs(counts) do parts[#parts + 1] = kind .. " " .. n end
     table.sort(parts)
-    say("the old files on this computer: " .. files .. " read, " .. total .. " entries copied into this save"
-        .. (#parts > 0 and (" (" .. table.concat(parts, ", ") .. ")") or ""))
+    say("the old files on this computer for avatar " .. avatar .. ": " .. files .. " read, " .. total
+        .. " entries copied into this save" .. (#parts > 0 and (" (" .. table.concat(parts, ", ") .. ")") or ""))
     M.flush(true)
     -- Nothing to send (no old files, or the save held all of it): done at once.
     if M.importWaiting and M.pending.live == 0 then M.importSent() end
     return true
 end
---- The import's entries are sent: the flag is written, and the player told once.
+--- The import's entries are sent: the avatar is written into the flag, and the player told once.
 function M.importSent()
     M.importWaiting = false
-    local written = soft(function()
-        return Ext.IO.SaveFile(M.IMPORT_FLAG, Ext.Json.Stringify({ entries = M.importTotal or 0, kinds = M.importCounts or {} }))
-    end)
-    if written == false or written == nil then warn("the flag " .. M.IMPORT_FLAG .. " could not be written; the old files will be offered to the next save too") end
+    local flag = importFlag()
+    flag.avatars[M.importAvatar or "?"] = { entries = M.importTotal or 0, kinds = M.importCounts or {} }
+    local written = soft(function() return Ext.IO.SaveFile(M.IMPORT_FLAG, Ext.Json.Stringify(flag)) end)
+    if written == false or written == nil then warn("the flag " .. M.IMPORT_FLAG .. " could not be written; the old files will be offered to this playthrough's next save too") end
     if (M.importTotal or 0) > 0 then
         local text = (_G.Lang and _G.Lang.t("KnowledgeImported", "Memory from before the update copied into this save"))
             or "Memory from before the update copied into this save"
         soft(function() _G.A11y.say(text, false) end)
     end
 end
+-- Asked after each store that arrives, until this load's avatar can be read.
+function M.importTick()
+    if not M.importAsk or not M.ready then return end
+    local now = clock()
+    if M.importTriedAt and now - M.importTriedAt < M.IMPORT_TRY_MS then return end
+    M.importTriedAt = now
+    if soft(M.importOld) ~= false then M.importAsk = false end
+end
 
 function M.tick()
     M.flush()
+    M.importTick()
     if not M.ready then
         local wait = M.asked >= M.HELLO_TRIES and M.HELLO_SLOW_MS or M.HELLO_MS
         if not M.helloAt or clock() - M.helloAt >= wait then M.hello() end

@@ -286,7 +286,7 @@ the next one; add Shift for the previous one.
 - Ctrl+Shift+L: in a multiplayer game, listen in on another player's conversation. When one
   begins the mod says who is talking and this key.
 - Ctrl+Shift+B: put a mark where the cursor is. With a mark selected in the scanner, remove it.
-  Marks stay for each area across saves and restarts.
+  Marks are kept for each area in the save: an earlier save has the marks it had then.
 
 How much the quest helper tells you is a setting (Quest helper), from only what a sighted
 player sees on the map to a full guide. It never names what is to come.

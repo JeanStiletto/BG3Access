@@ -301,7 +301,8 @@ ponownie, żeby przejść do następnej pozycji; z Shiftem do poprzedniej.
 - Ctrl+Shift+L: w grze wieloosobowej przysłuchiwanie się rozmowie innego gracza. Gdy rozmowa
   się zaczyna, mod mówi, kto rozmawia, i podaje ten klawisz.
 - Ctrl+Shift+B: postawienie znacznika w miejscu kursora. Gdy w skanerze wybrany jest znacznik,
-  usuwa go. Znaczniki zostają dla każdego obszaru między zapisami i ponownymi uruchomieniami.
+  usuwa go. Znaczniki są przechowywane dla każdego obszaru w zapisie: wcześniejszy zapis ma te
+  znaczniki, które miał wtedy.
 
 To, ile mówi pomocnik zadań, jest ustawieniem (Pomocnik zadań): od tego, co widzący gracz widzi
 na mapie, po pełnego przewodnika. Nigdy nie zdradza tego, co dopiero nadejdzie.
