@@ -1287,4 +1287,5 @@
   <content contentuid="BG3AccessGlossaryTransmutation" version="1">Planowane miejsce: przygotowany czar szkoły przemian sięga wroga</content>
   <content contentuid="BG3AccessArrivedNotInSight" version="1">Na miejscu; [1] nie jest w zasięgu wzroku</content>
   <content contentuid="BG3AccessKeysPadAUse" version="1">A, podejdź i użyj: po kroku skanera jego obiekt, w przeciwnym razie cel gry</content>
+  <content contentuid="BG3AccessWalkNotStarted" version="1">Marsz się nie rozpoczął</content>
 </contentList>

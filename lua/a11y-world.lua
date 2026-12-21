@@ -875,7 +875,10 @@ function M.new(host,keys,audio,combat,field)
             route,hopLeft=hop,left
             ground=hop.destination
         end
-        if (fresh or near) and not hopLeft then ground=route.destination end
+        -- The end of the game's own route, for the cursor's spot too: the cursor's point can lie
+        -- above the walkable ground (live 2026-12-19: 0.5 m over a plank, the game took the order
+        -- and the character never moved, twice; every walk to a point of the route went).
+        if not hopLeft and (fresh or near or route.reached and route.destination) then ground=route.destination or ground end
         if not ground then what.route="noRoute"; journal("walk",what); speak(T("NoPathToCursor", "No path to cursor")); return end
         -- In a fight the move is the game's own click on the ground (host.combatMove): the
         -- controller order is refused there. The ground is the end of the game's own route.
@@ -915,9 +918,9 @@ function M.new(host,keys,audio,combat,field)
             end
         end
         if ok and hopLeft then speak(F("MovingToward", "Moving toward it; %s left after this", length(hopLeft))..onWay)
-        elseif ok and route.approach then
+        elseif ok and route.approach and distance(ground,aim)>1 then
             speak(F("MovingNearTarget", "Moving to the nearest reachable spot, %s from the target",
-                length(distance(ground,fresh and fresh.position or ground)))..onWay)
+                length(distance(ground,aim)))..onWay)
         else speak(ok and (T("Moving", "Moving")..onWay) or (reason or T("MovementUnavailable", "Movement unavailable"))) end
         release()
     end
@@ -1030,6 +1033,8 @@ function M.new(host,keys,audio,combat,field)
         local w=n.walkWatch
         if not w or not n.actor then return end
         local here=n.actor.position
+        -- Where the character stood when the walk was given (w.last, on the first look).
+        w.origin=w.origin or copy(w.last)
         local left=distance(here,w.position)
         local result
         -- How far the character has gone since the walk began, against the route's length.
@@ -1104,6 +1109,12 @@ function M.new(host,keys,audio,combat,field)
         elseif result=="arrived" and w.jump then w.jump()
         elseif result=="arrived" and w.door then n.useOnArrival=nil; speak(T("AtShutDoor", "At the shut door; M selects it, Enter acts on it"))
         elseif result=="arrived" and w.guide and not n.useOnArrival then speak(T("GuideArrived", "Arrived; the target is near")) end
+        -- Stood still from the start: the game took the order and did nothing with it. Said, so
+        -- a walk never ends in silence (the use waiting for its end goes with it).
+        if result=="stopped" and distance(here,w.origin)<0.5 then
+            result="notStarted"; n.useOnArrival=nil
+            speak(T("WalkNotStarted", "The walk did not start"))
+        end
         if result then
             n.walkWatch=nil
             if result=="arrived" and w.place and host.placeVisited then host.placeVisited(w.place); n.lastScan=-math.huge end

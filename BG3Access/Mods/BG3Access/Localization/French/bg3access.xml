@@ -1277,4 +1277,5 @@
   <content contentuid="BG3AccessGlossaryTransmutation" version="1">Position prévue : le sort de transmutation choisi atteint un ennemi</content>
   <content contentuid="BG3AccessArrivedNotInSight" version="1">Arrivé ; [1] n’est pas en vue</content>
   <content contentuid="BG3AccessKeysPadAUse" version="1">A, aller et utiliser : après un pas du scanner, son objet, sinon la cible du jeu</content>
+  <content contentuid="BG3AccessWalkNotStarted" version="1">La marche n’a pas commencé</content>
 </contentList>

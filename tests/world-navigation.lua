@@ -1304,10 +1304,17 @@ do
     local ended; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
     check(ended and ended.result=="arrived","reaching the target ends the walk as arrived")
     trip.host.path=function() return {reached=true,cost=6,destination={0,0,9}} end
-    trip.key("BACKSPACE")
+    trip.key("BACKSPACE"); trip.tick(0.1)
+    trip.actor({context="A/player",position={0,0,5},entity="player",name="Player",combat=false})
     for _=1,10 do trip.tick(0.5) end
     ended=nil; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
     check(ended and ended.result=="stopped" and ended.left>=1,"standing still short of it ends the walk as stopped")
+    -- A walk the game took but never began is said (the movement trial, 2026-12-19).
+    trip.key("BACKSPACE")
+    for _=1,10 do trip.tick(0.5) end
+    ended=nil; for _,e in ipairs(journal) do if e.kind=="arrive" then ended=e.detail end end
+    check(ended and ended.result=="notStarted" and trip.spoken[#trip.spoken]=="The walk did not start",
+        "a walk that never moved says so: "..tostring(trip.spoken[#trip.spoken]))
 end
 -- A route that ends in a hazard says that, not what it crosses (WH40KRTAccess's path preview).
 do
