@@ -453,3 +453,14 @@ W układzie „tylko kombinacje” krzyżak zostaje przy grze, a skaner przechod
 
 W ustawieniach moda: krzyżakiem poruszasz się i zmieniasz wartości, A wybiera, B wraca i
 zamyka.
+
+Na mapie dziennika, przy zamkniętej liście punktów podróży:
+
+- Kursor mapy to środek mapy gry: lewa gałka przesuwa mapę pod nim, prawa przybliża. Gdy
+  postać idzie, pierwsze wychylenie lewej gałki zatrzymuje marsz; potem gałka znowu przesuwa
+  mapę.
+- Krzyżak: obiekty i kategorie skanera, jak w świecie.
+- B + A: idź tam.
+- A: przycisk gry: podróż z punktu podróży na środku.
+- Y: lista punktów podróży gry; A na wierszu podróżuje tam.
+- LT + RT: przyciski mapy.

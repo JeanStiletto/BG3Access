@@ -1093,6 +1093,7 @@
   <content contentuid="BG3AccessMapWorldCursorThere" version="1">World cursor on [1]</content>
   <content contentuid="BG3AccessMapWorldCursorAway" version="1">World cursor there, [1] from the character</content>
   <content contentuid="BG3AccessMapNoGround" version="1">No walkable ground there</content>
+  <content contentuid="BG3AccessMapCursorAtCentre" version="1">at the centre of the map</content>
   <content contentuid="BG3AccessMapEdge" version="1">Edge of the map</content>
   <content contentuid="BG3AccessMapCloseFailed" version="1">the map did not close; Escape closes it</content>
   <content contentuid="BG3AccessMapNorthUp" version="1">On the map, up is north</content>
@@ -1102,6 +1103,7 @@
   <content contentuid="BG3AccessMapKeyHome" version="1">map cursor to what was heard</content>
   <content contentuid="BG3AccessMapKeyRecenter" version="1">map cursor to the character</content>
   <content contentuid="BG3AccessMapKeysLead" version="1">Map cursor. Tab leaves the map, Escape closes it</content>
+  <content contentuid="BG3AccessMapKeysPadLead" version="1">Map cursor, at the centre of the game's map. Left stick, pan the map. Y, the game's waypoint list. A, travel from a row of it or from a waypoint at the centre</content>
   <content contentuid="BG3AccessMapKeysMove" version="1">[1], move the map cursor, Shift with them 5 metre steps</content>
   <content contentuid="BG3AccessMapPortal" version="1">portal</content>
   <content contentuid="BG3AccessMapCampChest" version="1">camp chest</content>

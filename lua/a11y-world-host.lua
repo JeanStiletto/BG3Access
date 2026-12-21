@@ -575,11 +575,27 @@ function M.new()
         for _,widget in ipairs(widgets) do
             if widget.visible~=false and (widget.name=="Dialogue" or widget.name=="Dialogue_c") then return blocked("dialogue screen") end
         end
-        local mapWidget
+        local mapWidget,mapLookat
         if mapMode then
             for _,widget in ipairs(widgets) do if widget.name=="JournalMap" then mapWidget=widget.node end end
             if not mapWidget then return blocked("map cursor without a map page") end
-        elseif _G.Pad.readerScope(widgets)~="world" then return blocked("screen is not world HUD") end
+        else
+            -- On the pad the journal's map is the map cursor's while its waypoint list is shut
+            -- (the player, 2026-12-20: the pad as the keyboard); the cursor is the game's own
+            -- centre cursor, which the left stick pans (h.mapPadState).
+            -- Only on the pad's own page: the keyboard's page open with the pad in hand has no centre
+            -- cursor. The game swaps its interface to the pad then and closes that map, as no state
+            -- of one name is in both state machines (Keyboard.xaml JournalMap, Controller.xaml
+            -- MainPanels); the player opens it again, as a sighted player does (2026-12-21).
+            if not keyboard then
+                for _,widget in ipairs(widgets) do
+                    if widget.name=="JournalMap_c" and widget.visible~=false then mapWidget=widget.node end
+                end
+                local state=mapWidget and h.mapPadState and h.mapPadState(mapWidget)
+                if state and state.lookat and not state.list then mapMode=true; mapLookat=state.lookat else mapWidget=nil end
+            end
+            if not mapMode and _G.Pad.readerScope(widgets)~="world" then return blocked("screen is not world HUD") end
+        end
         h.mapNode=mapWidget
         part("widgets")
         local entity=_G.Nav.me(); local p=entity and _G.Nav.positionOf(entity); local id=entity and uuid(entity)
@@ -705,7 +721,7 @@ function M.new()
         end
         part("picking")
         h.actor={entity=entity,id=id,position=p,name=_G.Nav.nameOf(entity) or h.translate("h96f6b1b9g8bb5g41ccgaac1g8d71aebf1095", "Character"),
-            context=scene,keyboard=keyboard,map=mapMode or nil,plain=plain,aim=aim,selector=selector,yaw=yaw,target=target,hovered=hovered,selectable=selectable,confirm=confirm,stick=not keyboard and _G.Pad and _G.Pad.leftStickPushed and _G.Pad.leftStickPushed() or nil,armed=hud.armed,radials=hud.radials==true,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
+            context=scene,keyboard=keyboard,map=mapMode or nil,mapLookat=mapLookat,plain=plain,aim=aim,selector=selector,yaw=yaw,target=target,hovered=hovered,selectable=selectable,confirm=confirm,stick=not keyboard and _G.Pad and _G.Pad.leftStickPushed and _G.Pad.leftStickPushed() or nil,armed=hud.armed,radials=hud.radials==true,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
             stepHeight=tonumber((soft(function() return entity.ClientCharacter.Template.MovementStepUpHeight end))) or 0.6}
         h.actor.climbHeight=climbHeight(entity,h.actor)
         part("actor")
@@ -2319,6 +2335,15 @@ function M.new()
     -- removes them as objectives change, so only what a sighted player sees is offered.
     -- The last list is kept for the scene while the HUD is hidden behind a panel.
     local function uiProps(o) return o and soft(function() return o:GetAllProperties() end) or {} end
+    -- A property as the graph reads it (Ext.Graph.Read): through the class's bases, and with the
+    -- types the stock reads cannot take, such as a toggle's Nullable<bool> IsChecked, which
+    -- GetProperty did not give on the map page (log 2026-12-21).
+    local function graphRead(o,name)
+        if not (o and Ext.Graph and Ext.Graph.Read) then return nil end
+        local ok,found,value=pcall(Ext.Graph.Read,o,name)
+        if ok and found then return value end
+        return nil
+    end
     local function loca(handle)
         if type(handle)~="string" or handle=="" then return nil end
         local text=soft(function() return Ext.Loca.GetTranslatedString(handle) end)
@@ -2445,6 +2470,9 @@ function M.new()
         if not markers then h.scanParts="map has no markers"; return nil end
         local out,quests,questOrder,byType={},{},{},{}
         local fallbackY=actor and actor.position and actor.position[2] or center[2]
+        -- On the pad the waypoints are the game's: its list on Y, read by the graph, and its A on
+        -- the shrine under the centre cursor (JournalMap_c.xaml, FastTravelToWaypointBinding).
+        local pad=actor and actor.keyboard==false
         h.markers=h.markers or {}
         for i=1,count(markers) do
             local m=uiProps(soft(function() return markers[i] end))
@@ -2457,7 +2485,7 @@ function M.new()
             local name=loca(m.Name)
             local quest=uiProps(uiProps(m.JournalItemView).Quest)
             local combined=m.CombinedMapMarkers
-            if at and spec then
+            if at and spec and not (pad and spec.waypoint) then
                 local position={at[1],tonumber(m.Height) or fallbackY,at[2]}
                 if spec.quest then
                     local title=type(quest.Title)=="string" and quest.Title or ("?"..(name or ""))
@@ -2485,7 +2513,8 @@ function M.new()
             end
         end
         for _,row in ipairs(questOrder) do out[#out+1]=row end
-        local fromData,unknown=shrineItems(out,fallbackY)
+        local fromData,unknown=0,false
+        if not pad then fromData,unknown=shrineItems(out,fallbackY) end
         -- The layer's own marks (Ctrl+Shift+B) are the player's notes on this map too.
         if options and options.marks then h.markItems(out) end
         -- What the map holds, logged when its make-up changes (not as people move).
@@ -2499,6 +2528,40 @@ function M.new()
         end
         h.scanParts=string.format("map %d markers, %d items",count(markers),#out)
         return out
+    end
+    -- The pad's journal map: the game's map slides under a centre cursor that stays put
+    -- (JournalMap_c.xaml: a SoftwareCursor centred over the LSWorldMap, panned by UIMapLeft/Right/
+    -- Up/Down), so the centre's world spot, the control's ActualCameraLookatPos (x, z: read as a
+    -- pair 2026-12-20), is the map cursor. With the waypoint list open (WaypointBtn checked,
+    -- the game's Y) the d-pad belongs to the list. Values only, read every CAMERA_EVERY s; the
+    -- markers inside the map control are not walked.
+    function h.mapPadState(node)
+        local now=h.time()
+        local cache=h.mapPadCache
+        if cache and cache.node==tostring(node) and now-cache.at<CAMERA_EVERY then return cache end
+        local found,visited={},0
+        local function find(o,depth)
+            if (found.WorldMap and found.WaypointBtn) or depth>40 or not o or visited>6000 then return end
+            visited=visited+1
+            local name=soft(function() return o:GetProperty("Name") end)
+            if name=="WorldMap" or name=="WaypointBtn" then found[name]=o end
+            if name=="WorldMap" then return end
+            for i=1,(soft(function() return o.VisualChildrenCount end) or 0) do find(soft(function() return o:VisualChild(i) end),depth+1) end
+        end
+        soft(function() find(node,0) end)
+        -- The map control's whole property list cannot be read (its ProjectionMatrix), nor the
+        -- toggle's IsChecked by name (a Nullable<bool>): the centre by name, the toggle by the
+        -- graph's read, as each was heard working (2026-12-21).
+        local lookat=found.WorldMap and pair(soft(function() return found.WorldMap:GetProperty("ActualCameraLookatPos") end))
+        local list=found.WaypointBtn~=nil and graphRead(found.WaypointBtn,"IsChecked")==true
+        cache={node=tostring(node),at=now,lookat=lookat,list=list,visited=visited}
+        h.mapPadCache=cache
+        local key=tostring(lookat~=nil).."|"..tostring(list).."|"..tostring(found.WaypointBtn~=nil)
+        if key~=h.mapPadLogged then
+            h.mapPadLogged=key
+            h.diagnostic("map-pad",{lookat=lookat,list=list,mapControl=found.WorldMap~=nil,listButton=found.WaypointBtn~=nil,visited=visited})
+        end
+        return cache
     end
     -- A place on the map, said where the map cursor rests (Z) and as it crosses into another:
     -- the named place there on explored ground (the map draws only explored ground), else
@@ -2518,6 +2581,7 @@ function M.new()
     end
     -- Enter on a waypoint: the waypoint row's own travel (GraphUI.activateWhere), so the game's
     -- refusal and its greyed-out rows stay the page's own. Matched by the name the row says.
+    -- Keyboard only: the pad's map cursor lists no waypoints (h.mapScan).
     function h.mapTravel(item)
         if not (_G.GraphUI and _G.GraphUI.activateWhere) then return false,"no screen" end
         local want=tostring(item.name or ""):lower()

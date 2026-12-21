@@ -239,7 +239,7 @@ function M.new(host, K, T, P)
     -- Reasons that are not a screen the layer failed to read.
     local function benign(reason)
         return reason == "no supported screen" or reason == "stopped" or reason == "game window unfocused"
-            or reason == "controller input" or reason == "native UI mappings unavailable"
+            or reason == "controller input" or reason == "native UI mappings unavailable" or reason == "map cursor"
             or reason:find("startup screen", 1, true) ~= nil
     end
     -- A screen the layer gives back to the game because it could not read it is silent for

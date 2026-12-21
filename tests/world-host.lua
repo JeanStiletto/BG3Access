@@ -2016,7 +2016,12 @@ do
     h.mapScan({0,0,0},{position={0,0,0}},{marks=false})
     local again=0
     for i=before+1,#h.diagnostics do if h.diagnostics[i].kind=="map-markers" then again=again+1 end end
+    -- On the pad the waypoints are the game's list's and its A's: neither marker nor record lists one.
+    local padList=h.mapScan({0,0,0},{position={0,0,0},keyboard=false},{marks=false})
     _G.Nav.placeTables,_G.Nav.wpUnlocked,_G.Nav.wpName=placeTables,unlockedBefore,wpName
+    local padWaypoints=0
+    for _,item in ipairs(padList) do if item.waypoint then padWaypoints=padWaypoints+1 end end
+    check(#padList==6 and padWaypoints==0,"the pad's map cursor lists no waypoint, the rest as on the keyboard: "..#padList)
     local by={}
     for _,item in ipairs(list) do
         if not tostring(item.id):find("^map/waypoint/") then by[item.mapMarker==true and "quest" or tostring(item.mapMarker or item.kind)]=item end
@@ -2064,5 +2069,29 @@ do
     h.mapNode=uiObject({DataContext=uiObject({CurrentPlayer=uiObject({WorldMap=uiObject({})})})})
     check(h.mapBounds()==nil,"a map without its size has no square")
     h.mapNode=nil
+end
+-- The pad's journal map (2026-12-20): the map cursor is the game's centre cursor, the map
+-- control's ActualCameraLookatPos, while the waypoint list (WaypointBtn) is shut.
+do
+    local function tree(values,children)
+        local o=uiObject(values); o.VisualChildrenCount=#(children or {})
+        function o:VisualChild(i) return children[i] end
+        return o
+    end
+    -- The toggle's Nullable<bool> IsChecked is read as the graph reads it (Ext.Graph.Read):
+    -- GetProperty cannot fetch it (log 2026-12-21).
+    local hidden={}
+    Ext.Graph={Read=function(o,name) local v=hidden[o] and hidden[o][name]; return v~=nil,v end}
+    local function page(checked)
+        local toggle=tree({Name="WaypointBtn"}); hidden[toggle]={IsChecked=checked}
+        return tree({Name="JournalMap_c"},{tree({Name="Content"},{tree({Name="WorldMap",ActualCameraLookatPos={12,34}}),
+            tree({Name="Buttons"},{toggle})})})
+    end
+    h.mapPadCache=nil
+    local state=h.mapPadState(page(false))
+    check(state.lookat and state.lookat[1]==12 and state.lookat[2]==34 and state.list==false,"the pad's map cursor is the game's map centre, x and z")
+    h.mapPadCache=nil
+    check(h.mapPadState(page(true)).list==true,"an open waypoint list is seen, and the map cursor stands down for it")
+    Ext.Graph=nil
 end
 print("World host: "..checks.." visibility, ownership, terrain, route and localization checks passed")

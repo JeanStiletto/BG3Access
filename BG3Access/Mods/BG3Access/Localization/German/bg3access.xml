@@ -1093,6 +1093,7 @@
   <content contentuid="BG3AccessMapWorldCursorThere" version="1">Weltcursor auf [1]</content>
   <content contentuid="BG3AccessMapWorldCursorAway" version="1">Weltcursor dort, [1] von der Figur</content>
   <content contentuid="BG3AccessMapNoGround" version="1">Dort ist kein begehbarer Boden</content>
+  <content contentuid="BG3AccessMapCursorAtCentre" version="1">in der Mitte der Karte</content>
   <content contentuid="BG3AccessMapEdge" version="1">Rand der Karte</content>
   <content contentuid="BG3AccessMapCloseFailed" version="1">die Karte hat sich nicht geschlossen; Escape schließt sie</content>
   <content contentuid="BG3AccessMapNorthUp" version="1">Auf der Karte ist oben Norden</content>
@@ -1102,6 +1103,7 @@
   <content contentuid="BG3AccessMapKeyHome" version="1">Kartencursor auf das Gehörte</content>
   <content contentuid="BG3AccessMapKeyRecenter" version="1">Kartencursor zur Figur</content>
   <content contentuid="BG3AccessMapKeysLead" version="1">Kartencursor. Tab verlässt die Karte, Escape schließt sie</content>
+  <content contentuid="BG3AccessMapKeysPadLead" version="1">Kartencursor, in der Mitte der Karte des Spiels. Linker Stick, Karte verschieben. Y, die Wegpunktliste des Spiels. A, von einer Zeile darin oder von einem Wegpunkt in der Mitte reisen</content>
   <content contentuid="BG3AccessMapKeysMove" version="1">[1], Kartencursor bewegen, mit Umschalt in 5-Meter-Schritten</content>
   <content contentuid="BG3AccessMapPortal" version="1">Portal</content>
   <content contentuid="BG3AccessMapCampChest" version="1">Lagertruhe</content>

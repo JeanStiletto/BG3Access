@@ -441,3 +441,14 @@ With the "chords only" layout the d-pad stays the game's, and the scanner moves 
 chords" in the settings turns all of the mod's pad buttons off.
 
 In the mod settings: d-pad to move and change, A to choose, B to go back and close.
+
+On the journal's map, with its waypoint list shut:
+
+- The map cursor is the centre of the game's map: the left stick pans the map under it, the
+  right stick zooms. While your character is walking, the first push of the left stick stops
+  the walk; after that it pans again.
+- D-pad: scanner objects and categories, as in the world.
+- B + A: walk there.
+- A: the game's own: travel from a waypoint at the centre.
+- Y: the game's waypoint list; A on a row travels there.
+- LT + RT: the map's buttons.

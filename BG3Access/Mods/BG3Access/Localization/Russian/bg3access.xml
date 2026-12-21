@@ -1093,6 +1093,7 @@
   <content contentuid="BG3AccessMapWorldCursorThere" version="1">Курсор мира на: [1]</content>
   <content contentuid="BG3AccessMapWorldCursorAway" version="1">Курсор мира там, в [1] от персонажа</content>
   <content contentuid="BG3AccessMapNoGround" version="1">Там нет проходимой земли</content>
+  <content contentuid="BG3AccessMapCursorAtCentre" version="1">в центре карты</content>
   <content contentuid="BG3AccessMapEdge" version="1">Край карты</content>
   <content contentuid="BG3AccessMapCloseFailed" version="1">карта не закрылась; Escape закрывает её</content>
   <content contentuid="BG3AccessMapNorthUp" version="1">На карте верх — это север</content>
@@ -1102,6 +1103,7 @@
   <content contentuid="BG3AccessMapKeyHome" version="1">курсор карты на услышанное</content>
   <content contentuid="BG3AccessMapKeyRecenter" version="1">курсор карты к персонажу</content>
   <content contentuid="BG3AccessMapKeysLead" version="1">Курсор карты. Tab уходит с карты, Escape закрывает её</content>
+  <content contentuid="BG3AccessMapKeysPadLead" version="1">Курсор карты, в центре карты игры. Левый стик — сдвигать карту. Y — список путевых точек игры. A — отправиться из его строки или с путевой точки в центре</content>
   <content contentuid="BG3AccessMapKeysMove" version="1">[1] — двигать курсор карты, с Shift шагами по 5 метров</content>
   <content contentuid="BG3AccessMapPortal" version="1">портал</content>
   <content contentuid="BG3AccessMapCampChest" version="1">сундук лагеря</content>

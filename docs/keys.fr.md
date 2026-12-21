@@ -496,3 +496,14 @@ mod.
 
 Dans les réglages du mod : la croix pour se déplacer et changer une valeur, A pour choisir, B
 pour revenir et fermer.
+
+Sur la carte du journal, la liste des points de passage fermée :
+
+- Le curseur de carte est le centre de la carte du jeu : le stick gauche fait glisser la carte
+  dessous, le stick droit zoome. Pendant que votre personnage marche, la première poussée du
+  stick gauche arrête la marche ; ensuite il fait de nouveau glisser la carte.
+- Croix directionnelle : objets et catégories du scanner, comme dans le monde.
+- B + A : y marcher.
+- A : celui du jeu : voyager depuis un point de passage au centre.
+- Y : la liste des points de passage du jeu ; A sur une ligne y voyage.
+- LT + RT : les boutons de la carte.

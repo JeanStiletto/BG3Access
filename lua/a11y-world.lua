@@ -1355,9 +1355,12 @@ function M.new(host,keys,audio,combat,field)
     -- is kept MAP_KEEP s for the next visit. Enter on a waypoint travels by the waypoint row;
     -- elsewhere it puts the world cursor there and closes the map.
     -- Backspace walks there (in a fight, the fight's own walk).
+    -- On the pad the map cursor is the game's centre cursor (actor.mapLookat), the bare d-pad
+    -- cycles, B + A walks, and A and Y stay the game's (its waypoint list and travel).
     -- Elsewhere in this file n.map changes: spatial (bearings from the map cursor), refresh (the
-    -- map's list), describe, browse, cursorItem, step, movement (glide, no turning) and tick
-    -- (enter, leave).
+    -- map's list), describe, browse, cursorItem, the category cycle, step,
+    -- movement (glide, no turning), padStep, the pad's chords (n.padmap) and tick (enter, leave,
+    -- the pad's centre).
     local MAP_SPEED,MAP_STEP,MAP_KEEP=3,5,120
     local function mapPlaceText(point)
         local name,explored
@@ -1404,7 +1407,10 @@ function M.new(host,keys,audio,combat,field)
             category=n.category,subcategory=n.subcategory,tour=n.tour,tourAnchor=n.tourAnchor,touched=n.touched,
             underId=n.underId,settledId=n.settledId,inFog=n.inFog},since=now}
         release(); n.audio.stop()
-        n.cursor=copy(keep and keep.cursor or n.actor.position)
+        -- On the pad the map cursor is the game's centre cursor, wherever the game's map is.
+        local padAt=n.actor.keyboard==false and n.actor.mapLookat or nil
+        n.cursor=padAt and {padAt[1],n.actor.position[2],padAt[2]} or copy(keep and keep.cursor or n.actor.position)
+        n.map.padAt=padAt and {padAt[1],padAt[2]} or nil
         n.items={}; n.view={}; n.looted={}; n.tour=nil; n.tourAnchor=nil; n.touched=nil
         n.selected=keep and keep.selected or nil
         n.category=keep and keep.category or 1; n.subcategory=keep and keep.subcategory or 1
@@ -1417,10 +1423,11 @@ function M.new(host,keys,audio,combat,field)
         n.map.roomId=startRoom and startRoom.id or nil
         -- The graph has just said the stop ("Map cursor"); this follows it, queued.
         local text=mapWhere(n.cursor)
-        if keep then text=T("MapCursorKept","where you left it")..", "..text
+        if padAt then text=T("MapCursorAtCentre","at the centre of the map")..", "..text
+        elseif keep then text=T("MapCursorKept","where you left it")..", "..text
         else text=T("MapCursorAtCharacter","at the character")..", "..(name or T("LocationUnknown","Location unknown")) end
         speak(text,false)
-        diagnose("map-mode",{on=true,kept=keep~=nil,cursor=copy(n.cursor),place=name})
+        diagnose("map-mode",{on=true,kept=keep~=nil,pad=padAt~=nil,cursor=copy(n.cursor),place=name})
     end
     -- Enter on the map put the world cursor somewhere (mapAction): it comes back once the map
     -- is left, whether the world gets a fresh start first or not, if it is this scene's and
@@ -1954,8 +1961,32 @@ function M.new(host,keys,audio,combat,field)
         if entry.armed then line=line..", "..F("KeysWhileAiming", "while aiming %s", actionName(entry.armed)) end
         return line
     end
+    -- The first pad entry for id and every chord that runs it; wanted(entry) narrows them.
+    local function padChordsFor(id,wanted)
+        local first,chords=nil,{}
+        for _,entry in ipairs(padEntries()) do
+            if entry.id==id and (not wanted or wanted(entry)) then first=first or entry; chords[#chords+1]=entry.chord end
+        end
+        return first,chords
+    end
     local function sayPadKeys()
         local fight=n.actor and n.actor.combat
+        if n.map then
+            -- The game's own buttons on its map page first: the stick pans under the centre
+            -- cursor, Y opens the waypoint list, A travels (JournalMap_c.xaml).
+            local lines={T("MapKeysPadLead","Map cursor, at the centre of the game's map. Left stick, pan the map. Y, the game's waypoint list. A, travel from a row of it or from a waypoint at the centre")}
+            -- The map's own buttons: no taps under B (the game's), no A (the game's).
+            local function ours(entry) return not entry.tap and not entry.scanner end
+            for _,row in ipairs(MAP_HELP) do
+                local first,chords=padChordsFor(row[1],ours)
+                if first then
+                    local names={}; for _,chord in ipairs(chords) do names[#names+1]=padChordName(chord) end
+                    lines[#lines+1]=F("PadPrompt","%s, %s",row[2] and T(row[2],row[3]) or actionName(row[1]),table.concat(names,", "))
+                end
+            end
+            speak(table.concat(lines,". "))
+            return
+        end
         -- In a fight the game's stick moves its cursor and A walks there (combat on the pad).
         local lines={fight and T("KeysPadStickFight", "Left stick, the game's cursor, A goes or acts there")
             or T("KeysPadStick", "Left stick, walk"),
@@ -1965,10 +1996,7 @@ function M.new(host,keys,audio,combat,field)
         for _,id in ipairs(ids) do
             -- A is said in its own line above.
             if id=="interactCursor" then goto continue end
-            local first,chords=nil,{}
-            for _,entry in ipairs(padEntries()) do
-                if entry.id==id then first=first or entry; chords[#chords+1]=entry.chord end
-            end
+            local first,chords=padChordsFor(id)
             if first then lines[#lines+1]=padLine(first,chords) end
             ::continue::
         end
@@ -2071,6 +2099,11 @@ function M.new(host,keys,audio,combat,field)
         elseif id=="categoryNext" or id=="categoryPrevious" then
             n.selected=nil
             switch("category",#categories,id=="categoryNext" and 1 or -1)
+            -- On the pad Quest targets are on the map's cycle only (the player, 2026-12-20: on
+            -- the d-pad all day it is mostly one press too many); the keyboard keeps them.
+            if n.actor and n.actor.keyboard==false and not n.map and categories[n.category].id=="quests" then
+                switch("category",#categories,id=="categoryNext" and 1 or -1)
+            end
             browse(1,nil,T("WorldCategory" .. categories[n.category].id, categories[n.category].label),true)
         elseif (id=="subcategoryNext" or id=="subcategoryPrevious") and categories[n.category].id=="quests" then
             -- Inside Quest targets these step through the selected quest's own targets.
@@ -2307,6 +2340,11 @@ function M.new(host,keys,audio,combat,field)
     local function padStep(dx,dz)
         if not n.actor or n.overlay=="off" then return end
         local now=host.time()
+        -- On the map a step moves the map cursor alone; the next pan of the game's map takes it back.
+        if n.map then
+            if step(dx,dz,now) then n.padStepped=true end
+            return
+        end
         n.padOwn=n.padOwn or {at=copy(n.padAt or n.cursor),target=n.actor.target,from=copy(n.actor.position)}
         if step(dx,dz,now) then n.padStepped=true end
         if n.actor.combat and n.actor.selector and host.aimPoint then n.padOwn.aim=copy(n.cursor); host.aimPoint(n.padOwn.aim) end
@@ -2390,7 +2428,13 @@ function M.new(host,keys,audio,combat,field)
                 -- that step's object is still selected: gone from the scan (out of range, another
                 -- level), A is the game's again rather than ours saying nothing is selected.
                 local scannerOk=not entry.scanner or n.touched=="scanner" and n.selected~=nil and not n.actor.radials
-                if padWanted(entry) and scannerOk and (not entry.plain or n.actor.plain or (entry.aiming and aiming)) then pads[#pads+1]=chord end
+                if n.map then
+                    -- On the map the bare buttons are ours (the game's page eats its d-pad), the
+                    -- game's own buttons under B (Jump, Sneak) are not, and A is the game's: it
+                    -- travels from a shrine under the centre cursor, and the pad has no world
+                    -- cursor of ours to put.
+                    if padWanted(entry) and not entry.tap and not entry.scanner then pads[#pads+1]=chord end
+                elseif padWanted(entry) and scannerOk and (not entry.plain or n.actor.plain or (entry.aiming and aiming)) then pads[#pads+1]=chord end
             end
         end
         n.padContext="pad/"..n.context
@@ -2492,7 +2536,21 @@ function M.new(host,keys,audio,combat,field)
         -- looks in its pan mode (left stick click), else the character; the listener faces the
         -- way the camera does (controller plan 5a).
         local padMoved=false
-        if actor.keyboard==false then
+        if actor.keyboard==false and n.map then
+            -- The pad's map cursor is the game's centre cursor (host.mapPadState): it follows the
+            -- game's map as the left stick pans it, and stays where a step or Home put it until then.
+            local at,m=actor.mapLookat,n.map
+            if at and not m.padAt then
+                -- The centre read only after the map cursor started: it goes there, and says so.
+                n.cursor={at[1],n.cursor[2],at[2]}; touch("spot"); n.lastScan=-math.huge; n.settledId=nil
+                speak(T("MapCursorAtCentre","at the centre of the map")..", "..mapWhere(n.cursor))
+                m.padAt={at[1],at[2]}
+            elseif at and not (math.abs(at[1]-m.padAt[1])<0.05 and math.abs(at[2]-m.padAt[2])<0.05) then
+                local to={at[1],n.cursor[2],at[2]}
+                if flat(n.cursor,to)>=0.05 then n.cursor=to; padMoved=true; n.padMovedAt=now; touch("spot") end
+                m.padAt={at[1],at[2]}
+            end
+        elseif actor.keyboard==false then
             -- Not the view in a fight: the game swings it onto whoever acts there. But on our
             -- turn the game's selector is up, moved by the left stick, and A walks to it: the
             -- cursor follows it, as W, A, S, D move the keyboard's (2026-12-03).
@@ -2798,6 +2856,8 @@ function M.new(host,keys,audio,combat,field)
     end
     -- For the pad's left stick (a11y-pad onAxis): a walk the mod watches, and stopping it.
     function n.walking() return n.walkWatch~=nil and n.actor~=nil and not n.actor.combat end
+    -- The map cursor is on (a11y-pad: the left stick pans the map there and stops no walk).
+    function n.inMap() return n.map~=nil end
     function n.stopWalk() if n.walking() then stopWalk() end end
     function n.stop()
         release(); dropPadAim(); n.audio.stop(); n.actor=nil; n.menu=nil

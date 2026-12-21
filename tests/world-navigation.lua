@@ -2076,7 +2076,7 @@ do
 end
 -- The map cursor's fixes after the review of 2026-12-21: the world cursor comes back however
 -- the map is left, ground at any height, unnamed ground, no turning, the map's edge, the fight's
--- own walk and bearings from the map cursor.
+-- own walk, bearings from the map cursor, and a pad picked up with the map open.
 do
     local calls,handed={},nil
     local fightModule={action=function(id,ctx) calls[#calls+1]=id; handed=ctx; return id=="move" end,status=function() return {} end,spot={point={50,0,50}}}
@@ -2163,6 +2163,12 @@ do
     m.key("BACKSPACE")
     check(#calls==asked and m.spoken[#m.spoken]=="No walkable ground there","in a fight Backspace on the map over no ground is refused: "..tostring(m.spoken[#m.spoken]))
     m.host.surface=surfaceBefore
+    -- The pad's centre read only after the map cursor started: the cursor goes there, and says so.
+    local pad={context="A/player",position={0,0,0},entity="player",id="player",name="Player",combat=false,map=true,keyboard=false,mapLookat={-30,5}}
+    m.actor(pad); m.tick()
+    local cc=m.nav.status().cursor
+    check(near(cc[1],-30) and near(cc[3],5) and (m.spoken[#m.spoken] or ""):find("^at the centre of the map"),
+        "a centre read late is taken and said: "..tostring(m.spoken[#m.spoken]))
 end
 -- A map that did not close on Enter: the world cursor Enter put waits for Escape, however long.
 do
@@ -2220,5 +2226,60 @@ do
     world=actorAt("A/player",{0,0,0}); x=moveWorld()
     c=through(nil,actorAt("A/player",{0,0,0},true),nil,actorAt("A/other",{7,0,7}))
     check(near(c[1],7) and near(c[3],7),"a character switched while the map was open recenters: "..c[1]..","..c[3])
+end
+-- The map cursor on the pad (2026-12-20): the game's own centre cursor, which the left stick
+-- pans (actor.mapLookat); the d-pad cycles, B + A walks, bare A is the game's.
+do
+    local m=fixture()
+    local mapItems={
+        {id="grat",name="Grat",kind="neutrals",typeWord="Trader",position={20,0,0},visible=true,mapMarker="Trader"},
+        {id="questrow/q",questRow=true,name="Find the Grove",kind="quests",visible=true,position={0,0,40},
+            targets={{id="quest/q",name="Grove",kind="quests",questMarker=true,position={0,0,40},visible=true}}},
+    }
+    m.host.mapScan=function() return mapItems end
+    m.host.mapPlace=function() return "Riverside",true end
+    m.host.mapClose=function() return true end
+    local function published(button,modifier)
+        for _,chord in ipairs(m.pad.chords) do if chord==Keys.padChord(button,modifier) then return true end end
+    end
+    -- The open world on the pad: the d-pad's categories pass Quest targets by; the keyboard keeps it.
+    m.items[#m.items+1]={id="questrow/w",questRow=true,name="Save the Grove",kind="quests",visible=true,position={0,0,40},targets={}}
+    local field={context="A/player",position={0,0,0},entity="player",id="player",name="Player",combat=false,plain=true,keyboard=false}
+    m.actor(field); m.tick()
+    m.button("DPAD_DOWN")
+    check(not (m.spoken[#m.spoken] or ""):find("^Quest targets"),"on the pad's d-pad the open world skips Quest targets: "..tostring(m.spoken[#m.spoken]))
+    local k=fixture(); k.items[#k.items+1]={id="questrow/w",questRow=true,name="Save the Grove",kind="quests",visible=true,position={0,0,40},targets={}}
+    k.key("PAGEDOWN",2)
+    check((k.spoken[#k.spoken] or ""):find("^Quest targets"),"the keyboard keeps Quest targets in its cycle: "..tostring(k.spoken[#k.spoken]))
+    -- The journal's map, waypoint list shut: the map cursor is the game's centre cursor.
+    local onMap={context="A/player",position={0,0,0},entity="player",id="player",name="Player",combat=false,keyboard=false,map=true,mapLookat={0,0}}
+    m.actor(onMap); m.tick()
+    check(m.nav.status().map,"the pad's journal map turns the map cursor on")
+    check(published("DPAD_DOWN") and published("DPAD_RIGHT") and published("A","B") and not published("DPAD_UP","B") and not published("A"),
+        "on the map the bare d-pad and B + A are ours, the game's Jump under B and bare A are not")
+    m.button("DPAD_DOWN")
+    check((m.spoken[#m.spoken] or ""):find("^Quest targets"),"on the map Quest targets are in the pad's cycle: "..tostring(m.spoken[#m.spoken]))
+    -- B + A on a quest walks toward its target, as Backspace does.
+    local acted=#m.acted
+    m.route({reached=true,cost=40,destination={0,0,39}})
+    m.button("A","B")
+    check(#m.acted==acted+1 and m.acted[#m.acted].move,"B + A on a quest of the map walks toward it")
+    -- The left stick pans the game's map: the map cursor follows its centre and says the place.
+    onMap.mapLookat={20,0}; m.tick()
+    check(near(m.nav.status().cursor[1],20) and near(m.nav.status().cursor[3],0),"the map cursor follows the game's centre cursor")
+    for _=1,40 do m.tick() end
+    check((m.spoken[#m.spoken] or ""):find("^Grat, Trader"),"resting on a marker says it: "..tostring(m.spoken[#m.spoken]))
+    -- A step (B + a flick) moves the map cursor alone, and it stays until the game's map moves.
+    m.button("FLICK_UP","B")
+    for _=1,5 do m.tick() end
+    check(near(m.nav.status().cursor[3],5),"B and a flick steps the map cursor 5 m, and it stays: "..m.nav.status().cursor[3])
+    onMap.mapLookat={30,0}; m.tick()
+    check(near(m.nav.status().cursor[1],30) and near(m.nav.status().cursor[3],0),"the next pan of the game's map takes the map cursor back")
+    -- The pad's key list on the map names the game's buttons there, Y's list first among them.
+    m.button("TRIGGERS")
+    check((m.spoken[#m.spoken] or ""):find("Y, the game's waypoint list"),"the pad's key list on the map names Y: "..tostring(m.spoken[#m.spoken]))
+    -- The waypoint list opened (the game's Y): the map cursor stands down.
+    m.actor(field); m.tick()
+    check(not m.nav.status().map,"with the map left the map cursor is off")
 end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")

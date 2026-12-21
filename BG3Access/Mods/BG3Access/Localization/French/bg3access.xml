@@ -1083,6 +1083,7 @@
   <content contentuid="BG3AccessMapWorldCursorThere" version="1">Curseur du monde sur [1]</content>
   <content contentuid="BG3AccessMapWorldCursorAway" version="1">Curseur du monde là, à [1] du personnage</content>
   <content contentuid="BG3AccessMapNoGround" version="1">Pas de sol praticable ici</content>
+  <content contentuid="BG3AccessMapCursorAtCentre" version="1">au centre de la carte</content>
   <content contentuid="BG3AccessMapEdge" version="1">Bord de la carte</content>
   <content contentuid="BG3AccessMapCloseFailed" version="1">la carte ne s'est pas fermée ; Échap la ferme</content>
   <content contentuid="BG3AccessMapNorthUp" version="1">Sur la carte, le haut est le nord</content>
@@ -1092,6 +1093,7 @@
   <content contentuid="BG3AccessMapKeyHome" version="1">curseur de carte sur ce qui a été entendu</content>
   <content contentuid="BG3AccessMapKeyRecenter" version="1">curseur de carte sur le personnage</content>
   <content contentuid="BG3AccessMapKeysLead" version="1">Curseur de carte. Tab quitte la carte, Échap la ferme</content>
+  <content contentuid="BG3AccessMapKeysPadLead" version="1">Curseur de carte, au centre de la carte du jeu. Stick gauche, déplacer la carte. Y, la liste des points de passage du jeu. A, voyager depuis une de ses lignes ou depuis un point de passage au centre</content>
   <content contentuid="BG3AccessMapKeysMove" version="1">[1], déplacer le curseur de carte, avec Maj par pas de 5 mètres</content>
   <content contentuid="BG3AccessMapPortal" version="1">portail</content>
   <content contentuid="BG3AccessMapCampChest" version="1">coffre du camp</content>
