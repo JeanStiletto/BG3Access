@@ -357,53 +357,73 @@ end
 -- and one clearer on its binding table (the fork's Ext.Input.AddBinding / RemoveBinding call the
 -- same two, and write no file: the game writes its file only when a binding is changed in that
 -- menu and Options is closed). Off adds "key:c" beside "ctrl+key:c"; on takes it away again.
--- Only where the Ctrl move is there, so a key the player placed themselves stays theirs; J, H
--- and P keep their plain key beside Ctrl anyway (tools/rebind-vanilla.ps1, the same list).
--- keysGiven in the switch file says the switch has given plain keys on this computer; it stays
--- set, because the game may have written them into its file meanwhile (a binding changed in its
--- Controls menu while off), and then every start with the layer on takes them away again. A
--- computer whose switch never gave a key is never touched.
+-- Only where the Ctrl move is there and the plain key is not bound already, so a key the player
+-- placed themselves stays theirs; J, H and P keep their plain key beside Ctrl anyway
+-- (tools/rebind-vanilla.ps1, the same list).
+-- `given` in the switch file names each action whose plain key the switch added, and only those
+-- are ever taken away. It outlasts the session, because the game may have written them into its
+-- file meanwhile (a binding changed in its Controls menu while off); then a start with the layer
+-- on finds the key bound again and takes it away again. An action whose key is not bound at
+-- such a start was never written there, and leaves the list. Until the review of #11
+-- (2026-12-21) one flag, keysGiven, said "keys were given" for all fifteen, and every start with
+-- the layer on took the plain key off each of them, also one the player had bound there.
 local MOVED = { { "ToggleSneak", "c" }, { "ToggleMap", "m" }, { "UIToggleTadpolePowers", "b" },
     { "ToggleCharacterOverview", "n" }, { "Shove", "v" }, { "ToggleInventory", "i" }, { "ToggleSpells", "k" },
     { "Throw", "x" }, { "Jump", "z" }, { "ShortRest", "y" }, { "ToggleTacticalCamera", "o" },
     { "ToggleReactions", "l" }, { "TogglePartyCharacterView", "tab" }, { "ToggleDualWielding", "r" },
     { "ToggleCombatMode", "u" } }
-local function saveSwitch(off, keysGiven)
-    soft(Ext.IO.SaveFile, SWITCH_FILE, Ext.Json.Stringify({ off = off, keysGiven = keysGiven or nil }))
+local function saveSwitch(off, given)
+    soft(Ext.IO.SaveFile, SWITCH_FILE, Ext.Json.Stringify({ off = off, given = given and next(given) and given or nil }))
 end
-local function keysWereGiven()
+--- The actions the switch gave a plain key, as {event = key}; only the moved actions count.
+local function givenKeys()
     local body = soft(Ext.IO.LoadFile, SWITCH_FILE)
     local saved = type(body) == "string" and body ~= "" and soft(Ext.Json.Parse, body) or nil
-    return type(saved) == "table" and saved.keysGiven == true
+    local given = {}
+    if type(saved) ~= "table" or type(saved.given) ~= "table" then return given end
+    for _, m in ipairs(MOVED) do if saved.given[m[1]] == m[2] then given[m[1]] = m[2] end end
+    return given
 end
 -- Inside the client update only (the fork refuses the calls elsewhere). Says nothing: a refusal
 -- is logged per action with the game's reason, and an extender without the calls once.
-local function plainKeys(give)
+-- Answers whether the calls are there, and the list of what the switch has given after the call.
+local function plainKeys(give, given)
     local input = Ext.Input
     if not (input and input.AddBinding and input.RemoveBinding and input.GetBindings) then
         P("bindings: this Script Extender build cannot change bindings live; the plain keys stay as the installer left them")
-        return false
+        return false, given
     end
-    local changed = 0
     for _, m in ipairs(MOVED) do
         local event, key = m[1], m[2]
         -- pcall, not soft: the game's reason is the second value, and soft keeps only the first
         -- (heard 2026-12-20: every line read "true nil").
         local read, list, why = pcall(input.GetBindings, event)
         if not read then list, why = nil, list end
-        local moved = false
-        for _, b in ipairs(type(list) == "table" and list or {}) do if b == "ctrl+key:" .. key then moved = true end end
-        if moved then
-            local called, ok, detail = pcall(give and input.AddBinding or input.RemoveBinding, event, "key:" .. key)
+        local moved, plain = false, false
+        for _, b in ipairs(type(list) == "table" and list or {}) do
+            if b == "ctrl+key:" .. key then moved = true end
+            if b == "key:" .. key then plain = true end
+        end
+        local function call(fn)
+            local called, ok, detail = pcall(fn, event, "key:" .. key)
             if not called then ok, detail = false, ok end
-            if ok then changed = changed + 1 end
             P("binding %s %s key:%s: %s %s", give and "give" or "take", event, key, tostring(ok), tostring(detail))
-        else
-            P("binding %s %s: no ctrl+key:%s here (%s)", give and "give" or "take", event, key,
-                type(list) == "table" and table.concat(list, ",") or tostring(why))
+            return ok
+        end
+        if not read then
+            P("binding %s %s: unreadable (%s)", give and "give" or "take", event, tostring(why))
+        elseif give and moved and not plain then
+            if call(input.AddBinding) then given[event] = key end
+        elseif give then
+            P("binding give %s: %s", event, plain and ("key:" .. key .. " is bound already, the player's") or ("no ctrl+key:" .. key .. " here"))
+        elseif given[event] and plain then
+            call(input.RemoveBinding)
+        elseif given[event] then
+            -- Not bound at this start: the game never wrote it into its file.
+            given[event] = nil
         end
     end
-    return true, changed
+    return true, given
 end
 -- The switch itself runs in the client update, a tick after the key: the key arrives through
 -- Ext.Events.KeyInput, outside it, and the layer's start reads the game's UI, which the fork
@@ -422,7 +442,8 @@ local loaded
 local function setOff(off)
     if off == layerOff then return end
     layerOff = off
-    saveSwitch(off, keysWereGiven())
+    local given = givenKeys()
+    saveSwitch(off, given)
     if off then
         stopLayer()
         silence()
@@ -432,8 +453,8 @@ local function setOff(off)
         P("layer switched on (Ctrl+Shift+F11)")
         silence()
     end
-    local able = soft(plainKeys, off)
-    saveSwitch(off, keysWereGiven() or (off and able == true))
+    local ok, _, after = pcall(plainKeys, off, given)
+    if ok then saveSwitch(off, after) end
     if not off then
         if loaded then startLayer() else cannotStart() end
     end
@@ -499,8 +520,8 @@ kick = Ext.Events.Tick:Subscribe(function()
         silence()
         -- The game read its binding file again at its start: the plain keys are given again
         -- (on a save load they are still there, and nothing changes).
-        local able = soft(plainKeys, true)
-        saveSwitch(true, keysWereGiven() or able == true)
+        local ok, _, after = pcall(plainKeys, true, givenKeys())
+        if ok then saveSwitch(true, after) end
         local state = gameState()
         local atStart = not IN_GAME[state or ""]
         if atStart then sayDirect(offLine()) end
@@ -510,7 +531,11 @@ kick = Ext.Events.Tick:Subscribe(function()
     end
     -- On, on a computer whose switch has given plain keys: any the game wrote into its binding
     -- file while off are taken away again (where none are, nothing changes).
-    if keysWereGiven() then soft(plainKeys, false) end
+    local given = givenKeys()
+    if next(given) then
+        local ok, _, after = pcall(plainKeys, false, given)
+        if ok then saveSwitch(false, after) end
+    end
     if loaded then startLayer() end
 end)
 

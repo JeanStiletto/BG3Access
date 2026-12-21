@@ -42,8 +42,18 @@ local function boot()
             PrintError = function(line) printed[#printed + 1] = line end, PrintWarning = function() end,
             MonotonicTime = function() return 0 end, GetGameState = function() return state end },
         IO = { LoadFile = function(path) return files[path] end, SaveFile = function(path, body) files[path] = body end },
-        Json = { Stringify = function(t) return '{"off":' .. tostring(t.off == true) .. (t.keysGiven and ',"keysGiven":true' or '') .. '}' end,
-            Parse = function(s) return { off = s:find('"off":true', 1, true) ~= nil, keysGiven = s:find('"keysGiven":true', 1, true) ~= nil } end },
+        Json = { Stringify = function(t)
+                local given = {}
+                for event, key in pairs(t.given or {}) do given[#given + 1] = '"' .. event .. '":"' .. key .. '"' end
+                table.sort(given)
+                return '{"off":' .. tostring(t.off == true) .. (t.given and (',"given":{' .. table.concat(given, ",") .. '}') or '') .. '}'
+            end,
+            Parse = function(s)
+                local given
+                local inner = s:match('"given":{(.-)}')
+                if inner then given = {}; for event, key in inner:gmatch('"([^"]+)":"([^"]+)"') do given[event] = key end end
+                return { off = s:find('"off":true', 1, true) ~= nil, given = given }
+            end },
         Input = input,
         Require = function(path)
             local name = path:match("A11y/(.-)%.lua$") or path
@@ -183,7 +193,9 @@ end
 -- Space, and the journal keeps J beside Ctrl+J.
 do
     local table_ = { ToggleSneak = { "ctrl+key:c", "c:dpad_down" }, ToggleMap = { "ctrl+key:m" },
-        Jump = { "key:space" }, ToggleJournal = { "key:j", "ctrl+key:j" } }
+        Jump = { "key:space" }, ToggleJournal = { "key:j", "ctrl+key:j" },
+        -- The player put I back on the inventory themselves, beside the installer's Ctrl+I.
+        ToggleInventory = { "ctrl+key:i", "key:i" } }
     local calls = {}
     input = {
         GetBindings = function(event) local out = {}; for i, b in ipairs(table_[event] or {}) do out[i] = b end; return out end,
@@ -207,16 +219,29 @@ do
     check(bound("ToggleSneak", "key:c") and bound("ToggleSneak", "ctrl+key:c") and bound("ToggleMap", "key:m"),
         "off gives the plain key back beside the Ctrl move")
     check(not bound("Jump", "key:z") and #table_.ToggleJournal == 2, "only where the Ctrl move is; J keeps what it had")
-    check(files["A11y/layer-switch.json"] == '{"off":true,"keysGiven":true}', "the switch file says keys were given")
+    check(files["A11y/layer-switch.json"] == '{"off":true,"given":{"ToggleMap":"m","ToggleSneak":"c"}}',
+        "the switch file names the keys it gave: " .. tostring(files["A11y/layer-switch.json"]))
+    local function touched(event) for _, c in ipairs(calls) do if c:find(" " .. event .. " ", 1, true) then return true end end end
+    check(not touched("ToggleInventory"), "a plain key the player bound is not given again")
     chord(); tick()
     check(not bound("ToggleSneak", "key:c") and bound("ToggleSneak", "ctrl+key:c") and not bound("ToggleMap", "key:m"),
         "on takes the plain keys away again, the Ctrl moves stay")
-    check(files["A11y/layer-switch.json"] == '{"off":false,"keysGiven":true}', "and keeps that the switch has given keys")
+    check(bound("ToggleInventory", "key:i") and not touched("ToggleInventory"), "and leaves the player's own plain key")
+    check(files["A11y/layer-switch.json"] == '{"off":false,"given":{"ToggleMap":"m","ToggleSneak":"c"}}',
+        "and keeps which keys the switch has given")
     -- The game wrote the plain key into its file while off (a binding changed in its Controls menu):
     -- the next start with the layer on takes it away.
     table.insert(table_.ToggleMap, "key:m")
     boot()
     check(not bound("ToggleMap", "key:m"), "a start with the layer on takes away a plain key the game kept")
+    check(bound("ToggleInventory", "key:i"), "but never the player's own")
+    check(files["A11y/layer-switch.json"] == '{"off":false,"given":{"ToggleMap":"m"}}',
+        "a given key not bound at the start was never written by the game, and leaves the list")
+    -- Review of #11 (2026-12-21): later, the player binds C to sneak themselves; it stays.
+    calls = {}
+    table.insert(table_.ToggleSneak, "key:c")
+    boot()
+    check(bound("ToggleSneak", "key:c") and not touched("ToggleSneak"), "a plain key the player bound after the switch gave one stays theirs")
     -- A start with the layer off gives them again: the game read its file anew.
     chord(); tick()
     table_.ToggleSneak = { "ctrl+key:c" }
