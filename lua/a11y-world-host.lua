@@ -2362,47 +2362,15 @@ function M.new()
     -- player always knows where they are. Left out, one who stood where no one of the party could
     -- see them was out of every list: lenar, 11 m down in the phase spiders' pit, was neither in
     -- comma's allies nor counted by U (2026-12-10).
-    local PEOPLE={CharacterEnemy="enemies",CharacterFriendly="allies",CharacterNeutral="neutrals",Trader="neutrals",
-        CharacterParty="allies"}
-    -- One walk over the map's markers gives both: the quest markers and the people.
-    function h.readMinimap(node)
-        local markers=uiProps(uiProps(uiProps(soft(function() return node:GetProperty("DataContext") end)).CurrentPlayer).WorldMap).Markers
-        if not markers then return nil end
-        local quests,people,missing={},{},0
-        for i=1,(soft(function() return #markers end) or 0) do
-            local m=uiProps(soft(function() return markers[i] end))
-            local at=m.WorldPos
-            local kind=PEOPLE[tostring(m.Type)]
-            if m.Type=="QuestMarker" and type(at)=="table" and tonumber(at[1]) and tonumber(at[2]) and tonumber(m.Height) then
-                local quest=uiProps(uiProps(m.JournalItemView).Quest)
-                quests[#quests+1]={handle=tostring(m.Name),name=loca(m.Name) or h.translate("Worldquests","quest target"),
-                    quest=loca(quest.Title),title=type(quest.Title)=="string" and quest.Title or nil,
-                    position={at[1],m.Height,at[2]}}
-            elseif kind then
-                local id=uiProps(m.GameObject).EntityUUID
-                if type(id)=="string" and #id==36 then people[#people+1]={id=id,kind=kind,trader=m.Type=="Trader" or nil}
-                else missing=missing+1 end
-            end
-        end
-        if missing~=(h.minimapMissing or 0) then h.minimapMissing=missing; h.diagnostic("minimap-people-without-id",{count=missing}) end
-        return quests,people
-    end
-    function h.readQuestMarkers(node) return (h.readMinimap(node)) end
-    function h.readMinimapPeople(node) return select(2,h.readMinimap(node)) end
-    -- The journal's map, for the map cursor (a11y-world map mode, 2026-12-20;
-    -- docs/world-navigation.md). Everything here is what the game's map draws, read from the map page's
-    -- own data context: CurrentPlayer.WorldMap, the same object the minimap binds (Minimap.xaml
-    -- and JournalMap.xaml both bind CurrentPlayer.WorldMap). Its Markers are the whole list a
-    -- sighted player can pan to: people within a party member's Sight (minus the hiding rules of
-    -- gui::WorldMapMarkerSystem), the party anywhere, traders once seen, and waypoints, quests,
-    -- named places, secrets, custom marks and special items at any distance. Nothing from the
-    -- world's own sight, memory or room map: only what the map shows.
-    -- Each type's list and word. The words with a handle are the game's own, from the map's
-    -- legend (JournalMap.xaml); the rest have no legend row.
+    -- The map's marker types, for the minimap's people and the journal's map: each type's list and
+    -- word, and whether it is a person the minimap offers as seen (person). The words with a
+    -- handle are the game's own, from the map's legend (JournalMap.xaml); the rest have no
+    -- legend row.
     local MAP_TYPES={
-        CharacterEnemy={kind="enemies"},CharacterFriendly={kind="allies"},CharacterNeutral={kind="neutrals"},
-        Trader={kind="neutrals",word={"h4b75e8bag9fa2g4b1ag8f33gd4a6bf2658a0","Trader"}},
-        CharacterParty={kind="allies",party=true},Player={kind="allies",party=true},Multiplayer={kind="allies",party=true},
+        CharacterEnemy={kind="enemies",person=true},CharacterFriendly={kind="allies",person=true},
+        CharacterNeutral={kind="neutrals",person=true},
+        Trader={kind="neutrals",person=true,word={"h4b75e8bag9fa2g4b1ag8f33gd4a6bf2658a0","Trader"}},
+        CharacterParty={kind="allies",party=true,person=true},Player={kind="allies",party=true},Multiplayer={kind="allies",party=true},
         -- Waypoints are listed with the interactables (the player's choice, 2026-12-20).
         Waypoint={kind="objects",word={"h2020fdf6g224eg40cfg80ecg91fed5d32d11","Waypoint"},waypoint=true},
         -- Ways out are exits (V), as in the world (the player, 2026-12-20: they were under M).
@@ -2429,6 +2397,40 @@ function M.new()
         local player=uiProps(uiProps(model).CurrentPlayer)
         return uiProps(player.WorldMap),player,model
     end
+    -- One walk over the map's markers gives both: the quest markers and the people.
+    function h.readMinimap(node)
+        local markers=node and h.mapModel(node).Markers
+        if not markers then return nil end
+        local quests,people,missing={},{},0
+        for i=1,count(markers) do
+            local m=uiProps(soft(function() return markers[i] end))
+            local at=m.WorldPos
+            local spec=MAP_TYPES[tostring(m.Type)]
+            local kind=spec and spec.person and spec.kind
+            if m.Type=="QuestMarker" and type(at)=="table" and tonumber(at[1]) and tonumber(at[2]) and tonumber(m.Height) then
+                local quest=uiProps(uiProps(m.JournalItemView).Quest)
+                quests[#quests+1]={handle=tostring(m.Name),name=loca(m.Name) or h.translate("Worldquests","quest target"),
+                    quest=loca(quest.Title),title=type(quest.Title)=="string" and quest.Title or nil,
+                    position={at[1],m.Height,at[2]}}
+            elseif kind then
+                local id=uiProps(m.GameObject).EntityUUID
+                if type(id)=="string" and #id==36 then people[#people+1]={id=id,kind=kind,trader=m.Type=="Trader" or nil}
+                else missing=missing+1 end
+            end
+        end
+        if missing~=(h.minimapMissing or 0) then h.minimapMissing=missing; h.diagnostic("minimap-people-without-id",{count=missing}) end
+        return quests,people
+    end
+    function h.readQuestMarkers(node) return (h.readMinimap(node)) end
+    function h.readMinimapPeople(node) return select(2,h.readMinimap(node)) end
+    -- The journal's map, for the map cursor (a11y-world map mode, 2026-12-20;
+    -- docs/world-navigation.md). Everything here is what the game's map draws, read from the map page's
+    -- own data context: CurrentPlayer.WorldMap, the same object the minimap binds (Minimap.xaml
+    -- and JournalMap.xaml both bind CurrentPlayer.WorldMap). Its Markers are the whole list a
+    -- sighted player can pan to: people within a party member's Sight (minus the hiding rules of
+    -- gui::WorldMapMarkerSystem), the party anywhere, traders once seen, and waypoints, quests,
+    -- named places, secrets, custom marks and special items at any distance. Nothing from the
+    -- world's own sight, memory or room map: only what the map shows.
     -- The waypoints the party has found on this level, added to out: how many, and whether the
     -- record was unread. The map draws them, but its marker list held none in the session of
     -- 2026-12-20 (25 markers, no Waypoint, the camp's shrines found long before): they come
