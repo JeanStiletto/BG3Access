@@ -1018,6 +1018,67 @@ for _,use in ipairs({true,false}) do
             "with the setting off the walk stops at the passage and says how to go through: "..said)
     end
 end
+-- Enter on a way off this island (host.portalExits) walks to the ground the portal is used from
+-- and goes through there, and walks on to nothing beyond it (live 2026-12-20: a cave exit 1.5 m
+-- below the floor at a rock edge; the walk to its object stopped 5.8 m short and nothing was
+-- used, twice). Backspace only walks there. Enter on the exit goes through it with "Go through
+-- passages on the way" off too: the setting is for passages on the way to another target (the
+-- player's decision, 2026-12-21; off, it said "V lists it, Enter goes through" for ever).
+for _,case in ipairs({{"RETURN",true},{"RETURN",false},{"BACKSPACE",true},{"BACKSPACE",false}}) do
+    local keyName,use=case[1],case[2]
+    local g=fixture()
+    g.nav.config.usePassages=use
+    local exit={id="cave exit",entity="cave entity",name="Cave exit",kind="exits",marker=true,portal=true,remembered=true,
+        roomExit=true,near=2,position={0,-1.5,15},passage="cave exit",passageFrom={0,0,10},visible=true}
+    g.items[#g.items+1]=exit
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id==exit.id then return exit end return resolve(id) end
+    g.host.passageName=function() return "cave exit" end
+    g.host.path=function(from,to)
+        if to[3]==10 and to[2]==0 then return {reached=true,cost=9,nodes={{0,0,5},{0,0,10}},destination={0,0,10}} end
+        return {reached=false}
+    end
+    g.key("PAGEUP",2)
+    while g.nav.status().selected~=exit.id and #g.spoken<40 do g.key("PAGEDOWN") end
+    check(g.nav.status().selected==exit.id,"the cave exit is selected: "..tostring(g.nav.status().selected))
+    g.key(keyName)
+    local walked=g.acted[#g.acted]
+    check(walked and walked.move and walked.position[3]==10 and walked.position[2]==0,
+        keyName..": the walk goes to the ground the exit is used from: "..(g.spoken[#g.spoken] or ""))
+    local orders=#g.acted
+    g.actor({context="A/player",position={0,0,10},entity="player",name="Player",combat=false}); g.tick(0.1)
+    if keyName=="RETURN" then
+        check(#g.acted==orders+1 and g.acted[#g.acted].target=="cave entity" and not g.acted[#g.acted].move
+            and (g.spoken[#g.spoken] or ""):find("Going through cave exit",1,true),
+            "there Enter goes through the exit, setting "..tostring(use)..": "..(g.spoken[#g.spoken] or ""))
+        orders=#g.acted
+        g.actor({context="A/player",position={500,0,500},entity="player",name="Player",combat=false})
+        g.tick(0.1); g.tick(2); g.tick(0.1)
+        check(#g.acted==orders,"out on the far side nothing more is walked: "..(g.spoken[#g.spoken] or ""))
+    else
+        check(#g.acted==orders,"Backspace only walks to the exit: "..(g.spoken[#g.spoken] or ""))
+    end
+end
+-- Enter on an exit the world does not give (no entity, asked again once): refused once, not
+-- "Enter goes through", which only sent the player round again.
+do
+    local g=fixture()
+    g.nav.config.usePassages=false
+    local exit={id="cave exit",name="Cave exit",kind="exits",marker=true,portal=true,remembered=true,
+        roomExit=true,near=2,position={0,-1.5,15},passage="cave exit",passageFrom={0,0,10},visible=true}
+    g.items[#g.items+1]=exit
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id==exit.id then return exit end return resolve(id) end
+    g.host.passageName=function() return "cave exit" end
+    g.actor({context="A/player",position={0,0,10},entity="player",name="Player",combat=false})
+    g.key("PAGEUP",2)
+    while g.nav.status().selected~=exit.id and #g.spoken<40 do g.key("PAGEDOWN") end
+    local orders=#g.acted
+    g.key("RETURN"); g.tick(2)
+    local said=g.spoken[#g.spoken] or ""
+    check(#g.acted==orders and said=="Interaction unavailable",
+        "an exit not found in the world is refused, not sent round again: "..said)
+end
 -- A passage the game keeps from plain use (live 2026-12-13, the stony crevice: InteractionDisabled,
 -- I did nothing) is said and not walked to; a walk to a passage that stops a few metres short
 -- (the game's approach to the item) uses it from there.

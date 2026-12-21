@@ -715,7 +715,10 @@ function M.new(host,keys,audio,combat,field)
         local item=target or cursorItem()
         local what={target=item and item.name or "cursor",objectKind=item and item.kind or nil,quest=item and item.quest or nil,
             guide=guide or nil}
-        local fresh=item and item.entity and host.resolve(item.id,n.actor)
+        -- A way off this island (host.portalExits) is gone to at the ground it is used from,
+        -- never at its object, which can stand off the walkable ground.
+        local portal=item and item.portal and item.passageFrom
+        local fresh=not portal and item and item.entity and host.resolve(item.id,n.actor)
         if fresh and (fresh.visible~=true or not fresh.entity) then
             fresh=guide and fresh.position and {position=copy(fresh.position)} or nil
         end
@@ -723,10 +726,17 @@ function M.new(host,keys,audio,combat,field)
         -- An unexplored opening or a room exit is walked to on the game's own path; the
         -- host checks it is still walkable navigation ground.
         local opening=not fresh and item and item.marker and host.resolve(item.id,n.actor)
-        local ground=not fresh and (opening and copy(opening.position) or surface(n.cursor,0.4))
+        local ground=not fresh and (opening and copy(portal and opening.passageFrom or opening.position) or surface(n.cursor,0.4))
         if not fresh and not ground then
             what.route="blocked"; journal("walk",what)
             speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return
+        end
+        -- Enter on it (interact, no guide): the passage is used at the walk's end, with no walk
+        -- on from the far side. Backspace (guide) only walks there.
+        local exitPassage=not guide and opening and portal and item.passage and {id=item.passage,name=host.passageName and host.passageName(item.passage),
+            position=copy(ground),count=1,final=true}
+        if exitPassage and distance(n.actor.position,ground)<=PASSAGE_AT then
+            what.route="passage"; what.passage=item.passage; journal("walk",what); usePassage(exitPassage); release(); return
         end
         -- Delete on a marker (unexplored space, an exit, a place) goes onto its very ground, as
         -- Home and Backspace do: within the marker's nearness it stopped a few metres aside (the
@@ -909,7 +919,7 @@ function M.new(host,keys,audio,combat,field)
             if item and item.entrance and item.passage and not hopLeft and (passageChain or 0)<MAX_PASSAGES then
                 n.walkWatch.passage={id=item.passage,name=host.passageName and host.passageName(item.passage),
                     position=copy(item.position),count=(passageChain or 0)+1,item=item,guide=guide}
-            end
+            elseif exitPassage and not hopLeft then n.walkWatch.passage=exitPassage end
             if hopLeft and (chain and chain.count or 0)<HOP_CHAIN then
                 -- The walk's own goal (aim), not the hop's end: a walk to the cursor took the hop's
                 -- end for its goal, "arrived" there and stood (live 2026-12-14, 88 m short).
@@ -927,7 +937,8 @@ function M.new(host,keys,audio,combat,field)
     -- At a passage on the way (walk above): with the setting on, the game's own use of it, as
     -- I on it (host.actChecked: the game's reason when it will not), then watchPassage waits
     -- for the party to come out on the far side and walks on toward the same target. Off, or
-    -- when the passage cannot be found in the world: where it is and how to go through.
+    -- when the passage cannot be found in the world: where it is and how to go through. An exit
+    -- that is the target itself (Enter on it) is used with the setting off too.
     local function lockedText(p)
         return p.name and F("PassageLockedNamed","At %s on the way; it is locked: a key or picking the lock opens it, Enter acts on it",p.name)
             or T("PassageLocked","At the passage on the way; it is locked: a key or picking the lock opens it, Enter acts on it")
@@ -936,13 +947,18 @@ function M.new(host,keys,audio,combat,field)
         -- Locked: the opening is the player's (a key, picking the lock, I on it), as at a shut door.
         if host.passageLocked and host.passageLocked(p.id) then speak(lockedText(p)); return end
         local thing=p.id and host.resolve(p.id,n.actor)
+        -- An exit that is the walk's own target (final: Enter on it) is gone through whatever
+        -- the setting: the setting is for passages on the way to another target.
+        local use=n.config.usePassages or p.final
         -- Right after a reload or an arrival the scan may not have the passage yet, nor its lock
         -- (live 2026-12-13: at the first tick the doors beside Tav were not resolved, a few
         -- seconds later resolved and locked): asked again once, PASSAGE_RETRY s later.
-        if n.config.usePassages and not (thing and thing.entity) and not p.retried then
+        if use and not (thing and thing.entity) and not p.retried then
             p.retried=true; n.passageRetry={passage=p,due=host.time()+PASSAGE_RETRY}; return
         end
-        if not n.config.usePassages or not (thing and thing.entity) then
+        -- The exit itself not found in the world: Enter on it again would only say this again.
+        if p.final and not (thing and thing.entity) then speak(T("InteractionUnavailable", "Interaction unavailable")); return end
+        if not use or not (thing and thing.entity) then
             speak(p.name and F("AtPassageNamed","At %s on the way; V lists it, Enter goes through",p.name)
                 or T("AtPassage","At the passage on the way; V lists it, Enter goes through"))
             return
@@ -984,6 +1000,8 @@ function M.new(host,keys,audio,combat,field)
         end
         if now-pw.jumped<PASSAGE_SETTLE or not (n.lastScan>pw.jumped) then return end
         n.passageWatch=nil
+        -- An exit used as the walk's target: crossing it is the end, the game names the place.
+        if pw.passage and pw.passage.final then journal("arrive",{target=pw.passage.name,result="passageCrossed",passages=pw.count}); return end
         local item=pw.item
         if item and item.id then
             for _,it in ipairs(n.items) do if it.id==item.id then item=it; break end end
