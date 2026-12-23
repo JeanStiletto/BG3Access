@@ -909,6 +909,8 @@ function M.new(host,keys,audio,combat,field)
             if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
             n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),expect=route.cost,
                 still=host.time(),last=copy(n.actor.position),final=leg and copy(ground) or nil,legs=leg and 1 or nil,guide=guide,
+                -- A place, a way or a quest's target is used by getting there: said for Enter too.
+                marker=item and item.marker or nil,
                 underFire=n.lastDanger~=nil and host.time()-n.lastDanger<DANGER_CALM or nil}
             -- Part of the way: at its end the walk is asked again from there, toward the same
             -- target (live 2026-12-12: one hop of 30 m, then silence with 267 m to go).
@@ -1126,7 +1128,7 @@ function M.new(host,keys,audio,combat,field)
             return
         elseif result=="arrived" and w.jump then w.jump()
         elseif result=="arrived" and w.door then n.useOnArrival=nil; speak(T("AtShutDoor", "At the shut door; M selects it, Enter acts on it"))
-        elseif result=="arrived" and w.guide and not n.useOnArrival then speak(T("GuideArrived", "Arrived; the target is near")) end
+        elseif result=="arrived" and (w.guide or w.marker) and not n.useOnArrival then speak(T("GuideArrived", "Arrived; the target is near")) end
         -- Stood still from the start: the game took the order and did nothing with it. Said, so
         -- a walk never ends in silence (the use waiting for its end goes with it).
         if result=="stopped" and distance(here,w.origin)<0.5 then

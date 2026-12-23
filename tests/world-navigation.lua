@@ -1991,4 +1991,12 @@ do
     g.key("PAGEDOWN"); g.key("C"); g.key("HOME"); g.key("RETURN")
     check(g.nav.touched=="scanner" and g.acted[1] and g.acted[1].target=="door","Enter after Home uses the object")
 end
+-- Enter on a place says that it arrived, as Backspace does.
+for _,keyName in ipairs({"BACKSPACE","RETURN"}) do
+    local g=fixture()
+    g.items[#g.items+1]={id="way",name="Way",kind="exits",marker=true,position={9,0,0},visible=true}
+    g.tick(1); g.nav.selected="way"; g.nav.touched="scanner"; g.key(keyName)
+    g.actor({context="A/player",position={9,0,0},entity="player",name="Player",combat=false}); g.tick(0.1)
+    check(g.spoken[#g.spoken]=="Arrived; the target is near",keyName.." says the arrival: "..tostring(g.spoken[#g.spoken]))
+end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")
