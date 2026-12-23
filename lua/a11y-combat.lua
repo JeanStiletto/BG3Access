@@ -499,12 +499,13 @@ function M.new(host)
     end
     -- True when the press goes ahead. what names the act and its target; text gives what is said.
     -- must: asked with the setting off too, for what was not said before (the game's warning).
-    function c.confirm(what, text, must)
+    -- later: the words "press again" are left to c.watchWalk, which says them after the warning.
+    function c.confirm(what, text, must, later)
         if not c.fighting or not (must or c.asks and c.asks()) then return true end
         local key = what .. "|" .. situation()
         if c.asked == key then c.asked = nil; return true end
         c.asked = key
-        say(join({ text(), T("CombatPressAgain", "press again to confirm") }))
+        say(join({ text(), not later and T("CombatPressAgain", "press again to confirm") or nil }))
         return false
     end
     -- A click the game took: the world drops the walk it replaces (c.used, a11y-world).
@@ -855,10 +856,14 @@ function M.new(host)
     -- The game's move preview to a point that is no planned spot: this turn's part of a longer
     -- way, or the way to a thing Enter would use. Its warning is said like a planned spot's (tick);
     -- too far for this turn, nothing said that the first steps provoke (2026-12-23).
-    function c.watchWalk(point)
-        if c.armed or not host.previewWalk or type(point) ~= "table" then return end
+    -- asking: a question stands (c.confirm, later), and "press again" ends it, after the warning.
+    function c.watchWalk(point, asking)
+        if c.armed or not host.previewWalk or type(point) ~= "table" then
+            if asking then say(T("CombatPressAgain", "press again to confirm"), false) end
+            return
+        end
         host.previewWalk(point)
-        c.walk = { at = host.time(), point = { point[1], point[2], point[3] }, passing = true }
+        c.walk = { at = host.time(), point = { point[1], point[2], point[3] }, passing = true, asking = asking }
     end
     function c.planSpot(point)
         if type(point) ~= "table" then c.spot = nil; dropWalk(); return end
@@ -1729,7 +1734,9 @@ function M.new(host)
                         at and string.format("%.1f/%.1f/%.1f", at[1], at[2], at[3]) or "-",
                         tostring(path and path.calculated), tostring(path and path.distance), tostring(p and p.aoo)))
                 end
-                if p and p.aoo then say(T("CombatProvokes", "provokes attacks of opportunity"), false) end
+                local words = join({ p and p.aoo and T("CombatProvokes", "provokes attacks of opportunity") or nil,
+                    c.walk.asking and c.asked and T("CombatPressAgain", "press again to confirm") or nil })
+                if words ~= "" then say(words, false) end
                 if c.walk.passing then dropWalk() end
             end
         end

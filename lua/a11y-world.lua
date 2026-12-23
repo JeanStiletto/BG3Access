@@ -1188,13 +1188,15 @@ function M.new(host,keys,audio,combat,field)
             ..hazardPart(hazard)
     end
     -- The game's warning for the part of a way this turn's movement covers (a11y-combat watchWalk).
-    local function watchRoute(route,to)
-        if not (combat and combat.watchWalk and route and route.reached) then return end
+    -- asking: Enter's question stands, and its "press again" comes after the warning.
+    local function watchRoute(route,to,asking)
+        if not (combat and combat.watchWalk) then return end
+        if not (route and route.reached) then if asking then combat.watchWalk(nil,true) end return end
         local left=n.actor.movement
         if left and route.cost>left+0.05 then
             to=combat.partialPoint and combat.partialPoint(route,{from=copy(n.actor.position),ground=groundAt},left)
         end
-        if to then combat.watchWalk(to) end
+        if to or asking then combat.watchWalk(to,asking) end
     end
     -- Enter on something the world itself uses or goes to in a fight (a door, a person, a way out,
     -- bare ground): what it is and what the way costs first, the same press again does it.
@@ -1204,8 +1206,8 @@ function M.new(host,keys,audio,combat,field)
         local go=combat.confirm("go "..id,function()
             route=point and reach(n.actor.position,point,n.actor.entity,entity,near)
             return name..", "..(route and route.reached and costText(route) or T("NoRoute", "no route"))
-        end)
-        if not go then watchRoute(route,route and route.destination or point) end
+        end,nil,true)
+        if not go then watchRoute(route,route and route.destination or point,true) end
         return go
     end
     -- An action used (a11y-combat, c.used) is a new order: the walk under way and the use at its

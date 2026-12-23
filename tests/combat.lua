@@ -2025,8 +2025,12 @@ do
     local exit = { id = "exit", name = "Cave exit", kind = "exits", marker = true, position = { 5, 0, 0 }, visible = true }
     local w = both({}, { exit })
     w.fight(true); w.nav.selected = "exit"; w.nav.touched = "scanner"
+    w.j.preview = { task = true, aoo = true, info = {} }
     w.key("RETURN")
-    check(#w.acted == 0 and w.j.last():find("^Cave exit, Path length, 5.0.*press again to confirm$"), "Enter on a way out asks in a fight: " .. w.j.last())
+    check(#w.acted == 0 and w.j.last():find("^Cave exit, Path length, 5.0") and not w.j.last():find("press again", 1, true),
+        "Enter on a way out asks in a fight: " .. w.j.last())
+    w.tick(); w.tick()
+    check(w.j.last() == "provokes attacks of opportunity, press again to confirm", "the warning, then what to press: " .. w.j.last())
     w.key("RETURN"); check(#w.acted == 1, "the second press goes: " .. w.j.last())
     w = both({ confirmBattle = false }, { exit })
     w.fight(true); w.nav.selected = "exit"; w.nav.touched = "scanner"
