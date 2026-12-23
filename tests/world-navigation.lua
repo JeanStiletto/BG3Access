@@ -1915,4 +1915,47 @@ do
     local alone=fixture(); alone.host.plural=plural; for i=#alone.items,1,-1 do if alone.items[i].kind=="enemies" then table.remove(alone.items,i) end end
     alone.key("U"); check(alone.spoken[#alone.spoken]=="Nobody around","alone: "..alone.spoken[#alone.spoken])
 end
+-- The landing stays under the cursor when the jump is the player's, though the cursor had come
+-- along with the walk to the edge (review of #19, 2026-12-22).
+for _,case in ipairs({"off","refused"}) do
+    local used
+    local g=fixture({action=function() return false end,review=function() end,
+        useAtPoint=function(_,_,done) used=done; return true end})
+    g.host.cameraTo=function() return true end
+    g.nav.config.autoJump=case~="off"
+    local far={id="trigger/gap",name="someone",kind="quests",questMarker=true,marker=true,near=3,act="talk",position={0,0,40},visible=true}
+    g.items[#g.items+1]={id="questrow/gap",questRow=true,questId="G",name="Gap Quest",objective="Cross",
+        rank=1,kind="quests",marker=true,visible=true,position={0,0,40},targets={far}}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id==far.id then return far end return resolve(id) end
+    g.host.path=function() return {reached=false} end
+    g.host.jumpToward=function() return {takeoff={0,0,12},landing={0,0.5,17},gap=5,walk={reached=true,cost=12,nodes={{0,0,6},{0,0,12}},destination={0,0,12}}} end
+    g.tick(1); g.key("PAGEDOWN",2); g.key("I")
+    for z=2,12,2 do g.actor({context="A/player",position={0,0,z},entity="player",name="Player",combat=false}); g.tick(0.1) end
+    if case=="refused" then for _=1,3 do g.tick(0.1) end; used(false,"Target is too far!") end
+    g.actor({context="A/player",position={0,0,12.1},entity="player",name="Player",combat=false}); g.tick(0.1); g.tick(0.1)
+    check(math.abs(g.nav.cursor[3]-17)<0.01,case..": the cursor stays on the landing: "..g.nav.cursor[3])
+end
+-- A walk in stages toward someone out of sight by the end of a stage goes on to where they were,
+-- not to the cursor that came along with the character (review of #19, 2026-12-22).
+do
+    local g=fixture()
+    g.host.cameraTo=function() return true end
+    local seen=true
+    g.items[#g.items+1]={id="ann",entity="ann",name="Ann",kind="neutrals",position={0,0,100},visible=true}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id=="ann" then return {id="ann",entity="ann",name="Ann",position={0,0,100},visible=seen} end return resolve(id) end
+    g.host.path=function(from,to)
+        local d=math.sqrt((to[1]-from[1])^2+(to[3]-from[3])^2)
+        if d>45 then return {reached=false} end
+        return {reached=true,cost=d,destination={to[1],to[2],to[3]},nodes={{from[1],0,from[3]},{to[1],0,to[3]}}}
+    end
+    g.tick(1); g.nav.cursor={0,0,100}; g.key("BACKSPACE")
+    local first=g.acted[#g.acted]
+    check(first and first.position[3]>10,"the first stage is walked: "..tostring(g.spoken[#g.spoken]))
+    seen=false
+    for z=5,first.position[3],5 do g.actor({context="A/player",position={0,0,z},entity="player",name="Player",combat=false}); g.tick(0.1) end
+    g.actor({context="A/player",position={0,0,first.position[3]},entity="player",name="Player",combat=false}); g.tick(0.1); g.tick(0.1)
+    check(g.acted[#g.acted].position[3]>first.position[3]+10,"the next stage goes on toward them: "..g.acted[#g.acted].position[3]..", "..tostring(g.spoken[#g.spoken]))
+end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")

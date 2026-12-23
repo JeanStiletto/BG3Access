@@ -727,6 +727,12 @@ function M.new(host,keys,audio,combat,field)
     -- guide: Delete (the quest guide) goes toward a target out of sight too, to where it
     -- stands, never through its entity.
     -- Defined after walk (it is used from walk's passage branch and walks on itself).
+    -- The player's own jump: the cursor stands on the landing and stays there. While the walk to
+    -- the edge ran, it had followed the character, and Enter would have aimed the jump at the
+    -- character's own feet (review of #19, 2026-12-22).
+    local function ontoLanding(landing)
+        n.cursor=copy(landing); n.audio.lastHeight=nil; n.lastScan=-math.huge; n.followWalk=nil
+    end
     local usePassage
     local function walk(target,guide)
         local item=target or cursorItem()
@@ -736,7 +742,11 @@ function M.new(host,keys,audio,combat,field)
         if fresh and (fresh.visible~=true or not fresh.entity) then
             fresh=guide and fresh.position and {position=copy(fresh.position)} or nil
         end
-        if guide and not fresh and not item.marker and item.position then fresh={position=copy(item.position)} end
+        -- A walk going on by itself (a hop's end, the far side of a passage, a jump's landing)
+        -- keeps its goal, also toward someone out of sight by then: the cursor is no goal, it
+        -- has come along with the character (review of #19, 2026-12-22).
+        local continued=n.hopChain~=nil or n.passageChain~=nil or n.jumpChain~=nil
+        if (guide or continued) and not fresh and item and not item.marker and item.position then fresh={position=copy(item.position)} end
         -- An unexplored opening or a room exit is walked to on the game's own path; the
         -- host checks it is still walkable navigation ground.
         local opening=not fresh and item and item.marker and host.resolve(item.id,n.actor)
@@ -759,9 +769,8 @@ function M.new(host,keys,audio,combat,field)
         local hopLeft
         -- Out of a fight the keyboard's cursor, and with it the camera, follows the walking
         -- character as the pad's camera does, until the player moves the cursor. A walk going
-        -- on by itself (a hop's end, the far side of a passage, a jump's landing) keeps what
-        -- the player left: a cursor moved away during the walk is not taken back.
-        local continued=n.hopChain~=nil or n.passageChain~=nil or n.jumpChain~=nil
+        -- on by itself (continued) keeps what the player left: a cursor moved away during the
+        -- walk is not taken back.
         local function followed() if not continued and not n.actor.combat then n.followWalk=true end end
         -- A walk going on from the far side of a passage (watchPassage): how many it has used.
         local passageChain=n.passageChain; n.passageChain=nil; n.passageRetry=nil
@@ -854,7 +863,7 @@ function M.new(host,keys,audio,combat,field)
                     n.cursor=copy(jump.landing); n.audio.lastHeight=nil; n.lastScan=-math.huge
                     local ahead=length(distance(n.actor.position,jump.landing))
                     local function yours(why)
-                        n.jumpWatch=nil
+                        n.jumpWatch=nil; ontoLanding(jump.landing)
                         local hint=F("JumpAtEdge","At the edge; the landing is under the cursor, %s ahead. Ctrl+Z readies the jump, Enter jumps",ahead)
                         why=type(why)=="string" and why:gsub("[%s%.!]+$","") or ""
                         speak(why~="" and F("JumpRefused","The jump is not made: %s. %s",why,hint) or hint)
@@ -1033,7 +1042,7 @@ function M.new(host,keys,audio,combat,field)
             else jw.stillSince=nil end
             jw.last=copy(here)
             if not jw.landed and now-jw.at>JUMP_WAIT then
-                n.jumpWatch=nil
+                n.jumpWatch=nil; ontoLanding(jw.landing)
                 journal("arrive",{target=jw.item and jw.item.name,result="jumpNotMade"})
                 speak(T("JumpNotMade","The jump was not made; the landing is under the cursor. Ctrl+Z readies the jump, Enter jumps"))
             end
