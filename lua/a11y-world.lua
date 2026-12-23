@@ -1208,8 +1208,21 @@ function M.new(host,keys,audio,combat,field)
         if not go then watchRoute(route,route and route.destination or point) end
         return go
     end
-    if combat then function combat.asks() return n.config.confirmBattle end end
-    -- Shift+Delete: stop a walk. The game's own move order to where the character stands now,
+    -- An action used (a11y-combat, c.used) is a new order: the walk under way and the use at its
+    -- end go with it, as a sighted player's click replaces the walk. The character stood still
+    -- after the spell, that counted as the walk's end, and four seconds later it set off for the
+    -- chest again (review of #17, 2026-12-22). Readying one changes nothing: it can be aimed on
+    -- the way. The jump a walk waits for the player to make keeps the walk's rest.
+    if combat then
+        function combat.asks() return n.config.confirmBattle end
+        function combat.used(jump)
+            if jump and n.jumpWatch then return end
+            local w=n.walkWatch
+            n.walkWatch=nil; n.jumpWatch=nil; n.passageWatch=nil; n.passageRetry=nil; n.useOnArrival=nil
+            if w then journal("arrive",{target=w.target,quest=w.quest,result="actionUsed",legs=w.legs}) end
+        end
+    end
+    -- Shift+Backspace: stop a walk. The game's own move order to where the character stands now,
     -- as a player clicks at their feet; a walk in legs goes no further.
     local function stopWalk()
         local w=n.walkWatch; n.walkWatch=nil; n.useOnArrival=nil

@@ -507,6 +507,11 @@ function M.new(host)
         say(join({ text(), T("CombatPressAgain", "press again to confirm") }))
         return false
     end
+    -- A click the game took: the world drops the walk it replaces (c.used, a11y-world).
+    local function orderGiven()
+        if not c.used then return end
+        c.used(c.armed ~= nil and host.groundOnly ~= nil and host.groundOnly(c.armed.spell) == true)
+    end
     local function useTarget(item, ctx)
         -- A click waiting for this target's preview (Enter, c.pending.use) is this one: a
         -- second Enter or an I before the preview came clicked now and again when it came.
@@ -558,6 +563,7 @@ function M.new(host)
         local away = not walking and firingWalk()
         local one = takesOneOfSeveral()
         local function clicked(ok, reason)
+            if ok then orderGiven() end
             if ok and one then
                 if c.multi then c.multi.click = host.time() end
                 return
@@ -698,6 +704,7 @@ function M.new(host)
         c.walkFirst = nil
         local away = firingWalk()
         local function clicked(ok, reason)
+            if ok then orderGiven() end
             if ok and away then watchWalkFirst(p, pending.name, T("InteractionNothingHappened", "Nothing happened")) end
             say(ok and F("CombatAttacking", "Attacking %s", pending.name) or reason or T("CombatActionRefused", "The game refused the action"))
         end
@@ -1225,6 +1232,7 @@ function M.new(host)
                 if notMyTurn() then return true end
                 local name = c.armed.name
                 local function clicked(ok, reason)
+                    if ok then orderGiven() end
                     say(ok and F("CombatUsingAtCursor", "%s at the cursor", name) or reason or T("CombatActionRefused", "The game refused the action"))
                 end
                 -- A creature or an object under the cursor is the target itself, as under a
@@ -1814,7 +1822,8 @@ function M.new(host)
         local p = host.preview()
         c.walkFirst = nil
         if walksFirst(p) then watchWalkFirst(p, c.aim and c.aim.name)
-        elseif p and p.canExecute == false then say(refusalText(p)) end
+        elseif p and p.canExecute == false then say(refusalText(p)); return end
+        orderGiven()
     end
     function c.stop() c.auto = nil; clearAim(); dropWalk(); c.pointAim = nil; c.armed = nil; c.chosen = nil; c.plan = nil; c.spot = nil; c.cues = nil end
     function c.status()

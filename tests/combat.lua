@@ -2050,5 +2050,16 @@ do
         if s:find("Path length, 15.0", 1, true) then cost = i elseif s == "provokes attacks of opportunity" then warned = i end
     end
     check(cost and warned and warned > cost, "too far, the resting cursor warns too: " .. table.concat(w.j.spoken, " / "))
+    -- The chest on arrival, and a spell on the way.
+    for _, cast in ipairs({ true, false }) do
+        local chest = { id = "chest", entity = "chest", name = "Chest", kind = "containers", position = { 0, 0, 30 }, visible = true, remembered = true }
+        w = both({}, { chest })
+        w.nav.selected = "chest"; w.nav.touched = "scanner"; w.key("RETURN")
+        check(w.nav.useOnArrival ~= nil and w.nav.walkWatch ~= nil, "the walk to the chest keeps its use")
+        w.j.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }; w.tick(1)
+        check(w.nav.useOnArrival ~= nil, "readying a spell keeps the walk")
+        if cast then w.nav.touched = "spot"; w.key("RETURN"); check(#w.j.used == 1, "the spell is used: " .. w.j.last()) end
+        check((w.nav.useOnArrival == nil) == cast and (w.nav.walkWatch == nil) == cast, "only a spell used lets the chest go")
+    end
 end
 print("Combat: " .. checks .. " announcement, aiming, movement, answer and binding checks passed")
