@@ -1351,4 +1351,8 @@
   <content contentuid="BG3AccessArrivedNotInSight" version="1">На месте; [1] не видно</content>
   <content contentuid="BG3AccessKeysPadAUse" version="1">A, подойти и использовать: после шага сканера его объект, иначе цель игры</content>
   <content contentuid="BG3AccessWalkNotStarted" version="1">Движение не началось</content>
+  <content contentuid="BG3AccessWorldSettingcameraFollows" version="1">Камера следует за курсором</content>
+  <content contentuid="BG3AccessWorldBindingfaceNorth" version="1">Повернуться на север</content>
+  <content contentuid="BG3AccessCameraReachEdge" version="1">Граница досягаемости камеры</content>
+  <content contentuid="BG3AccessCursorAtReachEdge" version="1">[1] за пределами досягаемости камеры; курсор на её границе, [2] до цели</content>
 </contentList>

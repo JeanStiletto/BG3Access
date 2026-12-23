@@ -1468,6 +1468,121 @@ for _,case in ipairs({"same","switched","level"}) do
     if case=="same" then check(last~=walked and last.target=="chest","the same character uses the chest on arrival")
     else check(last==walked,"after a "..case.." on the way the chest is not used") end
 end
+-- With "Camera follows the cursor" the keyboard's cursor is written as the
+-- camera's spot on each change, held within the camera's 50 m reach of the character, and Q
+-- turns the camera with the listener; off, nothing is written.
+do
+    local g=fixture()
+    local writes,yaw={},nil
+    g.host.cameraTo=function(p) writes[#writes+1]={p[1],p[2],p[3]}; return true end
+    g.host.keepNorth=function(on,y) yaw=y end
+    g.tick(0.1)
+    check(#writes==1 and writes[1][3]==0,"the camera is written onto the cursor at the start")
+    g.tick(0.1)
+    check(#writes==1,"an unmoved cursor is not written again")
+    g.hold("W"); for _=1,20 do g.tick(0.05) end; g.unhold()
+    local last=writes[#writes]
+    check(#writes>2 and math.abs(last[3]-g.nav.cursor[3])<0.001,"the camera follows the moving cursor")
+    g.nav.cursor={0,0,49.9}; g.hold("W"); for _=1,20 do g.tick(0.05) end; g.unhold()
+    check(g.nav.cursor[3]<=50.001,"the cursor stays within the camera's reach: "..g.nav.cursor[3])
+    local edge=false; for _,line in ipairs(g.spoken) do if line=="Edge of the camera's reach" then edge=true end end
+    check(edge,"meeting the edge is said")
+    g.hold("E"); for _=1,10 do g.tick(0.05) end; g.unhold()
+    check(yaw and yaw>10 and math.abs(yaw-g.nav.facing)<0.001,"E turns the camera with the listener: "..tostring(yaw))
+    g.key("C",1)
+    g.tick(0.05)
+    check(g.nav.facing==0 and yaw==0,"Shift+C faces north again")
+    g.nav.config.cameraFollows=false
+    local before=#writes
+    g.nav.cursor={0,0,80}; g.tick(0.1)
+    check(#writes==before+1 and writes[#writes][3]==0 and yaw==0,"turned off, the camera is given back onto the character once")
+    g.tick(0.1)
+    check(#writes==before+1,"off, the camera is left alone")
+end
+-- Walking, the cursor follows the character until the player moves it: Home onto an object
+-- during the walk keeps it there (the walk goes on); the camera is not taken back to the feet.
+do
+    local g=fixture()
+    local me={context="A/player",id="me",position={0,0,0},entity="player",name="Player",combat=false}
+    g.actor(me)
+    g.host.cameraTo=function() return true end
+    g.tick(0.1)
+    g.nav.cursor={20,0,0}; g.key("BACKSPACE")
+    for i=1,10 do me.position={i*0.3,0,0}; g.tick(0.05) end
+    check(math.abs(g.nav.cursor[1]-me.position[1])<0.001,"the cursor follows the walking character: "..g.nav.cursor[1])
+    g.key("PAGEDOWN"); g.key("HOME")
+    check((g.spoken[#g.spoken] or ""):find("^Cursor on Door"),"Home puts the cursor on the door: "..tostring(g.spoken[#g.spoken]))
+    for i=11,20 do me.position={i*0.3,0,0}; g.tick(0.05) end
+    check(g.nav.cursor[1]==0 and g.nav.cursor[3]==2,"the cursor stays where Home put it while the walk goes on: "..g.nav.cursor[1]..","..g.nav.cursor[3])
+end
+-- The game brings its camera onto the character itself (a way out that moved the party 127 m,
+-- heard 2026-12-21): the cursor comes home there, as the game's camera does for a sighted
+-- player, instead of being written back to where it was. A destination the game moved anywhere
+-- else is still written back.
+do
+    local g=fixture()
+    local me={context="A/player",id="me",position={0,0,0},entity="player",name="Player",combat=false}
+    g.actor(me)
+    local writes={}
+    g.host.cameraTo=function(p) writes[#writes+1]={p[1],p[2],p[3]}; return true end
+    local state={destination={20,0,0},inControl=true}
+    g.host.cameraState=function() return state end
+    g.tick(0.1)
+    g.nav.cursor={20,0,0}; g.tick(0.1)
+    check(writes[#writes][1]==20,"the cursor is written as the camera's spot")
+    state={destination={5,0,40},inControl=true}
+    for _=1,12 do g.tick(0.05) end
+    check(writes[#writes][1]==20 and g.nav.cursor[1]==20,"a destination the game moved elsewhere is written back")
+    me.position={130,0,0}
+    state={destination={130,0,0},inControl=false}
+    for _=1,12 do g.tick(0.05) end
+    check(g.nav.cursor[1]==130 and writes[#writes][1]==130,
+        "the game's camera brought onto the character brings the cursor home: "..g.nav.cursor[1]..", written "..writes[#writes][1])
+end
+-- Navigation focus off (Ctrl+Shift+A) or the layer stopped: the camera is given back once,
+-- onto the character, and not written again while the game's keys move it.
+do
+    local g=fixture()
+    local writes={}
+    g.host.cameraTo=function(p,back) writes[#writes+1]={p[1],p[2],p[3],back=back}; return true end
+    g.host.cameraState=function() return {destination={30,0,30},inControl=true} end
+    local held
+    g.host.holdEdgePan=function(hold) held=hold end
+    g.tick(0.1)
+    g.nav.cursor={0,0,10}; g.tick(0.1)
+    check(held==true,"the game's edge panning is held off while the layer holds the camera")
+    local before=#writes
+    g.key("A",3); g.tick(0.05)
+    check(held==false,"and given back with the camera")
+    for _=1,40 do g.tick(0.05) end
+    check(#writes==before+1 and writes[#writes].back==true and writes[#writes][3]==0,
+        "focus off gives the camera back onto the character once: "..(#writes-before).." writes")
+    g.key("A",3); g.tick(0.1)
+    before=#writes
+    g.nav.stop()
+    check(#writes==before+1 and writes[#writes].back==true,"stopping the layer gives the camera back")
+end
+-- Resting beside the character after a walk does not read the character itself, but a
+-- companion the cursor rests on is named, the scanner on any category.
+do
+    local g=fixture()
+    g.actor({context="A/player",id="me",position={0,0,0},entity="player",name="Player",combat=false})
+    g.items[#g.items+1]={id="me",entity="player",name="Player",kind="allies",party=true,position={0,0,0},visible=true}
+    g.items[#g.items+1]={id="shart",entity="shart",name="Shadowheart",kind="allies",party=true,position={0,0,6},visible=true}
+    g.nav.refresh(); g.tick(0.1)
+    local function settle(key,ticks)
+        local mark=#g.spoken
+        g.hold(key); for _=1,ticks do g.tick(0.05) end; g.unhold(); g.tick(0.05); g.tick(0.05)
+        local said={}; for i=mark+1,#g.spoken do said[#said+1]=g.spoken[i] end
+        return table.concat(said," / ")
+    end
+    g.nav.cursor={0,0,5.5}
+    local said=settle("W",4)
+    check(said:find("Shadowheart",1,true),"a companion the cursor rests on is named: "..said)
+    g.nav.cursor={0,0,1}
+    said=settle("S",4)
+    check(not said:find("Player",1,true),"the character itself is not read on resting beside it: "..said)
+end
 -- The game refuses a move order 236 m into unexplored ground (live 2026-11-30): the guide orders
 -- the farthest point of the game's route it accepts, goes on from each leg's end, and Shift+Delete
 -- stops it with an order at the character's feet.
@@ -2540,5 +2655,48 @@ do
     -- Two keys the player swapped clash with each other's defaults only one at a time.
     local kept,dropped=Keys.restore({howFar={Keys.chord("K")},position={Keys.chord("END")}})
     check(#dropped==0 and kept.howFar and kept.position,"a swap is kept")
+end
+-- The landing stays under the cursor when the jump is the player's, though the cursor had come
+-- along with the walk to the edge (review of #19, 2026-12-22).
+for _,case in ipairs({"off","refused"}) do
+    local used
+    local g=fixture({action=function() return false end,review=function() end,
+        useAtPoint=function(_,_,done) used=done; return true end})
+    g.host.cameraTo=function() return true end
+    g.nav.config.autoJump=case~="off"
+    local far={id="trigger/gap",name="someone",kind="quests",questMarker=true,marker=true,near=3,act="talk",position={0,0,40},visible=true}
+    g.items[#g.items+1]={id="questrow/gap",questRow=true,questId="G",name="Gap Quest",objective="Cross",
+        rank=1,kind="quests",marker=true,visible=true,position={0,0,40},targets={far}}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id==far.id then return far end return resolve(id) end
+    g.host.path=function() return {reached=false} end
+    g.host.jumpToward=function() return {takeoff={0,0,12},landing={0,0.5,17},gap=5,walk={reached=true,cost=12,nodes={{0,0,6},{0,0,12}},destination={0,0,12}}} end
+    g.tick(1); g.key("PAGEDOWN",2); g.key("RETURN")
+    for z=2,12,2 do g.actor({context="A/player",position={0,0,z},entity="player",name="Player",combat=false}); g.tick(0.1) end
+    if case=="refused" then for _=1,3 do g.tick(0.1) end; used(false,"Target is too far!") end
+    g.actor({context="A/player",position={0,0,12.1},entity="player",name="Player",combat=false}); g.tick(0.1); g.tick(0.1)
+    check(math.abs(g.nav.cursor[3]-17)<0.01,case..": the cursor stays on the landing: "..g.nav.cursor[3])
+end
+-- A walk in stages toward someone out of sight by the end of a stage goes on to where they were,
+-- not to the cursor that came along with the character (review of #19, 2026-12-22).
+do
+    local g=fixture()
+    g.host.cameraTo=function() return true end
+    local seen=true
+    g.items[#g.items+1]={id="ann",entity="ann",name="Ann",kind="neutrals",position={0,0,100},visible=true}
+    local resolve=g.host.resolve
+    g.host.resolve=function(id) if id=="ann" then return {id="ann",entity="ann",name="Ann",position={0,0,100},visible=seen} end return resolve(id) end
+    g.host.path=function(from,to)
+        local d=math.sqrt((to[1]-from[1])^2+(to[3]-from[3])^2)
+        if d>45 then return {reached=false} end
+        return {reached=true,cost=d,destination={to[1],to[2],to[3]},nodes={{from[1],0,from[3]},{to[1],0,to[3]}}}
+    end
+    g.tick(1); g.nav.cursor={0,0,100}; g.key("BACKSPACE")
+    local first=g.acted[#g.acted]
+    check(first and first.position[3]>10,"the first stage is walked: "..tostring(g.spoken[#g.spoken]))
+    seen=false
+    for z=5,first.position[3],5 do g.actor({context="A/player",position={0,0,z},entity="player",name="Player",combat=false}); g.tick(0.1) end
+    g.actor({context="A/player",position={0,0,first.position[3]},entity="player",name="Player",combat=false}); g.tick(0.1); g.tick(0.1)
+    check(g.acted[#g.acted].position[3]>first.position[3]+10,"the next stage goes on toward them: "..g.acted[#g.acted].position[3]..", "..tostring(g.spoken[#g.spoken]))
 end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")

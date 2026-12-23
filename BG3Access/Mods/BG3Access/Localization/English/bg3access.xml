@@ -1351,4 +1351,8 @@
   <content contentuid="BG3AccessArrivedNotInSight" version="1">Arrived; [1] is not in sight</content>
   <content contentuid="BG3AccessKeysPadAUse" version="1">A, walk to and use: after a scanner step its object, else the game's own target</content>
   <content contentuid="BG3AccessWalkNotStarted" version="1">The walk did not start</content>
+  <content contentuid="BG3AccessWorldSettingcameraFollows" version="1">Camera follows the cursor</content>
+  <content contentuid="BG3AccessWorldBindingfaceNorth" version="1">Face north</content>
+  <content contentuid="BG3AccessCameraReachEdge" version="1">Edge of the camera's reach</content>
+  <content contentuid="BG3AccessCursorAtReachEdge" version="1">[1] is beyond the camera's reach; cursor at its edge, [2] from it</content>
 </contentList>

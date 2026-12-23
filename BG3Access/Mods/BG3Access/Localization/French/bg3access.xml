@@ -1333,6 +1333,10 @@
   <content contentuid="BG3AccessArrivedNotInSight" version="1">Arrivé ; [1] n’est pas en vue</content>
   <content contentuid="BG3AccessKeysPadAUse" version="1">A, aller et utiliser : après un pas du scanner, son objet, sinon la cible du jeu</content>
   <content contentuid="BG3AccessWalkNotStarted" version="1">La marche n’a pas commencé</content>
+  <content contentuid="BG3AccessWorldSettingcameraFollows" version="1">La caméra suit le curseur</content>
+  <content contentuid="BG3AccessWorldBindingfaceNorth" version="1">Faire face au nord</content>
+  <content contentuid="BG3AccessCameraReachEdge" version="1">Limite de portée de la caméra</content>
+  <content contentuid="BG3AccessCursorAtReachEdge" version="1">[1] est hors de portée de la caméra ; curseur à sa limite, à [2]</content>
   <content contentuid="BG3AccessLiftHere" version="1">plateforme ici</content>
   <content contentuid="BG3AccessLiftAbove" version="1">plateforme au-dessus</content>
   <content contentuid="BG3AccessLiftBelow" version="1">plateforme en dessous</content>

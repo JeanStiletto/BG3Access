@@ -51,6 +51,9 @@ M.defaults={
     -- it (the player's rule, 2026-12-19). Delete, Shift+Delete and Shift+I are free.
     bind("menuReview","Game menu for the target",{"I"}),
     bind("stopWalk","Stop walking",{"BACKSPACE"},1),
+    -- With the camera following the cursor, Q and E turn the view too; this brings it back
+    -- north (WrathAccess's Alt+R; Shift+C, beside C that brings the cursor home).
+    bind("faceNorth","Face north",{"C"},1),
     -- How far is left to the walk's target, or to the selected object, from the character
     -- (the player's wish, 2026-12-13). End, beside Delete (the player's choice that day): the
     -- game has it only as the second camera rotate key, and the mod holds the camera north.

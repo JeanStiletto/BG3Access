@@ -1351,4 +1351,8 @@
   <content contentuid="BG3AccessArrivedNotInSight" version="1">Na miejscu; [1] nie jest w zasięgu wzroku</content>
   <content contentuid="BG3AccessKeysPadAUse" version="1">A, podejdź i użyj: po kroku skanera jego obiekt, w przeciwnym razie cel gry</content>
   <content contentuid="BG3AccessWalkNotStarted" version="1">Marsz się nie rozpoczął</content>
+  <content contentuid="BG3AccessWorldSettingcameraFollows" version="1">Kamera podąża za kursorem</content>
+  <content contentuid="BG3AccessWorldBindingfaceNorth" version="1">Zwróć się na północ</content>
+  <content contentuid="BG3AccessCameraReachEdge" version="1">Granica zasięgu kamery</content>
+  <content contentuid="BG3AccessCursorAtReachEdge" version="1">[1] jest poza zasięgiem kamery; kursor na jego granicy, [2] od celu</content>
 </contentList>

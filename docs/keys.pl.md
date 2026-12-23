@@ -202,11 +202,20 @@ cofa przygotowanie.
 Kursor eksploracji to punkt, który przesuwasz po ziemi, żeby zwiedzać okolicę bez ruszania
 drużyny. Zaczyna przy Twojej postaci. Dźwięki mówią o ścianach i obiektach wokół niego.
 
+Kamera patrzy tam, gdzie jest kursor, jak przy kontrolerze (ustawienie „Kamera podąża za
+kursorem”, domyślnie włączone), więc słychać dźwięki gry wokół kursora. Kursor zostaje najwyżej
+50 m od Twojej postaci, w zasięgu kamery, i mówi „Granica zasięgu kamery”, gdy do niej dojdzie;
+Home na czymś dalszym stawia kursor na tej granicy i mówi, ile zostało. Poza walką kursor idzie
+razem z postacią, gdy ta maszeruje, dopóki go nie przesuniesz. W walce wraca do Twojej postaci
+na początku Twojej tury, a także po zmianie postaci.
+
 - W, A, S, D albo strzałki: płynny ruch kursora, dopóki klawisz jest wciśnięty.
 - Shift z W, A, S, D albo ze strzałkami: ruch kursora o jeden krok (domyślnie 5 stóp, czyli
   1,5 m).
-- Q i E: obrót kierunku słuchania w lewo albo w prawo.
+- Q i E: obrót kierunku słuchania w lewo albo w prawo. Gdy kamera podąża za kursorem, a
+  ustawienie „Kamera zawsze skierowana na północ” jest włączone, obraca się razem z nim.
 - Shift+Q i Shift+E: obrót o 45 stopni.
+- Shift+C: ponowne zwrócenie się na północ.
 - C: powrót kursora do Twojej postaci.
 - Ctrl+przecinek i Ctrl+kropka: przeniesienie kursora na powierzchnię do chodzenia wyżej albo
   niżej (balkon, niższy pokład).
@@ -218,9 +227,13 @@ Skaner wymienia to, co widzi Twoja postać, od najbliższego, z kierunkiem i odl
 kategorie: Wszystko, Cele zadań, Znaczniki, Postacie, Obiekty interaktywne, Wyjścia,
 Przedmioty, Zagrożenia, Ciekawe miejsca i Niezbadane.
 
-Przy włączonym „Zapamiętuj widziane obiekty” osoba widziana już wcześniej zostaje na liście jako
-„widziane wcześniej”, dopóki trzyma się miejsca, w którym ją widziano; ta, która odejdzie albo
-zginie, znika, dopóki nie zobaczysz jej znowu. Twoja drużyna nigdy nie jest tak zapamiętywana.
+Gdy kamera podąża za kursorem, skaner wymienia to, co widać najwyżej 50 m od Twojej postaci, w
+zasięgu kamery, gdziekolwiek jest kursor. Osoba w obrazie kamery w tym zasięgu liczy się jako
+widoczna, tak jak widzący gracz widzi ją na ekranie, nawet gdy nikt z Twojej drużyny jej nie
+widzi. Przy włączonym „Zapamiętuj widziane obiekty” osoba
+widziana już wcześniej zostaje na liście jako „widziane wcześniej”, dopóki trzyma się miejsca, w
+którym ją widziano; ta, która odejdzie albo zginie, znika, dopóki nie zobaczysz jej znowu. Twoja
+drużyna nigdy nie jest tak zapamiętywana.
 
 - Page Down i Page Up: następny lub poprzedni obiekt.
 - Ctrl+Page Down i Ctrl+Page Up: następna lub poprzednia kategoria.
@@ -303,8 +316,9 @@ i Ctrl+kropka), na obiekcie pod kursorem, a bez obiektu na ziemi w tym miejscu.
   [działanie i chodzenie](#świat-działanie-i-chodzenie)).
 - End: ile zostało. W trakcie marszu do jego celu, poza marszem do obiektu wybranego w
   skanerze: najpierw droga gry od Twojej postaci, potem kierunek i odległość w linii prostej.
-  (Skaner mierzy od kursora eksploracji, który podczas marszu zostaje tam, gdzie był; C
-  przywraca go do Twojej postaci.)
+  (Skaner mierzy od kursora eksploracji. Gdy kamera podąża za kursorem, kursor idzie z Tobą
+  podczas marszu poza walką; w przeciwnym razie zostaje tam, gdzie był, a C przywraca go do
+  Twojej postaci.)
 - Ctrl+Shift+F: śledzenie wybranego zadania albo jego wyłączenie. Śledzone zadanie jest
   pierwsze w Celach zadań.
 - Ctrl+Shift+B: postawienie znacznika w miejscu kursora. Gdy w skanerze wybrany jest znacznik,
@@ -449,6 +463,7 @@ Nawigacja:
 - Dźwięki ścian, Zasięg dźwięku ścian, Dźwięk wysokości, Ślizganie się wzdłuż ścian, Sonar,
   Zasięg sonaru, Głośność dźwięków nawigacji.
 - Kamera zawsze skierowana na północ (domyślnie włączone).
+- Kamera podąża za kursorem (domyślnie włączone; zobacz [kursor eksploracji](#świat-kursor-eksploracji)).
 - Kombinacje przycisków pada i Układ pada (zobacz [Kontroler](#kontroler)).
 - Przywróć domyślne ustawienia nawigacji (klawisze zostają bez zmian).
 

@@ -222,11 +222,21 @@ Le curseur d'exploration est un point que vous déplacez sur le sol pour explore
 votre groupe. Il part de votre personnage. Des sons vous renseignent sur les murs et les objets
 autour de lui.
 
+La caméra regarde là où est le curseur, comme avec une manette (le réglage « La caméra suit le
+curseur », activé par défaut), et vous entendez donc les sons du jeu autour du curseur. Le
+curseur reste à 50 m au plus de votre personnage, la portée de la caméra, et dit « Limite de
+portée de la caméra » quand il l'atteint ; Origine sur quelque chose de plus loin place le
+curseur à cette limite et dit la distance qui reste. Hors combat, le curseur accompagne votre
+personnage pendant qu'il marche, jusqu'à ce que vous le déplaciez. En combat, il revient sur
+votre personnage au début de votre tour, et aussi quand vous changez de personnage.
+
 - W, A, S, D ou les flèches : déplacer le curseur en continu tant que la touche est maintenue.
 - Maj avec W, A, S, D ou les flèches : déplacer le curseur d'un pas (5 pieds, 1,5 m, par
   défaut).
-- Q et E : tourner votre direction d'écoute vers la gauche ou vers la droite.
+- Q et E : tourner votre direction d'écoute vers la gauche ou vers la droite. Quand la caméra
+  suit le curseur et que « Garder la caméra orientée au nord » est activé, elle tourne avec.
 - Maj+Q et Maj+E : tourner de 45 degrés.
+- Maj+C : faire de nouveau face au nord.
 - C : ramener le curseur sur votre personnage.
 - Ctrl+Virgule et Ctrl+Point : déplacer le curseur sur la surface praticable au-dessus ou en
   dessous (un balcon, un pont inférieur).
@@ -238,9 +248,13 @@ Le scanner liste ce que votre personnage voit autour de vous, du plus proche au 
 avec la direction et la distance. Ses catégories : Tout, Cibles de quête, Repères,
 Personnages, Éléments interactifs, Sorties, Objets, Dangers, Points d'intérêt et Inexploré.
 
-Avec « Mémoriser les objets vus » activé, une personne déjà vue reste dans la liste, « vu plus
-tôt », tant qu'elle reste à l'endroit où elle a été vue ; celle qui s'en va ou meurt disparaît
-jusqu'à ce qu'on la revoie. Votre groupe n'est jamais gardé ainsi.
+Quand la caméra suit le curseur, le scanner liste ce qui est en vue à 50 m au plus de votre
+personnage, la portée de la caméra, où que soit le curseur. Une personne dans l'image de la
+caméra, dans cette portée, compte comme en vue, comme un joueur voyant la voit à l'écran, même si
+personne de votre groupe ne la voit. Avec « Mémoriser les objets vus »
+activé, une personne déjà vue reste dans la liste, « vu plus tôt », tant qu'elle reste à
+l'endroit où elle a été vue ; celle qui s'en va ou meurt disparaît jusqu'à ce qu'on la revoie.
+Votre groupe n'est jamais gardé ainsi.
 
 - Page suivante et Page précédente : objet suivant ou précédent.
 - Ctrl+Page suivante et Ctrl+Page précédente : catégorie suivante ou précédente.
@@ -327,8 +341,8 @@ déplacé le curseur (W, A, S, D, Ctrl+Virgule et Ctrl+Point), l'objet sous le c
 - Fin : la distance restante. Pendant la marche, jusqu'à la cible de la marche ; sinon,
   jusqu'à l'objet sélectionné dans le scanner : l'itinéraire du jeu depuis votre personnage,
   puis la direction et la distance à vol d'oiseau. (Le scanner mesure depuis le curseur
-  d'exploration, qui reste où il était pendant que vous marchez ; C le ramène sur votre
-  personnage.)
+  d'exploration. Quand la caméra suit le curseur, il accompagne votre marche hors combat ;
+  sinon il reste où il était, et C le ramène sur votre personnage.)
 - Ctrl+Maj+F : suivre la quête sélectionnée, ou arrêter de la suivre. Une quête suivie passe
   en premier dans Cibles de quête.
 - Ctrl+Maj+B : poser un repère à l'emplacement du curseur. Avec un repère sélectionné dans le
@@ -489,6 +503,7 @@ Navigation :
 - Sons des murs, Portée des sons des murs, Son de hauteur, Glisser le long des murs, Sonar,
   Portée du sonar, Volume audio de la navigation.
 - Garder la caméra orientée au nord (activé par défaut).
+- La caméra suit le curseur (activé par défaut ; voir [curseur d'exploration](#le-monde--curseur-dexploration)).
 - Disposition du clavier : automatique (AZERTY en français), QWERTY, AZERTY ou QWERTZ. Le mod
   annonce les touches telles qu'elles sont imprimées sur votre clavier : le jeu les désigne par leur
   place sur un clavier QWERTY, donc en AZERTY son Ctrl+Z (sauter) est annoncé, et se fait, Ctrl+W.

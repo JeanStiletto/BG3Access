@@ -232,6 +232,8 @@ function M.new()
         if not sides then sides = select(2, overlay()) end
         return sideOf(e, sides)
     end
+    -- The turn order's tints by uuid, for a caller asking h.relation for several creatures.
+    function h.turnSides() return (select(2, overlay())) end
     local function entityName(e) return _G.Nav.nameOf(e) or h.translate("CombatSomeone", "someone") end
 
     -- The party members sharing the turn, as the game's own recap over the End Turn button lists
