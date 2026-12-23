@@ -558,7 +558,13 @@ function M.new(host,keys,audio,combat,field)
             for _,item in ipairs(list) do
                 local d=distance(n.cursor,item.position)
                 local reach=math.min(2.5,item.radius or 0.7)
-                if math.abs(n.cursor[2]-item.position[2])<0.8 and d<=reach and (not gap or d<gap) then best,gap=item,d end
+                if math.abs(n.cursor[2]-item.position[2])<0.8 and d<=reach then
+                    -- A surface lies everywhere under what stands in it: a chest in a web is the
+                    -- chest, however near the web's own spot is (2026-12-23).
+                    local over=best~=nil and best.surfaceType~=nil and item.surfaceType==nil
+                    local under=best~=nil and best.surfaceType==nil and item.surfaceType~=nil
+                    if not under and (over or not gap or d<gap) then best,gap=item,d end
+                end
             end
         end
         return best

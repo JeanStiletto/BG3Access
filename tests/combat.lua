@@ -2071,6 +2071,15 @@ do
         if fight then w.tick(); w.key("RETURN") end
         check(#w.acted == 1 and w.acted[1].position[3] == 3, "a web picked in the scanner is gone to: " .. w.j.last())
     end
+    -- A chest standing in the web is the chest, though the web's spot is nearer.
+    local boxed = { id = "boxed", entity = "boxed", name = "Chest", kind = "containers", position = { 0, 0, 3.6 }, visible = true }
+    for _, list in ipairs({ { web, boxed }, { boxed, web } }) do
+        w = both({}, list); w.fight(true)
+        w.nav.cursor = { 0, 0, 3 }; w.nav.touched = "spot"; w.key("RETURN")
+        check(w.j.last():find("^Chest, Path length"), "Enter in a web means the chest standing in it: " .. w.j.last())
+        w.tick(); w.nav.touched = "spot"; w.key("RETURN")
+        check(#w.acted == 1 and w.acted[1].target == "boxed", "and uses it: " .. w.j.last())
+    end
     -- The chest on arrival, and a spell on the way.
     for _, cast in ipairs({ true, false }) do
         local chest = { id = "chest", entity = "chest", name = "Chest", kind = "containers", position = { 0, 0, 30 }, visible = true, remembered = true }
