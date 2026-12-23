@@ -1212,10 +1212,14 @@ do
     local writes={}
     g.host.cameraTo=function(p,back) writes[#writes+1]={p[1],p[2],p[3],back=back}; return true end
     g.host.cameraState=function() return {destination={30,0,30},inControl=true} end
+    local held
+    g.host.holdEdgePan=function(hold) held=hold end
     g.tick(0.1)
     g.nav.cursor={0,0,10}; g.tick(0.1)
+    check(held==true,"the game's edge panning is held off while the layer holds the camera")
     local before=#writes
-    g.key("A",3)
+    g.key("A",3); g.tick(0.05)
+    check(held==false,"and given back with the camera")
     for _=1,40 do g.tick(0.05) end
     check(#writes==before+1 and writes[#writes].back==true and writes[#writes][3]==0,
         "focus off gives the camera back onto the character once: "..(#writes-before).." writes")

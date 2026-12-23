@@ -459,7 +459,9 @@ and on a switch of character, as the game's camera does for a sighted player. A 
 the game moved more than a metre from the last write is written back and logged
 (`camera-taken`), unless the game brought it onto the character itself, out of the player's
 control, as after a way out that moves the party: then the cursor comes home there
-(`camera-home-by-game`). When the layer stops holding the camera (the setting off, navigation focus
+(`camera-home-by-game`). Meanwhile the game's edge panning is held off (`h.holdEdgePan`: the
+switch `DisableEdgePanning` in the game's memory, which the camera's update reads each frame, never
+the pointer or a file), and a player who had it on gets it back. When the layer stops holding the camera (the setting off, navigation focus
 off, the pad taken, the layer stopped), it gives the camera back once: the destination on the
 character and `PlayerInControl` cleared, the state in which the game's camera follows the
 character; nothing in the game brings back a camera left in the player's hold. The passive

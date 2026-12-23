@@ -608,6 +608,7 @@ function M.new(host,keys,audio,combat,field)
     local function giveCamera()
         if n.camWritten and n.actor and host.cameraTo then host.cameraTo(n.actor.position,true) end
         n.camWritten=nil
+        if host.holdEdgePan then host.holdEdgePan(false) end
     end
     local function leash(point)
         if not follows() then return point,false end
@@ -2033,6 +2034,8 @@ function M.new(host,keys,audio,combat,field)
                 since=math.floor((now-w.started)*10+0.5)/10} or nil})
         end
         if not follows() or not host.cameraTo then giveCamera(); n.wasOurTurn=nil; return end
+        -- The Options can turn it on again in between.
+        if host.holdEdgePan and now-(n.edgePanAt or -math.huge)>=CAMERA_CHECK then n.edgePanAt=now; host.holdEdgePan(true) end
         if switched then recenter(); n.followWalk=nil end
         local ours=a.combat and combat and combat.ourTurn and combat.ourTurn() or false
         if ours and not n.wasOurTurn then

@@ -548,6 +548,26 @@ function M.new()
         end
         return ok
     end
+    -- The game's edge panning (Options, Game), held off while the layer holds the camera: with the
+    -- Windows pointer at the screen's edge the game slid the camera some 45 m away each time it
+    -- came back (2026-12-11), against every write here. The camera's own update reads the switch
+    -- each frame (bg3_dx11.exe 0x141e1577a) and leaves the pointer alone while it is set. Only the
+    -- value in memory is changed, never the pointer or a file, and only the player's own "on" is
+    -- given back. The installer sets it in config.lsf too, which the game can drop on a save of its
+    -- options.
+    function h.holdEdgePan(hold)
+        local s=soft(function() return Ext.Utils.GetGlobalSwitches() end)
+        if not s then return end
+        if hold then
+            if soft(function() return s.DisableEdgePanning end)~=false then return end
+            if pcall(function() s.DisableEdgePanning=true end) then
+                h.edgePanHeld=true; h.diagnostic("edge-pan",{held=true})
+            end
+        elseif h.edgePanHeld then
+            h.edgePanHeld=nil
+            pcall(function() s.DisableEdgePanning=false end); h.diagnostic("edge-pan",{held=false})
+        end
+    end
     -- Where the camera is going (its destination, at the feet), whether the player holds it, and
     -- where it looks now; nil when no camera takes input.
     function h.cameraState()
