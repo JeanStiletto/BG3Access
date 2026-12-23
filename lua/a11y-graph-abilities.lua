@@ -46,7 +46,26 @@ function M.new(host)
         end, 400, 8)
         return found
     end
-    local function inspect(panel)
+    -- In CharacterRespec.xaml, the unnamed minus and plus buttons sit on either
+    -- side of the Grid that holds the score. Require the complete authored row.
+    local function respecAdjustment(row)
+        local decrease, increase
+        walk(row, function(object)
+            if decrease then return true end
+            if class(object) ~= "Grid" then return end
+            local children = host.children(object)
+            if #children ~= 3 or class(children[1]) ~= "ls.LSButton"
+                or class(children[2]) ~= "Grid" or class(children[3]) ~= "ls.LSButton" then return end
+            for _, child in ipairs(host.children(children[2])) do
+                if read(child, "Name") == "value" then
+                    decrease, increase = children[1], children[3]
+                    return true
+                end
+            end
+        end, 400, 16)
+        return decrease, increase
+    end
+    local function inspect(panel, respec)
         local refs = named(panel)
         local result = { choices = {}, info = {}, actions = {}, bindings = {}, covered = {} }
         local unsupported
@@ -134,15 +153,34 @@ function M.new(host)
                 add("info", "skills/description", words(refs.proficiencyDescription)[1],
                     { passive = true, control = refs.proficiencyDescription, document = true })
             end
+            local close
             walk(popup, function(o)
                 if class(o):find("Button", 1, true) then
-                    if result.back then unsupported = "unexpected skills popup button"; return true end
-                    result.back = "skills/confirm"
-                    add("actions", result.back, words(o)[1], { control = o }, { activate = true })
+                    if close == nil then
+                        close = o
+                    else
+                        close = false
+                        unsupported = "unexpected skills popup button"
+                    end
                     return true
                 end
             end, 6000, 48)
-            if not result.back then unsupported = "skills confirmation not ready" end
+            local closeLabel = close and words(close)[1]
+            if not closeLabel then unsupported = unsupported or "skills confirmation not ready" end
+            if respec and unsupported then
+                -- Keep the popup modal while it loads. Only its own close button can act.
+                result.choices, result.info, result.bindings, result.covered = {}, {}, {}, {}
+                unsupported = nil
+                if not closeLabel then
+                    result.back = "skills/close-pending"
+                    add("actions", result.back, host.translate("h7a174735g0099g4ca9ga1f7ga53ad66b1aa4", "Confirm"),
+                        { passive = true }, { enabled = false })
+                end
+            end
+            if closeLabel then
+                result.back = "skills/confirm"
+                add("actions", result.back, closeLabel, { control = close }, { activate = true })
+            end
         else
             -- The page as the pad's is heard (2026-12-18, after the keyboard's was played and
             -- found a long list with no order): an ability says its score and the points left
@@ -157,7 +195,9 @@ function M.new(host)
                 if read(o, "Name") ~= "AbilityRoot" then return end
                 local row = named(o)
                 local ability = identity(contextWith(o, "Ability"), "Ability")
-                if not ability or not row.ReduceAbility or not row.AddAbility then
+                local decrease, increase = row.ReduceAbility, row.AddAbility
+                if respec then decrease, increase = respecAdjustment(o) end
+                if not ability or not decrease or not increase then
                     unsupported = "ability row not ready"; return true
                 end
                 local label = words(row.AbilityName)[1]
@@ -167,7 +207,7 @@ function M.new(host)
                     score = host.format("AbilityScorePointsLeft", "%s, ability points available, %s", score, pointsLeft)
                 end
                 add("choices", "ability/" .. ability, label,
-                    { control = o, adjustButtons = { row.ReduceAbility, row.AddAbility }, tooltipControl = row.AbilityName },
+                    { control = o, adjustButtons = { decrease, increase }, tooltipControl = row.AbilityName },
                     { adjust = true, value = score })
                 return true
             end, 6000, 48)
@@ -248,6 +288,19 @@ function M.new(host)
                             value = held and (abilityNames[held] or tostring(held))
                                 or host.translate("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty") })
                 end
+            end
+            if respec then
+                -- The reset and recommended buttons have native captions but no x:Name.
+                local clear = text("h0bb0adf7g2b3ag4094gba80gf78d6a5337df")
+                local recommend = text("h44d84d6fg14d8g4606gb563gf458f155defa")
+                walk(panel, function(object)
+                    if class(object) == "ls.LSButton" then
+                        local caption = words(object)[1]
+                        if caption and caption == clear then refs.Reset = object end
+                        if caption and caption == recommend then refs.Recommend = object end
+                        return true
+                    end
+                end, 6000, 48)
             end
             -- Reset and Use recommended act on the abilities and stand after them, named with
             -- the points' own caption; the skills' button is named with the skills' caption

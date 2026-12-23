@@ -402,6 +402,7 @@
   <content contentuid="BG3AccessOncePerShortRest" version="1">once per short rest</content>
   <content contentuid="BG3AccessOncePerTurn" version="1">once per turn</content>
   <content contentuid="BG3AccessOpenState" version="1">open</content>
+  <content contentuid="BG3AccessForbiddenUse" version="1">forbidden</content>
   <content contentuid="BG3AccessOneOClock" version="1">one o'clock</content>
   <content contentuid="BG3AccessOption" version="1">option</content>
   <content contentuid="BG3AccessOverloaded" version="1">overloaded</content>
@@ -411,6 +412,7 @@
   <content contentuid="BG3AccessPassiveFeature" version="1">passive feature</content>
   <content contentuid="BG3AccessPasswordBox" version="1">password box</content>
   <content contentuid="BG3AccessPathLength" version="1">Path length</content>
+  <content contentuid="BG3AccessPathCosts" version="1">costs [1]</content>
   <content contentuid="BG3AccessPcs" version="1"> pcs</content>
   <content contentuid="BG3AccessPercent" version="1"> percent</content>
   <content contentuid="BG3AccessPingReviewTarget" version="1">Ping review target</content>
@@ -877,6 +879,8 @@
   <content contentuid="BG3AccessCombatNotAiming" version="1">No action readied</content>
   <content contentuid="BG3AccessCombatNothingLeft" version="1">nothing left</content>
   <content contentuid="BG3AccessCombatNotInCombat" version="1">Not in combat</content>
+  <content contentuid="BG3AccessCombatOrderSelected" version="1">[1], selected, [2]</content>
+  <content contentuid="BG3AccessCombatOrderSelectedOnly" version="1">[1], selected</content>
   <content contentuid="BG3AccessCombatOrderUnknown" version="1">Turn order unavailable</content>
   <content contentuid="BG3AccessCombatProvokes" version="1">provokes attacks of opportunity</content>
   <content contentuid="BG3AccessCombatAreaYou" version="1">you</content>
@@ -897,10 +901,13 @@
   <content contentuid="BG3AccessCombatLevelUpReady" version="1">[1] can level up</content>
   <content contentuid="BG3AccessHealthFromTo" version="1">from [1] to [2]</content>
   <content contentuid="BG3AccessCombatEndTurnRequested" version="1">End turn requested</content>
+  <content contentuid="BG3AccessCombatTurnEnded" version="1">turn ended</content>
+  <content contentuid="BG3AccessCombatTurnEndedUndo" version="1">turn ended, can be taken back</content>
   <content contentuid="BG3AccessCombatPadUsesA" version="1">On the pad, A uses the readied action</content>
   <content contentuid="BG3AccessCombatRadialPage" version="1">page [1] of [2]</content>
   <content contentuid="BG3AccessCombatQuantity" version="1">[1] left</content>
   <content contentuid="BG3AccessCombatResourceLeft" version="1">[1] of [2] left</content>
+  <content contentuid="BG3AccessCombatSlotLevel" version="1">level [1], [2] of [3] left</content>
   <content contentuid="BG3AccessCombatFilterOn" version="1">filter on</content>
   <content contentuid="BG3AccessCombatReaction" version="1">reaction</content>
   <content contentuid="BG3AccessCombatReady" version="1">ready</content>
@@ -1025,6 +1032,8 @@
   <content contentuid="BG3AccessMarkNamed" version="1">Mark [1], [2]</content>
   <content contentuid="BG3AccessWorldSettingrememberSeen" version="1">Remember seen objects</content>
   <content contentuid="BG3AccessWorldSettingsayLit" version="1">Say which lights are lit</content>
+  <content contentuid="BG3AccessWorldSettingsayCreatureRace" version="3">Speak species with names</content>
+  <content contentuid="BG3AccessScannerNameWithRace" version="2">[1], [2]</content>
   <content contentuid="BG3AccessWorldSettingmarks" version="1">Own marks</content>
   <content contentuid="BG3AccessWorldBindingmark" version="1">Place or remove mark</content>
   <content contentuid="BG3AccessReactionOption" version="1">[1]: [2]</content>
@@ -1162,13 +1171,28 @@
   <content contentuid="BG3AccessPercentValue" version="1">[1] percent</content>
   <content contentuid="BG3AccessBookTitle" version="1">Book: [1]</content>
   <content contentuid="BG3AccessPickpocketDifficulty" version="1">Difficulty: [1]</content>
+  <content contentuid="BG3AccessDonateGiven" version="1">Given: [1]</content>
+  <content contentuid="BG3AccessDonateRefused" version="1">Not given: [1]</content>
+  <content contentuid="BG3AccessPickpocketSelected" version="1">Selected item: [1]</content>
+  <content contentuid="BG3AccessPickpocketStack" version="1">[1] [2]</content>
+  <content contentuid="BG3AccessPickpocketStealDifficulty" version="1">[1] [2]. Difficulty [3].</content>
+  <content contentuid="BG3AccessPickpocketStealSelected" version="1">[1] [2]</content>
   <content contentuid="BG3AccessPartyDead" version="1">dead</content>
   <content contentuid="BG3AccessPartySummon" version="1">summon</content>
   <content contentuid="BG3AccessPartyFollower" version="1">follower</content>
   <content contentuid="BG3AccessPartyChosenForGrouping" version="1">chosen for grouping</content>
   <content contentuid="BG3AccessPartyGroup" version="1">linked group [1]</content>
+  <content contentuid="BG3AccessPartyStatusTurns" version="1">turns: [1]</content>
   <content contentuid="BG3AccessWorldSettinghideTargetless" version="1">Hide quests without a target</content>
   <content contentuid="BG3AccessSwitchMoving" version="1">moving</content>
+  <content contentuid="BG3AccessLiftHere" version="1">platform here</content>
+  <content contentuid="BG3AccessLiftAbove" version="1">platform above</content>
+  <content contentuid="BG3AccessLiftBelow" version="1">platform below</content>
+  <content contentuid="BG3AccessLiftAcross" version="1">platform across</content>
+  <content contentuid="BG3AccessLiftMoving" version="1">platform moving</content>
+  <content contentuid="BG3AccessLiftLowerEnd" version="1">lower end</content>
+  <content contentuid="BG3AccessLiftUpperEnd" version="1">upper end</content>
+  <content contentuid="BG3AccessLiftOnPlatform" version="1">on the platform</content>
   <content contentuid="BG3AccessLitState" version="1">lit</content>
   <content contentuid="BG3AccessGlowing" version="1">glowing</content>
   <content contentuid="BG3AccessVisibleEffect" version="1">with a visible effect</content>
@@ -1260,6 +1284,9 @@
   <content contentuid="BG3AccessModWindowButton" version="1">button</content>
   <content contentuid="BG3AccessModWindowProgress" version="1">progress</content>
   <content contentuid="BG3AccessKeysSwitchWindow" version="1">Ctrl+Tab, next mod window</content>
+  <content contentuid="BG3AccessKeysLetters" version="1">Letters, search this part of the screen. Escape ends the search</content>
+  <content contentuid="BG3AccessTypeAheadNoMatch" version="1">No match: [1]</content>
+  <content contentuid="BG3AccessTypeAheadCleared" version="1">Search cleared</content>
   <content contentuid="BG3AccessAlchemyRecipes" version="1">Recipes</content>
   <content contentuid="BG3AccessAlchemyCrafting" version="1">Crafting</content>
   <content contentuid="BG3AccessAlchemySort" version="1">Sort</content>
@@ -1308,6 +1335,8 @@
   <content contentuid="BG3AccessGlossaryOpenSide" version="1">Radar: the way opens to the side</content>
   <content contentuid="BG3AccessGlossaryOpenBehind" version="1">Radar: the way opens behind</content>
   <content contentuid="BG3AccessGlossaryEdge" version="1">Radar: an edge, a drop you can walk off</content>
+  <content contentuid="BG3AccessGlossaryEdgeJump" version="1">Radar: an edge the Jump can cross</content>
+  <content contentuid="BG3AccessGlossaryHazardJump" version="1">Radar: a hazard or a fall the Jump can cross</content>
   <content contentuid="BG3AccessGlossaryMelee" version="1">Planned spot: a melee attack reaches an enemy</content>
   <content contentuid="BG3AccessGlossaryRanged" version="1">Planned spot: a ranged attack reaches an enemy</content>
   <content contentuid="BG3AccessGlossarySafe" version="1">Planned spot: no enemy can reach it</content>

@@ -16,6 +16,8 @@ local NAME = "a11y-nav-server"
 local EXTRA = {
     { name = "a11y-lang", global = "Lang" },
     { name = "a11y-log", global = "Log" },
+    -- Who the game never shows, for this side's sight as for the client's lists.
+    { name = "a11y-shown", global = "Shown" },
 }
 
 local ENV = _ENV

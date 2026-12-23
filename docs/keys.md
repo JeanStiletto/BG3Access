@@ -53,6 +53,14 @@ all of them:
 - Ctrl+R: dual wielding
 - Ctrl+U: combat mode
 
+Three more get Ctrl for another reason. In a menu or a game screen a letter searches the list
+you are in, and J, H and P are the game's keys that open one panel from inside another. In the
+world the plain keys keep working; inside a screen use Ctrl:
+
+- J, or Ctrl+J inside a screen: journal
+- H, or Ctrl+H inside a screen: alchemy
+- P, or Ctrl+P inside a screen: inspiration
+
 Removing the mod with the installer puts these keys back as they were.
 
 ## Menus and game screens
@@ -73,14 +81,45 @@ map, the inventory, camp, rewards, reactions and every other screen the mod read
 - Space: open the tooltip of the current entry (see [Reading tooltips](#reading-tooltips)).
 - Backspace: on an item, opens the game's right-click menu.
 - Escape: close the screen with its own Close button.
+- Letters: search the group you are in. Type the beginning of a name, or of any word in it,
+  and the cursor goes to the first entry that fits; more letters narrow it. The same letter
+  again goes to the next entry that fits, however long you listen to each. While the search
+  stands, Up and Down move between the entries found, and Escape ends it and says so (a
+  second Escape closes the screen). Right after a letter, Space is part of what you type when
+  the entry found still fits with it, and Backspace takes the last letter back. Otherwise Space opens
+  the tooltip of the entry found and the search stays, so Space, Down, Space reads one entry
+  after another; and Backspace ends the search and does its own job. Any other key ends the
+  search at once and does what it always does. A letter that finds nothing says "No match" and is not kept. The letters are
+  those your keyboard layout types, and accents do not matter. With a Latin layout on, names
+  in Cyrillic cannot be found, and with a Russian layout on, names in Latin letters cannot:
+  switch the layout first. Not in text fields, the tooltip reader, conversations, rolls, the
+  dialogue history, books, questions, reaction prompts, tutorials, the save name box and other
+  mods' windows.
 - Ctrl+F1: name the keys that matter here: a window's own, or the world's short list, with the
   fight's keys added in a fight.
+
+Inside a screen every key that types a letter in your layout searches, so the game's own
+letter keys do nothing there. The other way to each:
+
+- Y and U (previous and next tab): Tab to the tabs, then Left and Right.
+- T (pin the tooltip): Space reads the tooltip.
+- J, H and P (journal, alchemy, inspiration): Ctrl+J, Ctrl+H and Ctrl+P.
+- F (weapon set) and G (group mode): close the screen and press them in the world.
+- W, A, S, D, Q and E (the camera; in character creation A and D turn the character): no other
+  way inside a screen.
+- [ and ] (switch party members): they search where your layout types a letter on them, as
+  the Russian layout does (х and ъ) and the German one on [ (ü). F1 to F4 switch party members
+  inside screens on every layout: the F keys never type a letter.
 
 Main menu: Tab moves between the main buttons, the Larian account panel and the information
 (game version, legal notice). Space on Continue reads the preview of that save.
 
 Text fields (the character's name, a save's name, the key you press while rebinding in the
 game's own key settings) take all keys. Type normally; Tab leaves the field.
+
+Changing a key in the game's own key settings: Enter on the key, press the new key or
+combination and let go. The new key is said with Apply, Clear and Cancel: Enter on Apply takes
+it, Escape cancels.
 
 ## Reading tooltips
 
@@ -137,7 +176,8 @@ from Roll Dice reads the check and the roll's modifiers; Tab goes to the bonuses
 - Backspace on an item or a slot: the game's right-click menu. Arrows and Enter in the menu,
   Escape closes it.
 - Space: the item's tooltip.
-- F1 to F4, [ and ]: switch party members (the game's own keys).
+- F1 to F4: switch party members (the game's own keys). [ and ] do too, except where your
+  layout types a letter on them (see [Menus and game screens](#menus-and-game-screens)).
 
 Trade lists the trader's goods and each party member's goods, with gold and prices. The
 spellbook lists spells by level with a "prepared" mark; Enter prepares or unprepares.
@@ -166,6 +206,10 @@ party. It starts at your character. Sounds tell you about walls and objects arou
 The scanner lists what your character can see around you, nearest first, with direction and
 distance. Its categories: Everything, Quest targets, Marks, Characters, Interactables, Exits,
 Items, Hazards, Points of interest and Unexplored places.
+
+With "Remember seen objects" on, a person seen before stays in the list, "seen earlier", while
+they keep to the spot where they were seen; one who walks off or dies is dropped until seen
+again. Your party is never kept this way.
 
 - Page Down and Page Up: next or previous object.
 - Ctrl+Page Down and Ctrl+Page Up: next or previous category.
@@ -291,8 +335,12 @@ other side's turns and every line of the combat log are read by themselves.
 
 Questions you can ask:
 
-- R: your character's status: health, action, bonus action, reaction, movement.
-- Shift+R: turn order (in a fight).
+- R: your character's status: health, action, bonus action, reaction, movement. When several
+  of your characters share a turn, the others follow with what each has left, or "turn ended"
+  ("turn ended, can be taken back" while the game still offers that).
+- Shift+R: turn order (in a fight). It marks the selected character, who is acting now, and
+  one of yours whose turn has ended while that can still be taken back: select that character
+  and press Space, the game's own key.
 - U: who is around, in groups: how many, whether the party is together, and where each group
   stands (in a fight or out of one). Shift+U: the same as a list, one line each.
 - L and Shift+L: combat log, one line older or newer.
@@ -344,18 +392,19 @@ Moving and attacking:
   weapon.
 - Enter on an object that can be broken, selected in the scanner, with nothing readied, in a
   fight or out of one: attack it once.
-- Space: end turn (the game's own key).
+- Space: end turn (the game's own key); on a character whose turn has ended, take the ending
+  back.
 
 Reaction prompts (for example "use Shield?") open as a screen: arrows to choose, Enter to
 confirm or decline.
 
 ## Game keys you will still use
 
-- Space: end turn in a fight.
+- Space: end turn in a fight, or take an ended turn back.
 - F1 to F4, [ and ]: switch party members. The mod says who you now control.
 - Escape: the game menu.
 - Ctrl+M: the map; travel to a waypoint from it.
-- The journal key (J by default): quests and objectives.
+- J (Ctrl+J inside a screen): the journal: quests and objectives.
 
 ## Mod settings
 
@@ -403,6 +452,14 @@ On menus and game screens:
 - LT + RT together: name the keys that matter here, as Ctrl+F1 does. B + LT + RT:
   name every B and Back chord.
 - Back + Y: the game's own Back.
+- The party line (LT): d-pad up and down walk the characters, summons and familiars among
+  them. Left and right walk the character's row: its resources and spell slots, then its
+  effects with turns left (Back reads an effect's text). Anywhere on a character's row the
+  page's buttons act on that character, as they act on the portrait a sighted player points
+  at: A takes control of it, X chooses it for grouping (a summon: links it), Y splits it off
+  (with characters chosen: confirms the grouping), the right bumper starts its level up,
+  the left stick pressed opens its reactions. Held X and Y and the right stick's card work on
+  the character the game's own cursor is on.
 
 In the world, out of a fight the left stick walks your character. In a fight, on your turn,
 the left stick moves the game's ground selector (the mod says the path and movement left) and

@@ -17,6 +17,15 @@ local NUMBER_KEYS = { NUM_1 = 1, NUM_2 = 2, NUM_3 = 3, NUM_4 = 4, NUM_5 = 5, NUM
 -- A device change tears one twin's widgets down and builds the other's a few frames later.
 -- Within this window the same screen coming back in the other mode is the same screen.
 local TWIN_GRACE = 1500
+-- A screen its back entry closes (Escape on the inventory's Close) is still read for a few frames
+-- while the game takes it down, its controls turned off: the entry under the cursor going
+-- unavailable was said, "unavailable" alone, after every close (heard 2026-12-21, seen in logs
+-- since 2026-12-08). That alone is held back for this long, or until another screen is up: a
+-- landing on another entry is said (Escape from a spell's variants stays on the action bar,
+-- review of #16, 2026-12-22), and an entry still unavailable afterwards is said then.
+local LEAVE_QUIET = 1000
+local SKILLS_OPEN_WAIT = 500
+local SKILLS_OPEN_KEYS = { "ESCAPE" }
 
 -- The pad on a followed screen, through the extender's PadInput chords and the buttons of
 -- a11y-world-keys.lua (P). Back + Y opens the tooltip reader where the game's cursor is, as
@@ -54,13 +63,106 @@ function M.new(host, K, T, P)
         return value ~= nil and tostring(value) or host.translate("h823595e6g550fg4614gb1ddgdcd323bb4c69", "empty")
     end
 
+    -- The search by typing compares letters, not bytes: a label and what was typed are both
+    -- put in lower case and without their accents, so "u" finds "Über", "e" finds "ёж" and a
+    -- Polish name is found from a keyboard that types its base letters. The extender's Lua
+    -- lowers ASCII only, so the letters of the game's languages are lowered here by their place
+    -- in Unicode: Latin-1, Latin Extended-A, and Cyrillic. It needs Lua's utf8 library, which
+    -- an older extender does not open: there the search is off (canSearch) and the table is
+    -- never built, so every screen works as before.
+    local function canSearch() return utf8 ~= nil and host.canType ~= nil and host.canType() end
+    local BARE
+    local function bare()
+        if BARE then return BARE end
+        BARE = {}
+        for base, marked in pairs({ a = "àáâãäåąā", c = "çćč", d = "ď", e = "èéêëęěē", g = "ğ", i = "ìíîïıī",
+            l = "ł", n = "ñńň", o = "òóôõöőō", r = "ř", s = "śšş", t = "ť", u = "ùúûüůűū", y = "ýÿ", z = "źżž",
+            ["е"] = "ё" }) do
+            for _, code in utf8.codes(marked) do BARE[code] = base end
+        end
+        BARE[0xDF] = "ss"
+        return BARE
+    end
+    local function fold(text)
+        local BARE = bare()
+        local out = {}
+        for _, code in utf8.codes(text) do
+            if code >= 0x41 and code <= 0x5A then code = code + 32
+            elseif code >= 0xC0 and code <= 0xDE and code ~= 0xD7 then code = code + 32
+            elseif code == 0x178 then code = 0xFF
+            elseif (code >= 0x100 and code <= 0x137) or (code >= 0x14A and code <= 0x177) then
+                if code % 2 == 0 then code = code + 1 end
+            elseif (code >= 0x139 and code <= 0x148) or (code >= 0x179 and code <= 0x17E) then
+                if code % 2 == 1 then code = code + 1 end
+            elseif code >= 0x400 and code <= 0x40F then code = code + 80
+            elseif code >= 0x410 and code <= 0x42F then code = code + 32 end
+            out[#out + 1] = BARE[code] or utf8.char(code)
+        end
+        return table.concat(out)
+    end
+    -- A search stands only where it was made: on its screen, with the cursor on its hit. It has
+    -- no time limit: a pause of 1.5 s ended it, and the same letter pressed again after
+    -- listening to a name started anew on the entry the cursor was on instead of walking on
+    -- (blindadventurer, review of #2, 2026-12-20). A tooltip opened on a hit leaves it standing.
+    local function searchStands()
+        local s, cur = n.search, n.state and n.state.curKey
+        return s ~= nil and n.snapshot ~= nil and s.context == n.snapshot.context and cur ~= nil
+            and s.key == cur.key
+    end
+    -- What starts a word besides a space or an ASCII sign: the quotes, brackets, dashes and
+    -- spaces of the game's languages outside ASCII, so "ж" finds "Книга «Жрецы»"
+    -- (blindadventurer, review of #2, 2026-12-19). By code point: « » ‹ › ‘ ’ ‚ ‛ “ ” „ ‟
+    -- ¡ ¿, the no-break space, the dashes and the ellipsis.
+    local WORD_START = {}
+    for _, code in ipairs({ 0xA0, 0xA1, 0xAB, 0xBB, 0xBF, 0x2010, 0x2011, 0x2012, 0x2013, 0x2014,
+        0x2015, 0x2018, 0x2019, 0x201A, 0x201B, 0x201C, 0x201D, 0x201E, 0x201F, 0x2026, 0x2039,
+        0x203A, 0x202F }) do WORD_START[code] = true end
+    -- Whether the letter at byte `at` of a folded label begins a word: the character before it,
+    -- read whole (a « is two bytes), is a space, a sign or one of WORD_START.
+    local function beginsWord(label, at)
+        local i = at - 1
+        while i > 1 and label:byte(i) >= 0x80 and label:byte(i) < 0xC0 do i = i - 1 end
+        local ok, code = pcall(utf8.codepoint, label, i)
+        if not ok then return false end
+        if code < 0x80 then return string.char(code):match("[%s%p]") ~= nil end
+        return WORD_START[code] == true
+    end
+    -- The entries of the cursor's stop that what was typed finds, best first: a label that
+    -- begins with it, then one with a word that begins with it, then one that holds it
+    -- anywhere. Within each, the screen's own order. Every place the label holds it is tried,
+    -- not only the first: "л" goes to "Зелье лечения" by its second word, though "Зелье" holds
+    -- an "л" too (blindadventurer, review of #2, 2026-12-19).
+    local function searchHits(typed, stop)
+        local tiers = { {}, {}, {} }
+        for _, entry in ipairs(n.snapshot.entries) do
+            if entry.stop == stop and type(entry.label) == "string" and entry.label ~= "" then
+                local ok, label = pcall(fold, entry.label)
+                local at = ok and label:find(typed, 1, true)
+                local tier
+                while at do
+                    if at == 1 then tier = 1; break end
+                    if beginsWord(label, at) then tier = 2; break end
+                    tier = tier or 3
+                    at = label:find(typed, at + 1, true)
+                end
+                if tier then tiers[tier][#tiers[tier] + 1] = entry.key end
+            end
+        end
+        local hits = {}
+        for _, tier in ipairs(tiers) do for _, key in ipairs(tier) do hits[#hits + 1] = key end end
+        return hits
+    end
+
     local function makeRender()
         n.buildProblem = nil
         local snapshot = n.snapshot
         if not snapshot then return nil end
         local b = K.newBuilder(n.state)
-        local stop, region, groups = nil, nil, {}
+        local stop, region, groups, row = nil, nil, {}, nil
         for _, entry in ipairs(snapshot.entries) do
+            -- Entries naming one row (entry.row) stand side by side: left and right walk them, up
+            -- and down go to the first of the row before or after.
+            if row and row ~= entry.row then b:endRow(); row = nil end
             -- Tree groups: an expandable header, then its children (entry.parent), which
             -- can be headers of their own. The screen reports the expanded state;
             -- collapsed headers list no children. Close groups until the entry's parent.
@@ -91,6 +193,7 @@ function M.new(host, K, T, P)
             local vtable = { announcements = parts,
                 speaksOwnPosition = entry.speechPosition == false or entry.position ~= nil,
                 onTooltip = function() openTooltip(entry.key) end }
+            if entry.row and not entry.expandable and row ~= entry.row then row = entry.row; b:beginRow(row) end
             if entry.expandable then
                 b:beginGroup(entry.key, vtable, entry.expanded == true)
                 groups[#groups + 1] = entry.key
@@ -98,6 +201,7 @@ function M.new(host, K, T, P)
                 b:add(entry.key, vtable)
             end
         end
+        if row then b:endRow() end
         for _ = 1, #groups do b:endGroup() end
         -- The builder says why it refused a screen (a key made twice); the detach line carries it,
         -- where "empty graph" alone hid the keyboard book's two close buttons (2026-12-08).
@@ -212,6 +316,34 @@ function M.new(host, K, T, P)
         end
     end
 
+    -- The d-pad keys that walk the graph's own cursor on a padBrowse screen.
+    local function padBrowseKey(key)
+        return key == "UP" or key == "DOWN" or (n.snapshot.padRows == true and (key == "LEFT" or key == "RIGHT"))
+    end
+    -- The row the game's buttons act on once the d-pad has walked the graph's own cursor past the
+    -- game's, or nil while they stay the game's. Its "use", given the button, runs the game's own
+    -- command for that button with that row: neither moving the game's cursor first worked (a
+    -- wheel's SelectedIndex, 2026-12-12; the party line's native focus, 2026-12-21). On a wheel
+    -- (padUse) the slot reached. On the party line (padPoint) the portrait of the character whose
+    -- row it is, only when that is not the one the game's cursor is on: there the game's buttons
+    -- stay, with what they alone know (a camp member shown, a reward checked, a held button).
+    local function padUseKey()
+        if not n.padBrowsed then return nil end
+        local key = n.state.curKey and n.state.curKey.key
+        if n.snapshot.padUse then return key end
+        if not n.snapshot.padPoint then return nil end
+        local entry = key and entryFor(key)
+        local point = entry and entry.pointKey
+        if point and point ~= n.snapshot.focusKey then return point end
+        return nil
+    end
+    -- The buttons taken for it: A, or the screen's own list (padUseButtons, P.padButtons names).
+    local function padUseButton(chord)
+        if not (pad and P.padButtons) then return nil end
+        for _, name in ipairs(n.snapshot.padUseButtons or { "A" }) do
+            if P.padButtons[name] and P.padChord(name) == chord then return name end
+        end
+    end
     local function focusAndAnnounce(from, title, deadline)
         local key = n.state.curKey.key
         -- On a controller screen the game has already put its focus there.
@@ -263,8 +395,11 @@ function M.new(host, K, T, P)
             if host.blackbox then host.blackbox("detach", { screen = n.snapshot and n.snapshot.key, reason = reason }) end
         end
         clearTooltips()
+        n.skillsOpening = nil
         host.release()
         releasePad()
+        -- A search belongs to its screen: one left standing would keep Escape and Backspace.
+        n.search = nil
         if n.snapshot then
             n.lastScreen = { key = n.snapshot.key, follow = n.snapshot.follow == true, focus = n.lastKey, at = host.time() }
             -- A prompt opens where its next press belongs each time it comes up (openFresh).
@@ -313,12 +448,14 @@ function M.new(host, K, T, P)
     local function attach(snapshot)
         groupStops(snapshot)
         local changed = not n.snapshot or n.snapshot.context ~= snapshot.context
+        if changed then n.leaving = nil end
         -- The screen that was up: the same one changed under the player's own press, or another.
         local previous = n.snapshot
         local landed = false
         if changed and previous and previous.key ~= snapshot.key and previous.openFresh then
             n.states[previous.key], n.stateContexts[previous.key] = nil, nil
         end
+        if changed then n.search = nil end
         local fresh = changed and not n.states[snapshot.key]
         -- The same screen rebuilt in place (one roll with a bonus added): the cursor is kept.
         local rebuilt = changed and n.snapshot ~= nil and snapshot.rebuildScope ~= nil
@@ -341,7 +478,9 @@ function M.new(host, K, T, P)
             and host.time() - before.at <= TWIN_GRACE or false
         if changed then
             clearTooltips()
-            host.release()
+            if not n.skillsOpening or n.skillsOpening.scope ~= snapshot.respecSkillsScope then
+                host.release()
+            end
             n.waitingFocus = nil
             n.waitingTooltip = nil
             n.assigning = nil
@@ -364,7 +503,10 @@ function M.new(host, K, T, P)
             -- The game owns the cursor on a controller screen; the graph sits where its focus is,
             -- unless the pad has walked the graph's own cursor on a screen with none (padBrowse).
             -- On a wheel the stick moved again takes the cursor back, and A goes to the game.
-            if snapshot.padUse and snapshot.focusKey and snapshot.focusKey ~= n.followKey then n.padBrowsed = nil end
+            -- The same on the party line (padPoint): the game's focus moved by anything else.
+            if (snapshot.padUse or snapshot.padPoint) and snapshot.focusKey and snapshot.focusKey ~= n.followKey then
+                n.padBrowsed = nil
+            end
             if snapshot.focusKey and not n.padBrowsed then n.graph:focus(snapshot.focusKey) end
             n.pendingFocus = nil
             if changed or snapshot.focusKey ~= n.followKey then
@@ -438,13 +580,18 @@ function M.new(host, K, T, P)
             for i, stop in ipairs(stopOrder) do stopOrder[i] = stop .. "=" .. stopCounts[stop] end
             trace("attach screen=" .. snapshot.key .. " focus=" .. key .. " stops=" .. table.concat(stopOrder, ",") .. " entries=" .. #snapshot.entries
                 .. " options=" .. tostring(snapshot.optionCount) .. " realized=" .. tostring(snapshot.realizedCount))
+            -- false: the screen has no title to say (a wheel whose page could not be named).
             local title = snapshot.title or (snapshot.settings and host.translate("h19d0ff4bgd4d3g4d93gbcdaga7e6a1b1f125", "Options") or host.translate("h7c03e707g0f8cg4bf2g8772g315774fc4fa4", "Main menu"))
+            if snapshot.title == false then title = nil end
             -- What only informs is said as the screen opens (its title), not again each time the
             -- same screen changes under the player's own press: a trade's gold and prices after
             -- every buy, a reaction's event after choosing one. shortTitle stands in then; a
             -- new titleScope (another event, another reason the map refuses travel) is said whole.
             local again = previous ~= nil and previous.key == snapshot.key and n.titleScope == snapshot.titleScope
-            if snapshot.shortTitle and again then title = snapshot.shortTitle end
+            if snapshot.shortTitleScope and previous and previous.shortTitleScope == snapshot.shortTitleScope
+                and snapshot.shortTitle then
+                title = snapshot.shortTitle ~= previous.shortTitle and snapshot.shortTitle or nil
+            elseif snapshot.shortTitle and again then title = snapshot.shortTitle end
             n.titleScope = snapshot.titleScope
             if swap then
                 trace("twin screen=" .. snapshot.key .. " follow=" .. tostring(snapshot.follow == true)
@@ -455,6 +602,8 @@ function M.new(host, K, T, P)
                     -- The keyboard twin is built fresh: put the game's hover back on the cursor.
                     if not snapshot.follow then host.perform(snapshot.context, key, "focus") end
                 end
+            elseif rebuilt and snapshot.quietRebuild then
+                n.lastKey, n.lastText = key, currentText
             elseif rebuilt then
                 -- Said only where the cursor now stands somewhere new: on the pad the game moved
                 -- it (the bonus list opened or closed); on either device a bonus it rests on went
@@ -529,6 +678,17 @@ function M.new(host, K, T, P)
             end
             n.lastKey, n.lastText = key, currentText
         elseif snapshot.quietUpdates then
+            n.lastKey, n.lastText = key, currentText
+        elseif n.leaving and n.leaving.context == snapshot.context and host.time() < n.leaving.deadline
+            and oldKey == key and entryFor(key).enabled == false then
+            -- The screen being closed (LEAVE_QUIET): its entry turning unavailable is not said as
+            -- it goes. What was last said stays the measure, so past the wait it is compared again.
+            n.leaving.unsaid = true
+        elseif n.leaving and n.leaving.unsaid and oldKey == key and n.lastText ~= currentText
+            and entryFor(key).enabled == false then
+            -- Still up after the wait: the game did not close it, and its state is said after all.
+            n.leaving = nil
+            host.speak(host.translate("Unavailableba691ba0", "unavailable"), true)
             n.lastKey, n.lastText = key, currentText
         elseif oldKey == key and n.lastText ~= currentText and oldEntry
             and oldEntry.label == entryFor(key).label and oldEntry.role == entryFor(key).role then
@@ -622,7 +782,8 @@ function M.new(host, K, T, P)
         if n.reader.depth() == 0 and entry and entry.worldKeys then
             local own = { "TAB" }
             if n.snapshot.back then own[#own + 1] = "ESCAPE" end
-            if not host.publish(n.context, own, {}) then detach("input policy unavailable") end
+            n.typing = false
+            if not host.publish(n.context, own, {}, false) then detach("input policy unavailable") end
             return
         end
         -- Some screens bind UILeft/UIRight to game-owned controls with their
@@ -637,7 +798,13 @@ function M.new(host, K, T, P)
                 keys[#keys + 1] = key
             end
         end
-        if n.snapshot.back or n.reader.depth() > 0 then keys[#keys + 1] = "ESCAPE" end
+        -- Letters search the cursor's stop, except in a text field, in the tooltip reader and
+        -- on a screen that keeps them (snapshot.noTypeAhead). While a search stands, Escape ends
+        -- it, and Backspace right after a letter takes that letter back.
+        local typing = canSearch() and n.reader.depth() == 0 and entry ~= nil and not nativeEdit
+            and not n.snapshot.noTypeAhead
+        local searching = typing and searchStands()
+        if n.snapshot.back or n.reader.depth() > 0 or searching then keys[#keys + 1] = "ESCAPE" end
         if n.reader.depth() == 0 and entry and entry.assignKey and entry.enabled ~= false and not nativeEdit then
             for _, key in ipairs(ASSIGN_KEYS) do keys[#keys + 1] = key end
             -- While a key is being chosen, the number keys and Backspace are the graph's.
@@ -648,9 +815,10 @@ function M.new(host, K, T, P)
             end
         end
         -- Backspace is the graph's right click: owned only where the entry has one.
-        if n.reader.depth() == 0 and entry and entry.secondary and entry.enabled ~= false and not nativeEdit then
+        if searching or (n.reader.depth() == 0 and entry and entry.secondary and entry.enabled ~= false and not nativeEdit) then
             keys[#keys + 1] = "BACKSPACE"
         end
+        n.typing = typing
         -- Ctrl+F1 names the keys; Ctrl+Up/Down is owned only where the current stop has zones to jump between.
         local ctrlKeys = { "F1" }
         -- Ctrl+Tab goes to the next open mod window (a11y-graph-imgui).
@@ -658,7 +826,79 @@ function M.new(host, K, T, P)
         if n.reader.depth() == 0 and entry and entry.region and not nativeEdit then
             ctrlKeys[#ctrlKeys + 1] = "UP"; ctrlKeys[#ctrlKeys + 1] = "DOWN"
         end
-        if not host.publish(n.context, keys, ctrlKeys) then detach("input policy unavailable") end
+        if not host.publish(n.context, keys, ctrlKeys, typing) then detach("input policy unavailable") end
+    end
+
+    -- The search by typing (2026-12-18), as Wrath Access has it. Each letter joins what was
+    -- typed and the cursor goes to the best entry of its stop that it finds; the same letter
+    -- again and again walks every entry it finds. While the search stands, Up and Down walk
+    -- its hits and Escape ends it, said. Right after a letter (s.typing) Space is typed when
+    -- the entry under the cursor still fits with a space, and Backspace takes the last letter
+    -- back. Otherwise Space opens the hit's tooltip and the search stays, so Space, Down,
+    -- Space reads hit after hit; and Backspace ends it without a word and does its own job,
+    -- as any other key does (review of #2, 2026-12-20: after the end of a timed search,
+    -- unheard, a Backspace meant for a letter opened the right-click menu).
+    local function endSearch(said)
+        if not n.search then return end
+        n.search = nil
+        if said then host.speak(host.translate("TypeAheadCleared", "Search cleared"), true) end
+    end
+    local function showHit(before)
+        local key = n.search.hits[n.search.at]
+        n.search.since = host.time()
+        n.graph:focus(key)
+        clearTooltips()
+        n.waitingTooltip = nil
+        n.pendingBrowse = nil
+        focusAndAnnounce(n.state.curKey.key ~= before and before or nil)
+        n.search.key = n.state.curKey.key
+    end
+    -- units: what was typed, one typed letter each ("ß" is one, folded to "ss"), so Backspace
+    -- takes back a whole letter. keep: the entry to stay on when the search still finds it.
+    local function search(units, before, stop, keep)
+        local typed = table.concat(units)
+        local hits = searchHits(typed, stop)
+        if #hits == 0 then
+            host.speak(host.format("TypeAheadNoMatch", "No match: %s", typed), true)
+            return false
+        end
+        local at = 1
+        for i, key in ipairs(hits) do if key == keep then at = i; break end end
+        n.search = { typed = typed, units = units, hits = hits, at = at, stop = stop, context = n.snapshot.context,
+            since = host.time() }
+        showHit(before)
+        return true
+    end
+    local function typeLetter(letter, before, entry, keep)
+        local ok, folded = pcall(fold, letter)
+        if not ok or folded == "" then return end
+        local standing = n.search
+        -- One letter over and over: the next entry it finds, round and round. What was typed
+        -- stays that one letter. The hits are read again, as Up and Down read them: the list
+        -- may have been rebuilt since the search began, and a letter kept on the old hits stuck
+        -- on one entry and never reached a new one (review of #2, 2026-12-21).
+        if standing and standing.letter == folded then
+            standing.hits = searchHits(standing.typed, standing.stop)
+            if #standing.hits == 0 then endSearch(true); return end
+            local here = 0
+            for i, hit in ipairs(standing.hits) do if hit == before then here = i; break end end
+            standing.at = (here > 0 and here or standing.at) % #standing.hits + 1
+            standing.since = host.time()
+            showHit(before)
+            standing.typing = true
+            return
+        end
+        local units = {}
+        -- After walking one letter's entries, another letter goes on from that one letter.
+        if standing and standing.letter then units = { standing.letter }
+        elseif standing then for i, unit in ipairs(standing.units) do units[i] = unit end end
+        units[#units + 1] = folded
+        -- A letter that finds nothing leaves the search as it stood, its walking letter too,
+        -- and keeps it standing: the player is still typing.
+        if search(units, before, entry.stop, keep) then
+            if not standing then n.search.letter = folded end
+            n.search.typing = true
+        elseif standing then standing.since = host.time(); standing.typing = true end
     end
 
     local function readerKey(key)
@@ -699,13 +939,70 @@ function M.new(host, K, T, P)
             end
             if #n.graph:stopsOf() > 1 then add("KeysTab", "Tab and Shift+Tab, next and previous part of the screen") end
             if n.snapshot.back then add("KeysEscape", "Escape, back") end
+            if n.typing then
+                add("KeysLetters", "Letters, search this part of the screen. Escape ends the search")
+            end
             if n.snapshot.switchKey then add("KeysSwitchWindow", "Ctrl+Tab, next mod window") end
         end
         host.speak(table.concat(lines, ". "), true)
     end
 
-    local function operate(key, shift, ctrl)
+    local function operate(key, shift, ctrl, letter)
         if ctrl and key == "F1" then sayKeys(); return false end
+        if n.search and not searchStands() then n.search = nil end
+        -- The tooltip reader opened on a hit takes the keys; the search waits behind it.
+        if letter or (n.search and n.reader.depth() == 0) then
+            local before = n.state.curKey.key
+            local entry = entryFor(before)
+            if letter then
+                -- As any other key, it gives up choosing a number key.
+                n.assigning = nil
+                if entry and n.typing then typeLetter(letter, before, entry) end
+                return false
+            end
+            if key == "ESCAPE" then endSearch(true); return false end
+            -- Space is typed only when the entry under the cursor still fits with it, and the
+            -- cursor stays there: a space found anywhere else ("з" on "Зелье лечения", then the
+            -- "з " that ends "Глаз") jumped to another entry (review of #2, 2026-12-21).
+            local s = n.search
+            if key == "SPACE" and s.typing and entry then
+                local fits = false
+                for _, hit in ipairs(searchHits((s.letter or s.typed) .. " ", s.stop)) do
+                    if hit == before then fits = true; break end
+                end
+                if fits then
+                    typeLetter(" ", before, entry, before)
+                    return false
+                end
+            end
+            if key == "SPACE" then s.typing = false
+            elseif key == "BACKSPACE" and s.typing then
+                local units = {}
+                for i = 1, #n.search.units - 1 do units[i] = n.search.units[i] end
+                if #units == 0 then endSearch(true)
+                else
+                    -- The shorter search still finds the entry the cursor is on: it stays there.
+                    local stop = n.search.stop
+                    n.search = nil
+                    search(units, before, stop, before)
+                    if n.search then n.search.typing = true end
+                end
+                return false
+            elseif (key == "UP" or key == "DOWN") and not ctrl then
+                -- The hits are read again: the stop may have been rebuilt since (an item used up).
+                local s = n.search
+                s.hits = searchHits(s.typed, s.stop)
+                if #s.hits == 0 then endSearch(true); return false end
+                local here = 0
+                for i, hit in ipairs(s.hits) do if hit == before then here = i; break end end
+                local at = (here > 0 and here or s.at) + (key == "UP" and -1 or 1)
+                s.at = math.max(1, math.min(#s.hits, at))
+                s.letter = nil
+                s.typing = false
+                showHit(before)
+                return false
+            else endSearch(false) end
+        end
         if n.reader.depth() > 0 then
             readerKey(key)
             return false
@@ -803,12 +1100,26 @@ function M.new(host, K, T, P)
             n.waitingTooltip = nil
             -- Consume the rest of this burst before entering a handler that can
             -- replace the UI. The next tick resolves fresh controls and state.
-            host.release()
             n.serial = n.serial + 1
+            local scope = n.snapshot.respecSkillsScope
+            if scope and action == "activate" and before == "ability/editSkillsButton" then
+                -- Discard the old key burst but keep Escape during the change to Skills.
+                local context = n.snapshot.context .. "/skills-opening/" .. n.serial
+                if host.publish(context, SKILLS_OPEN_KEYS) then
+                    n.skillsOpening = { context = context, scope = scope, deadline = host.time() + SKILLS_OPEN_WAIT }
+                else host.release() end
+            else host.release() end
             if action == "activate" and entry.stop == "tabs" and before == entry.key then n.pendingFocus = before end
             local dispatched = host.perform(n.snapshot.context, before, action, direction, shift)
+            if n.skillsOpening and not dispatched then
+                n.skillsOpening = nil
+                publish()
+            end
             trace("action=" .. action .. " screen=" .. n.snapshot.key .. " key=" .. before
                 .. " dispatched=" .. tostring(dispatched))
+            if dispatched and action == "activate" and before == n.snapshot.back then
+                n.leaving = { context = n.snapshot.context, deadline = host.time() + LEAVE_QUIET }
+            end
             -- The live test's journal: every press and whether the game took it (focus moves are
             -- not presses and are left out).
             if host.playtest and action ~= "focus" then
@@ -898,21 +1209,24 @@ function M.new(host, K, T, P)
             host.perform(n.snapshot.context, n.snapshot.padStep, "step", PAD_STEP[key])
             return
         end
-        -- A on a wheel's slot the d-pad reached: the game's own A command runs with that slot,
-        -- as with the slot under the stick.
-        if key == "RETURN" and n.snapshot.padUse and n.padBrowsed then
-            if not host.perform(n.snapshot.context, n.state.curKey.key, "use") then
+        -- A button on the row the d-pad reached: the game's own command for it with that row.
+        local useButton = padUseButton(chord)
+        local useKey = useButton and padUseKey()
+        if useKey then
+            trace("pad use key=" .. useKey .. " button=" .. useButton)
+            if not host.perform(n.snapshot.context, useKey, "use", useButton) then
                 host.speak(host.translate("Unavailableba691ba0", "unavailable"), true)
             end
             return
         end
         -- A screen with no cursor of its own (the dialogue history): the d-pad walks the graph's.
         -- On a wheel left and right step too, as up and down.
+        -- A screen whose entries stand in rows (padRows, the party line) walks them with left and right.
         if n.snapshot.padUse and (key == "LEFT" or key == "RIGHT") then key = key == "LEFT" and "UP" or "DOWN" end
-        if (key == "UP" or key == "DOWN") and entry and entry.stop == n.snapshot.padBrowse then
+        if padBrowseKey(key) and entry and entry.stop == n.snapshot.padBrowse then
             local before = entry.key
             n.padBrowsed = true
-            n.graph:move(key == "UP" and "up" or "down")
+            n.graph:move(key:lower())
             if n.state.curKey.key ~= before then announce(before)
             elseif n.snapshot.repeatNavigation then announce(nil) end
         end
@@ -926,10 +1240,14 @@ function M.new(host, K, T, P)
         end
         local chords = { pad.open, pad.gameBack, pad.prompts, pad.keyHelp }
         for chord, key in pairs(pad.keys) do
-            if n.reader.depth() > 0 or (n.snapshot.padBrowse and (key == "UP" or key == "DOWN"))
-                or (n.snapshot.padStep and PAD_STEP[key]) or (n.snapshot.padUse and PAD_STEP[key])
-                or (n.snapshot.padUse and n.padBrowsed and key == "RETURN") then
+            if n.reader.depth() > 0 or (n.snapshot.padBrowse and padBrowseKey(key))
+                or (n.snapshot.padStep and PAD_STEP[key]) or (n.snapshot.padUse and PAD_STEP[key]) then
                 chords[#chords + 1] = chord
+            end
+        end
+        if padUseKey() and P.padButtons then
+            for _, name in ipairs(n.snapshot.padUseButtons or { "A" }) do
+                if P.padButtons[name] then chords[#chords + 1] = P.padChord(name) end
             end
         end
         n.padContext = "graph/pad/" .. n.context
@@ -949,7 +1267,7 @@ function M.new(host, K, T, P)
 
     function n.tick()
         local ok, err = pcall(function()
-            local context, key, shift, ctrl = host.poll()
+            local context, key, shift, ctrl, letter = host.poll()
             local pads = padDrain()
             local now = host.time()
             if key or #pads > 0 or now - n.lastScan >= 100 then
@@ -983,8 +1301,28 @@ function M.new(host, K, T, P)
                 attach(snapshot)
             end
             if not n.active then return end
+            local opening = n.skillsOpening
+            if opening then
+                local sameRespec = n.snapshot.respecSkillsScope == opening.scope
+                local hasSkills = sameRespec and n.snapshot.modal
+                -- A press can arrive while the new panel is being read and focused.
+                if not key and hasSkills then context, key = host.poll() end
+                if not sameRespec or hasSkills or host.time() >= opening.deadline then n.skillsOpening = nil end
+                if key == "ESCAPE" and context == opening.context and sameRespec then
+                    trace("Escape during Respec Skills opening: " .. tostring(hasSkills and n.snapshot.back or "unavailable"))
+                    if hasSkills and n.snapshot.back then
+                        if operate(key, false, false) then return end
+                    else
+                        host.speak(host.translate("Unavailableba691ba0", "unavailable"), true)
+                    end
+                end
+                if n.skillsOpening then
+                    if not host.publish(opening.context, SKILLS_OPEN_KEYS) then detach("input policy unavailable") end
+                    return
+                end
+            end
             if key and context == n.context then
-                if operate(tostring(key), shift, ctrl) then return end
+                if operate(tostring(key), shift, ctrl, letter) then return end
             end
             for _, event in ipairs(pads) do
                 -- A chord from before the reader opened or closed belongs to the old scope.

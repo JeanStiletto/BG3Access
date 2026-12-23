@@ -78,7 +78,7 @@ native speech and the legacy readers continue to run.
 ## First host integration: 2026-09-26
 
 The runtime adds `Ext.Graph.GetRoot`, `Read`, `Children`, `Activate`,
-`SetControlValue`, `ScrollItemIntoView`, `FocusControl`, `SelectTab`, `IsAvailable`, `CanOwnInput`,
+`SetControlValue`, `ScrollItemIntoView`, `FocusControl`, `SelectTab`, `RunCustomEvent`, `IsAvailable`, `CanOwnInput`,
 `SetInputContext`, `ResetInput`, `IsKeyboardMode`, and `PollInput`.
 UI operations require SE's client update callback. They cannot be
 called directly from an SDL key handler or an arbitrary console evaluation.
@@ -128,20 +128,24 @@ No game assets are included in the source change.
 | Escape | Invoke the screen's actual close command when one is available |
 | Space | Open the focused entry's tooltip reader |
 | Backslash on an entry with `assignKey` | Choose a number key for it (the action bar's actions); until one is pressed, for at most five seconds and while the screen and its character stay, the number keys, Backspace and Escape are the graph's too |
+| Letters | Search the current group (see "The search by typing" below); not in a text field, the tooltip reader or a screen that keeps its letters |
 
-Ctrl/Alt/system shortcuts and ordinary text keys pass through, except Ctrl+F1, which
+Ctrl/Alt/system shortcuts pass through, and so do the keys that type no letter (the digits),
+except Ctrl+F1, which
 names the keys the graph takes on the focused entry (Enter where it activates, Backspace where
 it has a right click, Left and Right where it adjusts, Space for the tooltip, Ctrl+Up/Down
 where it has zones, Tab where the screen has more than one stop, Escape where it has a close
-command, Backslash where the entry carries `assignKey`; the arrows are left out, moving is the
-same everywhere), and Ctrl+Up/Down
+command, Backslash where the entry carries `assignKey`, the letters where they search; the
+arrows are left out, moving is the same everywhere), and Ctrl+Up/Down
 while focus is in a stop with zones: entries carry `region`, the navigator calls
 `setRegion` while building and `Graph:moveRegion` on the chord, and announces the
 zone's `regionTitles` name when focus crosses into it. The navigator publishes those
 two keys through `SetInputContext`'s optional third argument (the keys owned with
 Ctrl held); `PollInput` returns Ctrl as a fourth value. Any other Ctrl chord, and
 any chord with Alt or the system key, still reaches BG3. Focused text fields
-and the actual key-binding capture overlay yield all graph ownership. The
+and the actual key-binding capture overlay yield all graph ownership; once a key was
+pressed there and let go, the overlay is a screen with the new key and the game's Apply,
+Clear and Cancel buttons, which it otherwise waits to have clicked. The
 keybindings page itself remains accessible, with a graph node for each binding
 button. Unrecognized interactive
 overlays also release it. The legacy reader's queued navigation/speech and focus
@@ -1058,7 +1062,7 @@ mode, the rest's name, the victim's, the quest's, "Choose a reaction"). A new `t
   that starts the rest.
 - Map: the region and why travel is refused open the map. The refusal also heads the
   waypoints, where it can be heard again, and a new reason is said whole.
-- Pickpocket: the difficulty opens the page and heads the items.
+- Keyboard Pickpocket confirms the selected item and queues its difficulty when the game's preview is ready for the only item. Steal repeats both on focus. List updates after a theft are silent so the roll result can finish.
 - Character panel: level, gold and weight open the panel and head the items.
 - Reward: the quest's sentence and the receiver open it; the receiver heads what is given.
 - Conversation: the line is the row above the replies, in their stop, and is not counted among
@@ -1881,8 +1885,42 @@ the game's XAML names, and asserts that no key is taken and nothing is pressed.
   twin `PartyLine_c` stays on the HUD list and is never read. `PartyLineActive_c` left the HUD
   list, so while the line is open the old reader's scope is no longer the world and the world
   layer stands aside, as it does for the radial. The line leaves the tree when it closes, and
-  the world comes back. Which pad buttons raise `GroupingSelect` and `GroupingSplit` is not in
-  the event table yet, so those two prompts are said without their button.
+  the world comes back. The grouping prompts' buttons are the game's controller bindings
+  (`controller_1.json`: `GroupingSelect` X, `GroupingSplit` and `GroupingConfirm` Y).
+  Since 2026-12-21 the line is read in rows (padBrowse with padPoint and padRows), at the
+  player's wish: the summons the game reaches sideways were hard to find by ear, and no
+  effect's text could be read. Up and down walk the characters, summons and followers among
+  them; left and right walk one character's row (an entry's `row`, a kernel row, so up and
+  down land on the character): its resources, then its effects (`Duration` in turns when
+  above 0; Back opens `Description`). The resources are the keyboard action bar's for the one
+  in control (`CurrentPlayer.UIData.ActionResourcesCostPreview`, that character's only) and
+  its own `Stats.ActionResources` for every other, the spell slots one row per kind. The
+  effects left the portrait's label; a linked group is named on its first character instead
+  of being a stop. The game's cursor stays on its portrait:
+  a native focus call (`FocusControl`) succeeded every time and never moved it (2026-12-21), and
+  tapping the game's own d-pad after the layer's was a second cursor to keep in step. On the
+  row of another character the page's buttons are the layer's instead (`padUseKey` in the nav,
+  one rule with the wheel's A on a slot the d-pad reached, captured only then; the buttons are
+  the screen's `padUseButtons`). Each runs what the game's own prompt runs for the portrait
+  under its cursor, with the character reached (the portrait's `use`, given the button), as a
+  sighted player's buttons act on the portrait they point at: A, `ButtonSelect`'s
+  `HideCharacterSelectCommand`; X, grouping (`CharacterToGroupSelectionCommand`, a summon
+  `LinkFollowerCommand`); Y, splitting off (`SeparateCharacterCommand`, `UnlinkFollowerCommand`)
+  or, with characters chosen, confirming (`GroupCharactersCommand`); the right bumper, level up
+  (`StartLevelUp`, then the line closes and selects the character, as its binding's triggers
+  do); the left stick pressed, the reactions (`ShowInterrupts`, then the same). The game's triggers show or hide those prompts by the portrait under its own cursor, so
+  their rules are read for the character reached instead, and a press they would not allow is
+  refused and said "unavailable": select off for all, a camp member outside the party (shown
+  instead), one handed a reward, grouping in a fight or turn-based mode, with one character,
+  on a follower, a level up with no level to take, reactions of one who has none. The right
+  stick's card stays with the game's own portrait and is refused there. The capture sees only
+  presses, so the held X and Y (the whole party, all summons) work on the game's own
+  character only; there every button stays the game's. The game's
+  focus moved by anything else takes the cursor along. A character says its place among the
+  characters (`position`), where the kernel would number it within its own row.
+  The line is `settled`: read whole on a press, a move of the game's cursor and once a second.
+  An effect's text (`Description`) is a context string whose gaps the game fills from its
+  `Params`; the host's `contextText`, once the character pages' own, fills them for both.
 
 On every followed panel the prompts (LSButtons with a `BoundEvent`) are listed with the pad
 button they raise, and the screen's context stays the same while it is up, so a row that changes
@@ -2006,3 +2044,74 @@ stop watches, level, place, camera and quest, the raised tooltip, the saving not
 subtitle check that gives way to the notices module. A pass of 10 ms or more is logged by its
 parts, `[pad] slow pass: world 14.2 ms (list sweep 0.0), the rest 1.1 ms`, which says whether
 what is left is worth its own look.
+
+## The search by typing (2026-12-18)
+
+On a graph screen a letter now searches the stop the cursor is in. The design is Wrath
+Access's (`TypeAheadSearch`, itself from OniAccess), written anew here in the navigator: each
+letter joins what was typed and the cursor goes to the best entry it finds, a label that
+begins with it before one with a word that begins with it before one that holds it anywhere,
+in the screen's own order within each. Every place a label holds what was typed is tried, so
+"л" goes to "Зелье лечения" by its second word though "Зелье" holds an "л" too, and a word
+also begins after an opening quote, bracket or dash, the non-ASCII ones included (« » „ “ ‹ ›
+and their kind, `WORD_START`), so "ж" finds "Книга «Жрецы»". The first version tried only the
+first place and knew only ASCII signs (blindadventurer, review of #2, 2026-12-19). One letter pressed again and again walks every entry it
+finds. While a search stands, Up and Down walk its hits, Space is a letter, Backspace takes
+the last letter back and Escape ends it; any other key ends it without a word and does what
+it always does. A search stands for 1.5 seconds after its last letter (`SEARCH_PAUSE`; a
+Space, a Backspace and a letter that finds nothing count as letters, and so does each step of
+Up and Down through the hits) and
+then ends by itself, without a word: the cursor stays where it is, the list is whole again,
+and Space opens the tooltip, Backspace and Escape do their own jobs. The first version had no
+end but Escape and another key, and ten minutes later Down still went from hit to hit while
+nothing said the list was cut down; Space after a hit typed a space instead of opening the
+tooltip (blindadventurer, review of #2, 2026-12-19). A letter that finds nothing says "No match" and is not kept; a letter walked
+before it walks on. Backspace keeps the cursor on its entry when the shorter search still
+finds it, and Up and Down read the hits again, since the stop may have changed. A search
+belongs to its screen: it ends when the screen goes, so Escape and Backspace are never kept
+for a search left standing.
+
+This reverses a rule from the first keyboard model, that ordinary text keys pass through to
+the game. What made it possible is that the game's actions on plain letters had already moved
+to Ctrl for the world's keys. Three were left that answer inside a screen, the panel keys
+J (journal), H (alchemy) and P (inspiration). They get Ctrl + the key as a second binding
+beside the plain one (`tools/rebind-vanilla.ps1`, the installer's `kKeyMoves` with `keep`):
+inside a screen the letter searches and Ctrl+J opens the journal, and in the world, where
+nothing searches and the mod does not take them, plain J still does. The first version moved
+them off the plain keys altogether, and in the world they then did nothing (blindadventurer,
+review of #2, 2026-12-19). The game's Y and U (previous and
+next tab inside a screen) are given up: the tabs are a stop of their own. The digits stay the
+game's; Ctrl, Alt and GUI chords stay the game's.
+
+A search needs the letter a key types, not the key: Cyrillic on a Russian layout, an umlaut on
+a German one. SDL names keys by their place on the board. So `SetInputContext` takes a fourth
+argument, `text`; with it the capture also takes every key that types a letter in the layout
+of the game's window, and `PollInput` gives that letter, lower case, as its fifth value. The
+extender asks Windows for it (`ToUnicodeEx`, told to leave the dead-key state alone) only on a
+fresh press and only while a graph asked for letters; a key that types no letter there stays
+the game's. Windows is asked in the layout of the thread that pumps SDL's events, which is
+the game window's own (`GetKeyboardLayout(0)`). A dead key followed by a letter it does not
+combine with gives two characters; the letter is the second. The extender that does all this
+says so with `Ext.Graph.CanTypeLetters`; the host asks for letters only where that function
+exists and Lua's `utf8` library is open (`H.canType`). Without either, letters are never asked
+for and every screen works as before; a call that is refused anyway is published without
+letters and logged once. Labels and typed letters are compared in lower case and without
+accents (`fold` in the navigator: the extender's Lua lowers ASCII only), so "e" finds "ё" and a
+Polish name is found from its base letters. "ß" is compared as "ss" and taken back whole.
+Input methods for Chinese, Japanese or Korean are not covered: Windows gives the letter of
+the layout under the input method, and the text it composes goes to the game.
+
+Screens keep their letters with `snapshot.noTypeAhead`: the conversation, the roll, history
+and books, questions, the reaction prompt, tutorials, the save name box and other mods'
+windows. A text field takes all keys as before, and the tooltip reader has no search. The
+world's own keys are not touched: the world stands down while a graph screen owns input
+(`a11y-world-host.lua`, "graph screen owns input"), the action bar included.
+
+When a search begins or ends the owned keys change (Escape and Backspace). The capture drops
+what is queued on a change of the owned keys, by design: a key queued under the old set must
+not act under the new one (the difficulty's arrows). Letters are the exception: on the same
+screen a typed letter is still a letter, so those stay queued and none is lost while typing
+fast.
+Covered offline by `tests/graph-ui.lua` (Russian labels, Cyrillic letters) and
+`tests/native/graph-input-tests.cpp`. Not heard in the game; what Windows gives for each key
+on a real Russian or Polish layout is checked nowhere but there.

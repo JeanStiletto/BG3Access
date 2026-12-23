@@ -303,6 +303,40 @@ table.remove(trade.children)
 check(quiet(), "trade takes no key and drives nothing")
 Nav.stop()
 
+-- Donate_c: the magic items a companion can be fed (Gale's hunger), followed as Trade_c is: each
+-- member's bag an Expander with its header, the cells the page shows the rows, Donate on A.
+local ring = item("Ring of Protection")
+local ringSlot = node("Grid", { Name = "SlotRoot", DataContext = ring, ["LSGrid.Row"] = 0, ["LSGrid.Column"] = 0 })
+local holeSlot = node("Grid", { Name = "SlotRoot", ["LSGrid.Row"] = 0, ["LSGrid.Column"] = 1 })
+local donateHeader = node("ls.LSToggleButton", { Name = "ExpanderButton", IsChecked = true, Tag = "InventoryExpanderGroup" },
+    { text("Tav", "CharacterName") })
+local donateBag = node("Expander", { Name = "SingleInventoryRoot", IsExpanded = true,
+    DataContext = node("ls.VMDonateSource", { OwnerObject = node("ls.Character", { Name = "Tav" }) }) }, {
+    node("DockPanel", { Name = "DockRoot" }, { donateHeader,
+        node("ItemsControl", {}, { node("ls.LSGrid", { Name = "InvGrid", Columns = 7 }, { ringSlot, holeSlot }) }) }) })
+local donatePanels = node("ItemsControl", { Name = "PanelsContainer" }, { donateBag })
+local donatePage = node("ls.UIWidget", { Name = "Donate_c", ContextName = "Donate", DataContext = node("ls.DCDonate") }, {
+    donatePanels, prompt("DonateButton", "Donate", "UIAccept"), prompt("CloseButton", "Close", "UICancel") })
+donatePage.props.FocusedElement = ringSlot
+donatePanels.children = {}
+canvas.children = { hotbar, donatePage }
+check(Host.snapshot() == nil, "a donate page whose bags are not built yet is not read")
+donatePanels.children = { donateBag }
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.key == "Donate" and snapshot.focusKey == "party/1/ring of protection",
+    "the donate page is followed on the focused item")
+check(snapshot.stopTitles["party/1"] == "Tav" and entry(snapshot, "party/1/header").expanded == true,
+    "each bag is headed by its owner, and says it is open")
+check(entry(snapshot, "button/DonateButton").value == "A" and entry(snapshot, "button/CloseButton").value == "B",
+    "Donate is A, Close is B")
+fresh(); Nav.start(); tick()
+check(has(last(), "Ring of Protection"), "opening says the item under the cursor: " .. last())
+donatePage.props.FocusedElement = holeSlot
+tick()
+check(has(last(), "Empty"), "the cursor on an empty cell says so: " .. last())
+check(quiet(), "the donate page takes no key and drives nothing")
+Nav.stop()
+
 -- NewGameSettings_c: the keyboard's x:Name DMSettings, told apart by StartGameButton.
 local balanced = node("ls.VMPreset", { Title = "Balanced", Description = "The intended experience." })
 local tactician = node("ls.VMPreset", { Title = "Tactician", Description = "A real challenge." })

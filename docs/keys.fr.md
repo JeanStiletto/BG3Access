@@ -60,6 +60,15 @@ pour que vous les gardiez toutes :
 - Ctrl+R : combat à deux armes
 - Ctrl+U : mode combat
 
+Trois autres reçoivent Ctrl pour une autre raison. Dans un menu ou un écran du jeu, une lettre
+cherche dans la liste où vous êtes, et J, H et P sont les touches du jeu qui ouvrent un panneau
+depuis un autre. Dans le monde, les touches seules marchent toujours ; dans un écran, ajoutez
+Ctrl :
+
+- J, ou Ctrl+J dans un écran : journal
+- H, ou Ctrl+H dans un écran : alchimie
+- P, ou Ctrl+P dans un écran : inspiration
+
 Désinstaller le mod avec l'installateur remet ces touches comme elles étaient.
 
 ## Menus et écrans du jeu
@@ -82,8 +91,39 @@ les autres écrans que le mod lit.
 - Espace : ouvrir l'infobulle de l'entrée en cours (voir [Lire les infobulles](#lire-les-infobulles)).
 - Retour arrière : sur un objet, ouvre le menu du clic droit du jeu.
 - Échap : fermer l'écran avec son propre bouton Fermer.
+- Lettres : chercher dans le groupe où vous êtes. Tapez le début d'un nom, ou de n'importe quel
+  mot de ce nom, et le curseur va à la première entrée qui correspond ; d'autres lettres
+  affinent la recherche. La même lettre à nouveau va à l'entrée suivante qui correspond, aussi
+  longtemps que vous écoutiez chacune. Tant que la recherche dure, flèche haut et flèche bas
+  passent d'une entrée trouvée à l'autre, et Échap termine la recherche et le dit (un second
+  Échap ferme l'écran). Juste après une lettre, Espace fait partie de ce que vous tapez quand
+  l'entrée trouvée correspond encore avec lui, et Retour arrière efface la dernière lettre. Sinon, Espace
+  ouvre l'infobulle de l'entrée trouvée et la recherche reste, si bien qu'Espace, Bas, Espace
+  lit une entrée après l'autre ; et Retour arrière termine la recherche et fait son travail
+  habituel. Toute autre touche termine la recherche aussitôt et fait ce qu'elle fait toujours. Une lettre qui ne trouve rien dit « Aucun résultat » et n'est pas
+  gardée. Les lettres sont celles que tape votre disposition de clavier, et les accents ne
+  comptent pas. Avec une disposition latine, les noms en cyrillique sont introuvables, et avec
+  une disposition russe, les noms en lettres latines : changez d'abord de disposition. Pas dans les champs de texte, le lecteur d'infobulles, les conversations, les
+  jets de dés, l'historique du dialogue, les livres, les questions, le choix d'une réaction, les
+  tutoriels, le champ du nom de sauvegarde ni les fenêtres d'autres mods.
 - Ctrl+F1 : annoncer les touches utiles ici : celles d'une fenêtre, ou la courte liste du
   monde, avec les touches de combat en plus pendant un combat.
+
+Dans un écran, chaque touche qui tape une lettre dans votre disposition cherche : les touches
+lettres du jeu lui-même n'y font donc rien. L'autre chemin vers chacune (touches nommées selon
+leur place en QWERTY, voir plus haut) :
+
+- Y et U (onglet précédent et suivant) : Tab jusqu'aux onglets, puis flèches gauche et droite.
+- T (épingler l'infobulle) : Espace lit l'infobulle.
+- J, H et P (journal, alchimie, inspiration) : Ctrl+J, Ctrl+H et Ctrl+P.
+- F (jeu d'armes) et G (mode groupe) : fermez l'écran et appuyez sur la touche dans le monde.
+- W, A, S, D, Q et E (la caméra ; à la création du personnage, A et D le font tourner) : pas
+  d'autre chemin dans un écran.
+- [ et ] (changer de membre du groupe) : en AZERTY, ces deux touches à droite de P tapent ^ et
+  $, qui ne sont pas des lettres, et gardent donc leur rôle. Sur une disposition où elles tapent
+  une lettre (le russe, ou le français de Suisse sur [ : è), elles cherchent dans les écrans.
+  F1 à F4 changent de membre du groupe dans les écrans avec toutes les dispositions : les
+  touches F ne tapent jamais de lettre.
 
 Menu principal : Tab passe des boutons principaux au panneau du compte Larian et aux
 informations (version du jeu, mentions légales). Espace sur Continuer lit l'aperçu de cette
@@ -92,6 +132,11 @@ sauvegarde.
 Les champs de texte (le nom du personnage, le nom d'une sauvegarde, la touche sur laquelle vous
 appuyez quand vous réattribuez une touche dans les réglages de touches du jeu lui-même) prennent
 toutes les touches. Tapez normalement ; Tab quitte le champ.
+
+Changer une touche dans les réglages du jeu lui-même : Entrée sur la touche, puis appuyez sur la
+nouvelle touche ou combinaison et relâchez. Le mod annonce la nouvelle touche et les trois boutons
+du jeu : Entrée sur le premier, où se trouve le curseur, l'applique, le deuxième retire la touche,
+Échap annule.
 
 ## Lire les infobulles
 
@@ -157,7 +202,8 @@ Entrée sur un bonus l'ajoute ou le retire.
 - Retour arrière sur un objet ou un emplacement : le menu du clic droit du jeu. Flèches et
   Entrée dans le menu, Échap le ferme.
 - Espace : l'infobulle de l'objet.
-- F1 à F4, [ et ] : changer de membre du groupe (les touches du jeu lui-même).
+- F1 à F4 : changer de membre du groupe (les touches du jeu lui-même). [ et ] aussi, sauf si
+  votre disposition tape une lettre sur ces touches (voir [Menus et écrans du jeu](#menus-et-écrans-du-jeu)).
 
 Le commerce liste les marchandises du marchand et celles de chaque membre du groupe, avec l'or
 et les prix. Le grimoire liste les sorts par niveau, avec la mention « préparé » ; Entrée
@@ -191,6 +237,10 @@ autour de lui.
 Le scanner liste ce que votre personnage voit autour de vous, du plus proche au plus lointain,
 avec la direction et la distance. Ses catégories : Tout, Cibles de quête, Repères,
 Personnages, Éléments interactifs, Sorties, Objets, Dangers, Points d'intérêt et Inexploré.
+
+Avec « Mémoriser les objets vus » activé, une personne déjà vue reste dans la liste, « vu plus
+tôt », tant qu'elle reste à l'endroit où elle a été vue ; celle qui s'en va ou meurt disparaît
+jusqu'à ce qu'on la revoie. Votre groupe n'est jamais gardé ainsi.
 
 - Page suivante et Page précédente : objet suivant ou précédent.
 - Ctrl+Page suivante et Ctrl+Page précédente : catégorie suivante ou précédente.
@@ -331,7 +381,12 @@ d'eux-mêmes.
 Ce que vous pouvez demander :
 
 - R : l'état de votre personnage : points de vie, action, action bonus, réaction, mouvement.
-- Maj+R : ordre des tours (en combat).
+  Quand plusieurs de vos personnages partagent un tour, les autres suivent avec ce qu'il reste
+  à chacun, ou « tour terminé » (« tour terminé, peut être annulé » tant que le jeu le
+  propose encore).
+- Maj+R : ordre des tours (en combat). Il indique le personnage sélectionné, celui qui agit en
+  ce moment, et l'un des vôtres dont le tour est terminé tant que cela peut encore être annulé :
+  sélectionnez ce personnage et appuyez sur Espace, la touche du jeu.
 - U : qui est alentour, groupe par groupe : combien, si votre groupe est réuni, et où se trouve
   chaque groupe (en combat ou hors combat). Maj+U : la même chose sous forme de liste, une ligne
   par groupe.
@@ -390,19 +445,20 @@ Se déplacer et attaquer :
   principale.
 - Entrée sur un objet qui peut être cassé, sélectionné dans le scanner, sans rien de préparé,
   en combat ou hors combat : l'attaquer une fois.
-- Espace : finir le tour (la touche du jeu lui-même).
+- Espace : finir le tour (la touche du jeu lui-même) ; sur un personnage dont le tour est
+  terminé, annuler cette fin de tour.
 
 Les demandes de réaction (par exemple « utiliser Bouclier ? ») s'ouvrent comme un écran : les
 flèches pour choisir, Entrée pour confirmer ou refuser.
 
 ## Les touches du jeu qui servent toujours
 
-- Espace : finir le tour en combat.
+- Espace : finir le tour en combat, ou annuler une fin de tour.
 - F1 à F4, [ et ] : changer de membre du groupe. Le mod dit qui vous contrôlez maintenant.
 - Échap : le menu du jeu.
 - Ctrl+M : la carte ; c'est depuis elle que vous faites un voyage rapide vers un point de
   passage.
-- La touche du journal (J par défaut) : quêtes et objectifs.
+- J (Ctrl+J dans un écran) : le journal : quêtes et objectifs.
 
 ## Réglages du mod
 
@@ -455,6 +511,15 @@ Dans les menus et les écrans du jeu :
 - LT + RT ensemble (gâchette gauche et gâchette droite) : annoncer les touches utiles ici, comme
   Ctrl+F1. B + LT + RT : annoncer toutes les combinaisons avec B et avec Retour.
 - Retour + Y : le Retour du jeu lui-même.
+- La ligne du groupe (LT) : la croix haut et bas passe d'un personnage à l'autre, invocations
+  et familiers compris. Gauche et droite parcourent la ligne du personnage : ses ressources et
+  emplacements de sorts, puis ses effets avec les tours restants (Retour lit le texte d'un
+  effet). Partout sur la ligne d'un personnage, les boutons de la page agissent sur lui, comme
+  sur le portrait que vise un joueur voyant : A en prend le contrôle, X le choisit pour le
+  groupe (une invocation : la lie), Y le sépare (avec des personnages choisis : confirme le
+  groupe), la gâchette haute droite lance sa montée de niveau, le stick gauche enfoncé ouvre ses
+  réactions. X et Y maintenus et la fiche du stick droit agissent sur le personnage sous le
+  curseur du jeu.
 
 Dans le monde, hors combat, le stick gauche fait marcher votre personnage. En combat, pendant
 votre tour, le stick gauche déplace le sélecteur au sol du jeu (le mod annonce le chemin et le

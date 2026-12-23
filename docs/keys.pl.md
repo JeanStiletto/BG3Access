@@ -53,6 +53,14 @@ przepadło:
 - Ctrl+R: walka dwiema broniami
 - Ctrl+U: tryb turowy
 
+Trzy kolejne dostają Ctrl z innego powodu. W menu i na ekranach gry litery przeszukują listę,
+na której jesteś, a J, H i P to klawisze gry otwierające jeden panel z wnętrza innego. W
+świecie same klawisze działają dalej; na ekranie naciskaj je z Ctrl:
+
+- J, na ekranie Ctrl+J: dziennik
+- H, na ekranie Ctrl+H: alchemia
+- P, na ekranie Ctrl+P: inspiracja
+
 Usunięcie moda instalatorem przywraca te klawisze do stanu sprzed instalacji.
 
 ## Menu i ekrany gry
@@ -75,14 +83,48 @@ który mod czyta.
 - Spacja: podpowiedź bieżącej pozycji (zobacz [Czytanie podpowiedzi](#czytanie-podpowiedzi)).
 - Backspace: na przedmiocie otwiera menu gry pod prawym przyciskiem myszy.
 - Escape: zamyka ekran jego własnym przyciskiem Zamknij.
+- Litery: wyszukiwanie w grupie, w której jesteś. Wpisz początek nazwy albo dowolnego słowa w
+  niej, a kursor przejdzie do pierwszej pasującej pozycji; kolejne litery zawężają wynik. Ta
+  sama litera jeszcze raz przechodzi do następnej pasującej pozycji, niezależnie od tego, jak
+  długo słuchasz każdej. Dopóki wyszukiwanie trwa, strzałki w górę i w dół chodzą po
+  znalezionych pozycjach, a Escape kończy wyszukiwanie i to mówi (drugi Escape zamyka ekran).
+  Zaraz po literze spacja jest częścią wpisywanego tekstu, jeśli z nią wciąż pasuje
+  znaleziona pozycja, a Backspace cofa ostatnią literę. W przeciwnym razie spacja otwiera podpowiedź
+  znalezionej pozycji i wyszukiwanie zostaje, więc spacja, w dół, spacja czyta pozycję po
+  pozycji; a Backspace kończy wyszukiwanie i robi to, co zwykle. Każdy inny klawisz od razu
+  kończy wyszukiwanie i robi to, co zawsze. Litery są takie, jakie wpisuje twój układ
+  klawiatury, a znaki diakrytyczne nie mają znaczenia: „a” znajdzie też „ą”. Przy układzie
+  łacińskim nie da się znaleźć nazw zapisanych cyrylicą, a przy rosyjskim nazw zapisanych
+  alfabetem łacińskim: najpierw przełącz układ. Litera, która nic nie znajduje, mówi „Brak
+  wyników” i nie zostaje w wyszukiwaniu. Nie działa
+  w polach tekstowych, czytniku podpowiedzi, rozmowach, rzutach, historii rozmowy, książkach,
+  pytaniach, wyborze reakcji, samouczkach, polu nazwy zapisu i oknach innych modów.
 - Ctrl+F1: wymienia klawisze, które są tu ważne: klawisze danego okna albo krótką listę
   klawiszy świata, a w walce także klawisze walki.
+
+Na ekranie wyszukuje każdy klawisz, który w twoim układzie wpisuje literę, więc literowe
+klawisze samej gry nic tam nie robią. Inna droga do każdego z nich:
+
+- Y i U (poprzednia i następna karta): Tab do kart, potem strzałki w lewo i w prawo.
+- T (przypięcie podpowiedzi): spacja czyta podpowiedź.
+- J, H i P (dziennik, alchemia, inspiracja): Ctrl+J, Ctrl+H i Ctrl+P.
+- F (zestaw broni) i G (tryb grupy): zamknij ekran i naciśnij je w świecie.
+- W, A, S, D, Q i E (kamera; przy tworzeniu postaci A i D obracają postać): na ekranie nie
+  ma innej drogi.
+- [ i ] (zmiana członka drużyny): w układzie Polski (programisty) wpisują nawiasy i działają
+  dalej; tam, gdzie wpisują literę, na przykład w układzie Polski (214) albo rosyjskim, na
+  ekranach wyszukują. F1 do F4 zmieniają członka drużyny na ekranach w każdym układzie:
+  klawisze F nigdy nie wpisują litery.
 
 Menu główne: Tab przechodzi między głównymi przyciskami, panelem konta Larian i informacjami
 (wersja gry, nota prawna). Spacja na Kontynuuj czyta podgląd tego zapisu.
 
 Pola tekstowe (imię postaci, nazwa zapisu, klawisz wciskany przy zmianie klawiszy w ustawieniach
 samej gry) przyjmują wszystkie klawisze. Pisz normalnie; Tab opuszcza pole.
+
+Zmiana klawisza w ustawieniach samej gry: Enter na klawiszu, potem wciśnij nowy klawisz lub
+kombinację i puść. Mod podaje nowy klawisz i trzy przyciski gry: Enter na pierwszym, na którym
+stoi kursor, przyjmuje go, drugi usuwa klawisz, Escape anuluje.
 
 ## Czytanie podpowiedzi
 
@@ -143,7 +185,8 @@ premii, które możesz dodać (każda mówi, kto ją daje), a Enter na premii do
 - Backspace na przedmiocie albo miejscu: menu gry pod prawym przyciskiem myszy. W menu strzałki
   i Enter, Escape je zamyka.
 - Spacja: podpowiedź przedmiotu.
-- F1 do F4, [ i ]: zmiana członka drużyny (klawisze samej gry).
+- F1 do F4: zmiana członka drużyny (klawisze samej gry). [ i ] też, chyba że twój układ
+  wpisuje na nich literę (zobacz [Menu i ekrany gry](#menu-i-ekrany-gry)).
 
 Handel pokazuje towary kupca i towary każdego członka drużyny, ze złotem i cenami. Księga czarów
 pokazuje czary według poziomu z oznaczeniem „przygotowany”; Enter przygotowuje czar albo
@@ -174,6 +217,10 @@ drużyny. Zaczyna przy Twojej postaci. Dźwięki mówią o ścianach i obiektach
 Skaner wymienia to, co widzi Twoja postać, od najbliższego, z kierunkiem i odległością. Jego
 kategorie: Wszystko, Cele zadań, Znaczniki, Postacie, Obiekty interaktywne, Wyjścia,
 Przedmioty, Zagrożenia, Ciekawe miejsca i Niezbadane.
+
+Przy włączonym „Zapamiętuj widziane obiekty” osoba widziana już wcześniej zostaje na liście jako
+„widziane wcześniej”, dopóki trzyma się miejsca, w którym ją widziano; ta, która odejdzie albo
+zginie, znika, dopóki nie zobaczysz jej znowu. Twoja drużyna nigdy nie jest tak zapamiętywana.
 
 - Page Down i Page Up: następny lub poprzedni obiekt.
 - Ctrl+Page Down i Ctrl+Page Up: następna lub poprzednia kategoria.
@@ -303,8 +350,12 @@ strony i każda linia dziennika walki są czytane same.
 
 Pytania, które możesz zadać:
 
-- R: stan Twojej postaci: zdrowie, akcja, akcja dodatkowa, reakcja, ruch.
-- Shift+R: kolejność tur (w walce).
+- R: stan Twojej postaci: zdrowie, akcja, akcja dodatkowa, reakcja, ruch. Gdy kilka Twoich
+  postaci dzieli turę, po niej wymieniane są pozostałe z tym, co każdej zostało, albo „tura
+  zakończona” („tura zakończona, można cofnąć”, dopóki gra jeszcze na to pozwala).
+- Shift+R: kolejność tur (w walce). Oznacza wybraną postać, tę, która teraz działa, oraz Twoją
+  postać, której tura jest zakończona, ale można to jeszcze cofnąć: wybierz tę postać i naciśnij
+  spację, klawisz samej gry.
 - U: kto jest w pobliżu, w grupach: ilu ich jest, czy drużyna trzyma się razem i gdzie stoi
   każda grupa (w walce i poza nią). Shift+U: to samo jako lista, po jednej linii.
 - L i Shift+L: dziennik walki, linia starsza albo nowsza.
@@ -356,18 +407,19 @@ Ruch i atak:
 - Enter na wrogu wybranym w skanerze, gdy nic nie jest przygotowane: atak główną bronią.
 - Enter na obiekcie, który można zniszczyć, wybranym w skanerze, gdy nic nie jest
   przygotowane, w walce i poza nią: jeden atak na niego.
-- Spacja: koniec tury (klawisz samej gry).
+- Spacja: koniec tury (klawisz samej gry); na postaci, której tura jest zakończona, cofnięcie
+  zakończenia.
 
 Pytania o reakcję (na przykład „użyć Tarczy?”) otwierają się jako ekran: strzałkami wybierasz,
 Enterem potwierdzasz albo odmawiasz.
 
 ## Klawisze gry, których nadal używasz
 
-- Spacja: koniec tury w walce.
+- Spacja: koniec tury w walce albo cofnięcie zakończonej tury.
 - F1 do F4, [ i ]: zmiana członka drużyny. Mod mówi, kim teraz sterujesz.
 - Escape: menu gry.
 - Ctrl+M: mapa; z niej podróż do punktu orientacyjnego.
-- Klawisz dziennika (domyślnie J): zadania i cele.
+- J (na ekranie Ctrl+J): dziennik: zadania i cele.
 
 ## Ustawienia moda
 
@@ -416,6 +468,14 @@ W menu i na ekranach gry:
 - LT + RT razem: wymienia klawisze, które są tu ważne, jak Ctrl+F1. B + LT + RT: wymienia
   każdą kombinację z B i z Back.
 - Back + Y: Wstecz z samej gry.
+- Pasek drużyny (LT): krzyżak w górę i w dół przechodzi po postaciach, przywołane istoty i
+  chowańce są wśród nich. W lewo i w prawo idzie po wierszu postaci: jej zasoby i komórki
+  czarów, potem efekty z pozostałymi turami (Back czyta tekst efektu). W dowolnym miejscu
+  wiersza postaci przyciski strony działają na tę postać, jak na portret, na który wskazuje
+  widzący gracz: A przejmuje nad nią sterowanie, X wybiera ją do grupy (przywołaną istotę:
+  łączy), Y ją odłącza (gdy postacie są wybrane: zatwierdza grupę), prawy bumper zaczyna
+  awans na poziom, a wciśnięcie lewej gałki otwiera jej reakcje. Przytrzymanie X i Y oraz
+  karta prawej gałki działają na postać pod kursorem gry.
 
 W świecie poza walką lewa gałka prowadzi Twoją postać. W walce, w Twojej turze, lewa gałka
 przesuwa znacznik gry na ziemi (mod mówi o drodze i pozostałym ruchu), a A idzie tam. Po kroku

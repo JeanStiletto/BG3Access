@@ -31,6 +31,7 @@ local reactionPresent -- defined with the adapters below
 local function reactionWidget(name) return _G.ReactionGraph and _G.ReactionGraph.WIDGETS[name] or false end
 -- Trade, camp, map and the other model-read panels (a11y-graph-panels.lua).
 local panelFor -- defined with the adapters below
+local combatAdapterFor -- defined with the adapters below; the party line reads its resource rows
 local tutorialPresent -- defined with the adapters below
 local worldMenuClosed -- defined with the adapters below
 local journalWidget -- needs read, defined with it below
@@ -155,6 +156,59 @@ local function text(value)
         return translated
     end
     return value
+end
+-- A context string (ls.VMContextTransString, a feature's NameCTS) keeps its words on Text
+-- with gaps the game fills as it draws them: "Zauberplätze der Stufe [4] freigeschaltet",
+-- drawn "Stufe 1". The binary names the gaps "[%i]" and the values Params, a collection of
+-- ls.VMContextTransStringParam; gap n is the nth, its words on Text (logged in game
+-- 2026-12-12: four parameters, the fourth "1"). A gap it cannot fill stays as it is. Used by
+-- the character pages and the party line's effects (a status Description, 2026-12-21).
+-- A status's text (its Description, 2026-12-21) has values the interface leaves empty: Armour
+-- of Agathys's damage is a Params entry of Type Damage, DamageType Cold, with an empty Text,
+-- drawn by the game from the status's stats entry (ARMOR_OF_AGATHYS_2: DescriptionParams
+-- "DealDamage(10,Cold);10"). An empty value is filled from that entry, gap n from its nth part,
+-- through the words the spell facts use (Pad.paramWord); one it cannot word is drawn as
+-- nothing, never said as "[1]". statsId: the stats entry the text belongs to; without one (the
+-- character pages) a gap not filled stays as it is.
+local function statsParams(statsId)
+    if statsId == nil or not (Ext.Stats and Ext.Stats.Get) then return {} end
+    local ok, raw = pcall(function() return Ext.Stats.Get(tostring(statsId)).DescriptionParams end)
+    local out = {}
+    if ok and type(raw) == "string" then for part in raw:gmatch("[^;]+") do out[#out + 1] = part end end
+    return out
+end
+local function fillGaps(value, words, statsId)
+    if not words:find("%[%d+%]") then return words end
+    local params, fromStats = read(value, "Params"), nil
+    local pad = _G.Pad
+    -- An empty value takes the space before it along: "erleidet der Angreifer, und".
+    return (words:gsub("( ?)%[(%d+)%]", function(space, n)
+        local okItem, param = pcall(function() return params[tonumber(n)] end)
+        -- The interface may hold no value at all: "Hat [2] temporäre Trefferpunkte erhalten" was
+        -- heard for Armour of Agathys in 2026-12-23's fight. Its stats entry answers then too.
+        local said = okItem and param and read(param, "Text") or nil
+        if type(said) ~= "string" and statsId == nil then return nil end
+        said = type(said) == "string" and text(said) or nil
+        if not said and pad and pad.paramWord then
+            fromStats = fromStats or statsParams(statsId)
+            local okWord, word = pcall(pad.paramWord, fromStats[tonumber(n)])
+            said = okWord and text(word) or nil
+        end
+        if said then return space .. said end
+        return statsId ~= nil and "" or nil
+    end))
+end
+local function contextText(value, statsId)
+    local s = text(value)
+    if s then return s end
+    if type(value) == "userdata" or type(value) == "table" then
+        local ok, str = pcall(read, value, "Str")
+        if ok and text(str) then return text(str) end
+        -- A translated string object (a feature's NameCTS) keeps its words on Text.
+        local okText, words = pcall(read, value, "Text")
+        words = okText and text(words)
+        if words then return fillGaps(value, words, statsId) end
+    end
 end
 -- A character's name from its interface model (ls:Character). The origin companions' Name is
 -- a ResStr_ reference that no lookup translates (heard 2026-12-04: the party line said "14/14"
@@ -310,6 +364,9 @@ local EVENT_BUTTON = {
     UIShowInfo = "RightStickPress", UICompareItems = "RightStickPress", UIMarkWares = "RightStickPress",
     UIMutePlayer = "RightStickPress", UIEnterCode = "RightStickPress", UITradeBalance = "RightStickPress",
     UITogglePhotoModeSecondary = "RightStickPress",
+    -- The party line's grouping prompts (controller_1.json: GroupingSelect c:x, GroupingSplit
+    -- and GroupingConfirm c:y).
+    GroupingSelect = "X", GroupingSplit = "Y", GroupingConfirm = "Y",
 }
 local STICK_PRESS = {
     LeftStickPress = { key = "PadLeftStickPress", fallback = "Left stick press" },
@@ -631,6 +688,69 @@ local function label(object)
     return #words > 0 and table.concat(words, ", ") or nil
 end
 
+-- The game's window for a new key (OptionTemplates.xaml, KeybindingOptionsTemplate): it takes the
+-- key and then waits for a click on Apply, Clear or Cancel, which no key reaches. Heard as "nothing
+-- happens" until Escape (2026-12-23). So the player is asked for the key, every key goes to the
+-- game until one was pressed and all are up again, and then the window is a screen: the new key and
+-- the game's three buttons. The key events only count keys; they come outside the client update.
+local newKey
+local function endNewKey()
+    if newKey and newKey.id then
+        local id = newKey.id; newKey.id = nil
+        pcall(function() Ext.Events.KeyInput:Unsubscribe(id) end)
+    end
+    newKey = nil
+end
+local function newKeyScreen(root, name)
+    if not newKey then
+        local state = { held = {}, pressed = false }
+        newKey = state
+        pcall(function()
+            state.id = Ext.Events.KeyInput:Subscribe(function(e)
+                local key = tostring(e.Key)
+                if e.Pressed == true then
+                    if e.Repeat ~= true then state.held[key] = true; state.pressed = true end
+                else state.held[key] = nil end
+            end)
+        end)
+        H.speak(H.translate("PressTheNewKeyOrChordEscapeCancels", "Press the new key or chord. Escape cancels."), true)
+    end
+    -- The key and the action are the two texts before the buttons; the key's is made by the game
+    -- from arguments, so it is read as drawn.
+    local before, controls = {}, {}
+    walk(root, function(child)
+        local kind, id = class(child), read(child, "Name")
+        if id == "KeybindClearBtn" or id == "KeybindApplyBtn" or id == "KeybindCancelBtn" then
+            controls[id] = child
+            return true
+        end
+        if kind == "TextBlock" and not next(controls) then before[1], before[2] = before[2], read(child, "Text") end
+    end, 6000, 64)
+    local key, action = text(before[1]), text(before[2])
+    if newKey.shown ~= tostring(key) then
+        newKey.shown = tostring(key)
+        H.trace("new key window: shows " .. newKey.shown .. " for " .. tostring(action))
+    end
+    if not (newKey.pressed and next(newKey.held) == nil and key and controls.KeybindApplyBtn) then
+        return nil, "keybinding capture"
+    end
+    if _G.Lang and _G.Lang.keyLabel then key = _G.Lang.keyLabel(key) end
+    local snapshot = { key = name .. "/new key", context = name .. ":" .. tostring(root) .. ":new key", settings = true,
+        entries = {}, title = (action and action .. ", " or "") .. key, back = "button/KeybindCancelBtn",
+        initialKey = "button/KeybindApplyBtn" }
+    local bindings = {}
+    for _, id in ipairs({ "KeybindApplyBtn", "KeybindClearBtn", "KeybindCancelBtn" }) do
+        local control = controls[id]
+        if control then
+            local entry = "button/" .. id
+            snapshot.entries[#snapshot.entries + 1] = { key = entry, label = label(control), stop = "options",
+                enabled = read(control, "IsEnabled") ~= false, role = "Button", activate = true }
+            bindings[entry] = { control = control }
+        end
+    end
+    return snapshot, bindings
+end
+
 local newGameAdapter, characterAdapter, dialogueAdapter, lootAdapter, tutorialAdapter, savesAdapter, journalAdapter
 local inventoryAdapter, combatAdapter, reactionAdapter
 local function reactionAdapterFor()
@@ -651,6 +771,8 @@ panelFor = function(name, widget)
             renderedText = renderedText, documentLines = documentLines, api = api, label = label,
             buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, twinClaim = H.twinClaim,
             sentences = H.sentences, time = function() return H.time() end,
+            resourceLines = function(previews) return combatAdapterFor().resourceLines(previews) end,
+            contextText = contextText,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
     end
@@ -662,7 +784,7 @@ panelFor = function(name, widget)
     return panel
 end
 reactionPresent = function(widget) return reactionAdapterFor().present(widget) end
-local function combatAdapterFor()
+combatAdapterFor = function()
     if not combatAdapter then
         combatAdapter = _G.CombatGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, read = read, text = text, walk = walk,
             time = function() return H.time() end, trace = function(line) H.trace(line) end,
@@ -682,7 +804,7 @@ end
 local function inventoryAdapterFor()
     if not inventoryAdapter then
         inventoryAdapter = _G.InventoryGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, read = read, text = text, walk = walk, class = class, label = label,
-            renderedText = renderedText, api = api, time = function() return H.time() end,
+            renderedText = renderedText, characterName = characterName, api = api, time = function() return H.time() end,
             recordGap = function(what, example) pcall(H.recordGap, what, example) end,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
@@ -757,7 +879,7 @@ worldMenuClosed = function() if inventoryAdapter then inventoryAdapter.worldMenu
 local function characterAdapterFor()
     if not characterAdapter then
         if not _G.CharacterGraph then return nil end
-        characterAdapter = _G.CharacterGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, read = read, text = text, renderedText = renderedText, walk = walk,
+        characterAdapter = _G.CharacterGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, read = read, text = text, contextText = contextText, renderedText = renderedText, walk = walk,
             class = class, children = children, translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
             record = record, stat = glossaryEnv.stat, handleText = handleText,
@@ -896,9 +1018,10 @@ local function inspectUncached(widget)
     if lootWidget(widget) then
         if not lootAdapter then
             lootAdapter = _G.LootGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, sentences = H.sentences, read = read, text = text, walk = walk, class = class,
-                label = label, renderedText = renderedText,
+                label = label, renderedText = renderedText, api = api,
                 translate = function(key, fallback) return H.translate(key, fallback) end,
-                format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
+                format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
+                speak = function(line) H.speak(line, true) end })
         end
         return lootAdapter.inspect(widget)
     end
@@ -935,7 +1058,8 @@ local function inspectUncached(widget)
     local tab = model and tostring(read(model, "ActiveOptionsID") or name) or name
     -- This overlay captures arbitrary keys, including our navigation keys. The
     -- rest of the keybindings page remains a normal graph screen.
-    if model and read(model, "InputBindingVisible") == true then return nil, "keybinding capture" end
+    if model and read(model, "InputBindingVisible") == true then return newKeyScreen(root, name) end
+    endNewKey()
     local scope = name .. ":" .. tostring(root) .. ":" .. tab
     local snapshot = { key = name .. "/" .. tab, context = scope, settings = settings,
         entries = {}, title = nil, back = nil }
@@ -1875,7 +1999,7 @@ function H.tooltip(context, key, target)
     elseif binding.document then page = source.capture(origin, H.translate("Description", "Description"), nil, true)
     elseif binding.tooltipControl and read(binding.tooltipControl, "ToolTip") then
         origin, originKind = binding.tooltipControl, "control"
-        page, reason = source.control(origin, title)
+        page, reason = source.control(origin, title, binding.itemCard)
     elseif preview then page = source.capture(preview, title) end
     if not target and not page and not reason and binding.model then
         local blocks = {}
@@ -2126,7 +2250,25 @@ function H.ui()
         walk = walk, class = class, children = children, buttonName = padButton }
 end
 
-function H.publish(context, keys, ctrlKeys)
+-- text: the graph also takes the keys that type a letter in the player's keyboard layout, for
+-- the search by typing; PollInput then gives each letter as its fifth value. The extender that
+-- does so says it (Ext.Graph.CanTypeLetters, which comes with the change), and the search also
+-- needs Lua's utf8 library. Without either, letters are never asked for and every screen
+-- works as before. A call that fails anyway is published without letters, once logged.
+function H.canType()
+    local graph = Ext.Graph
+    return graph ~= nil and graph.CanTypeLetters ~= nil and utf8 ~= nil
+end
+local typingFailed = false
+function H.publish(context, keys, ctrlKeys, text)
+    if text and H.canType() then
+        local ok, published = pcall(api().SetInputContext, context, keys, ctrlKeys or {}, true)
+        if ok then return published end
+        if not typingFailed then
+            typingFailed = true
+            H.trace("typed letters refused, published without them: " .. tostring(published))
+        end
+    end
     if ctrlKeys then
         -- An SE build without Ctrl ownership rejects the third argument; keep the screen working.
         local ok, published = pcall(api().SetInputContext, context, keys, ctrlKeys)
