@@ -355,7 +355,6 @@ local function installIO() Ext.IO = { LoadFile = function(path) return files[pat
     end }
 end
 local function json(t) return encode(t) end
-local function flag() return files["A11y/knowledge-imported.json"] and decode(files["A11y/knowledge-imported.json"]) end
 files["A11y/world-navigation.json"] = json({ wallTones = "changes" })
 files["A11y/marks-WLD_A.json"] = json({ next = 3, rows = { { id = "mark/1", name = "Mark 1", position = { 1, 0, 1 } },
     { id = "mark/2", name = "Mark 2, chest", position = { 2, 0, 2 } } } })
@@ -379,7 +378,7 @@ Ext.Net.IsHost = function() return false end
 me = newClient(131072)
 talk(me, function() me.hello() end)
 check(next(me.get("seen")) == nil and next(me.get("marks")) == nil and #said == 0
-    and files["A11y/knowledge-imported.json"] == nil, "a guest copies nothing, says nothing and leaves the import for later")
+    and next(me.get("imported")) == nil, "a guest copies nothing, says nothing and leaves the import for later")
 Ext.Net.IsHost = function() return true end
 -- A load still building the party has no avatar: nothing is copied yet, and it is asked again.
 loadSave({ seen = { ["door-1"] = "saved" }, quests = { last = "ORI_Gale", quests = { TUT_Escape = { title = "Escape", tasks = { { handle = "hsave" } } } } } })
@@ -387,7 +386,7 @@ installIO()
 party = {}
 me = newClient(65536)
 talk(me, function() me.hello() end)
-check(next(me.get("marks")) == nil and files["A11y/knowledge-imported.json"] == nil, "with no avatar yet nothing is copied")
+check(next(me.get("marks")) == nil and next(me.get("imported")) == nil, "with no avatar yet nothing is copied")
 party = { avatar, "ffffffff-0000-0000-0000-000000000000" }
 clock = clock + 2000
 talk(me, function() me.tick() end)
@@ -405,16 +404,26 @@ check(held.quests.quests.ORI_Old == nil and held.quests.last == "ORI_Gale", "the
 check(held.seen["door-1"] == "saved" and held.quests.last == "ORI_Gale" and held.quests.quests.TUT_Escape.tasks[1].handle == "hsave",
     "what the save already holds wins over the old files")
 check(me.get("marks", "WLD_A", "rows")["mark/1-old"] and me.get("seen").trader, "the player's own copy holds them too")
-check(flag() and flag().avatars[avatar] and flag().avatars[other] == nil and #said == 1
-    and said[1] == "Memory from before the update copied into this save", "the import is marked done for this avatar and said once")
+check(held.imported[avatar] and held.imported[other] == nil and #said == 1
+    and said[1] == "Memory from before the update copied into this save", "the save itself says it took them, for this avatar, and it is said once")
 check(files["A11y/marks-WLD_A.json"] ~= nil, "the old files are left in place")
--- Another save of the same playthrough afterwards takes nothing.
-loadSave(nil)
+-- That save loaded again takes nothing more: a mark the player removed since stays removed.
+local kept = held
+kept.marks.WLD_A.rows["mark/1-old"] = nil
+loadSave(kept)
 installIO()
 party = { avatar }
 me = newClient(65536)
 talk(me, function() me.hello() end)
-check(next(me.get("seen")) == nil and next(me.get("marks")) == nil and #said == 1, "the flag keeps a second save of the playthrough from taking them")
+check(me.get("marks", "WLD_A", "rows")["mark/1-old"] == nil and me.get("seen").trader and #said == 1, "the save that took them is not offered them again")
+-- The player quits without saving, or loads an older save: it has no note, and takes them (review
+-- of #11, 2026-12-22: it stayed empty for good).
+loadSave(nil)
+installIO()
+me = newClient(65536)
+talk(me, function() me.hello() end)
+check(me.get("seen").trader and me.get("marks", "WLD_A", "rows")["mark/1-old"] and save.A11yKnowledge.imported[avatar] and #said == 2,
+    "a save that never kept them is offered them again")
 -- The other playthrough's first save takes its own files, and the ones every save showed.
 loadSave(nil)
 installIO()
@@ -426,14 +435,14 @@ check(held.seen["mind-flayer-colony"] and held.levels.WLD_Colony and held.wayBac
     and held.quests.last == "ORI_Colony" and held.marks.WLD_A.rows["mark/1-old"], "another playthrough takes its own files later, and the shared ones")
 check(held.seen.trader == nil and held.wayBack.WLD_A == nil and held.quests.quests.TUT_Escape == nil and held.quests.quests.ORI_Old == nil,
     "and none of the first playthrough's")
-check(flag().avatars[avatar] and flag().avatars[other] and #said == 2, "both avatars are in the flag, each said once")
+check(held.imported[other] and held.imported[avatar] == nil and #said == 3, "its save says so for its own avatar")
 -- A computer with nothing to bring: nothing said, and done.
 files = {}
 loadSave(nil)
 installIO()
 me = newClient(65536)
 talk(me, function() me.hello() end)
-check(#said == 2 and flag().avatars[other], "with no old files nothing is said, and the import is marked done")
+check(#said == 3 and save.A11yKnowledge.imported[other], "with no old files nothing is said, and the save is marked done")
 Ext.IO, Ext.Entity, _G.A11y = nil, nil, nil
 
 print("Knowledge: " .. checks .. " save store checks passed")

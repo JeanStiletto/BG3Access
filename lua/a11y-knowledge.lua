@@ -29,7 +29,7 @@ local M = { channel = "A11yKnowledge", VAR = "A11yKnowledge" }
 M.MOD = (type(ModuleUUID) == "string" and ModuleUUID) or "0541fc3e-d292-4ff9-b352-9e3ab8b09a82"
 -- The stores a client may write, and how deep a path may go.
 M.STORES = { objects = true, marks = true, seen = true, levels = true, places = true, regions = true,
-    wayBack = true, follow = true, quests = true, explored = true }
+    wayBack = true, follow = true, quests = true, explored = true, imported = true }
 M.DEPTH = 4
 M.SEND_MS = 1000         -- a client's batch goes at most this often
 M.HELLO_MS = 5000        -- the whole store is asked again while it has not come
@@ -259,10 +259,10 @@ function M.onMessage(payload)
     end
 end
 
--- The old files, copied once into each playthrough's save (2026-12-20) -----------------------
+-- The old files, copied once into each save of a playthrough (2026-12-20) --------------------
 -- Until this change every memory was a file in Script Extender/A11y on the player's computer.
 -- So an update does not start everyone from nothing, the old files are copied into the save:
--- the first save loaded of each playthrough takes them in, once. A playthrough is the party's
+-- each save made before it takes them in, once, when it is loaded. A playthrough is the party's
 -- avatar, as the old files were named (A11y/seen-<avatar>.json, quests-<avatar>,
 -- way-back-<avatar>; the lowest UUID with the game's Avatar component): a save takes only its
 -- own avatar's files, never another playthrough's. The first version copied every avatar's
@@ -273,10 +273,12 @@ end
 -- were shown in every save before the update, so every playthrough takes them in. The retired
 -- A11y/quest_state.json is never read: main stopped reading it on 2026-12-13, because it spoke
 -- a quest of another save. What the save already holds wins. The files stay where they are;
--- knowledge-imported.json lists the avatars that took them. This exists for the update that
--- brings the change, and can be deleted a couple of releases later, with its call in onMessage,
--- tick and flush.
-M.IMPORT_FLAG = "A11y/knowledge-imported.json"
+-- the store itself says that it took them ("imported", by avatar), so the note is saved with the
+-- entries or lost with them. The first version noted it in a file on the computer as soon as the
+-- entries were sent: a player who died or quit before saving had lost them, and only the first
+-- save loaded ever got them (blindadventurer, review of #11, 2026-12-22). This exists for the
+-- update that brings the change, and can be deleted a couple of releases later, with its call in
+-- onMessage, tick and flush.
 M.IMPORT_TRY_MS = 1000   -- while a load has no avatar yet, asked again this often
 local OLD_FIXED = { "quest-follow.json", "way-back.json", "explored.json" }
 local function readOld(name)
@@ -393,17 +395,10 @@ function M.oldEntries(avatar)
     end
     return out, files
 end
--- Only the host's computer copies: a guest's files were kept in the guest's own games, never in
--- the save the host has loaded (review of the multiplayer branch, 2026-12-20). A guest's files
--- stay unread and unflagged, for the guest's own next game as host or alone.
-local function importFlag()
-    local body = soft(function() return Ext.IO.LoadFile(M.IMPORT_FLAG) end)
-    local t = type(body) == "string" and body ~= "" and soft(function() return Ext.Json.Parse(body) end)
-    -- The first version's flag ({entries, kinds}, once per computer) names no avatar.
-    local avatars = type(t) == "table" and type(t.avatars) == "table" and t.avatars or {}
-    return { avatars = avatars }
-end
---- Copy this playthrough's old files into the save, if its avatar has not taken them yet.
+--- Copy this playthrough's old files into the save, if the save has not taken them yet.
+--- Only the host's computer copies: a guest's files were kept in the guest's own games, never in
+--- the save the host has loaded (review of the multiplayer branch, 2026-12-20). A guest's files
+--- stay unread, for the guest's own next game as host or alone.
 --- Answers true once settled for this load (copied, already taken, or a guest), false while the
 --- avatar or the folder cannot be read yet, to be asked again.
 function M.importOld()
@@ -414,8 +409,7 @@ function M.importOld()
     end
     local avatar = M.avatarKey()
     if avatar == nil then return false end
-    -- Taken already, or on its way (a store asked again while the copy is being sent).
-    if importFlag().avatars[avatar] ~= nil or (M.importWaiting and M.importAvatar == avatar) then return true end
+    if heldAt({ "imported", avatar }) then return true end
     local list, files = M.oldEntries(avatar)
     if list == nil then
         if not M.importListWarned then
@@ -431,24 +425,20 @@ function M.importOld()
             total = total + 1
         end
     end
-    M.importAvatar, M.importCounts, M.importTotal, M.importWaiting = avatar, counts, total, true
+    -- Last, so it never reaches the save without the entries before it.
+    M.set({ "imported", avatar }, true)
+    M.importTotal, M.importWaiting = total, true
     local parts = {}
     for kind, n in pairs(counts) do parts[#parts + 1] = kind .. " " .. n end
     table.sort(parts)
     say("the old files on this computer for avatar " .. avatar .. ": " .. files .. " read, " .. total
         .. " entries copied into this save" .. (#parts > 0 and (" (" .. table.concat(parts, ", ") .. ")") or ""))
     M.flush(true)
-    -- Nothing to send (no old files, or the save held all of it): done at once.
-    if M.importWaiting and M.pending.live == 0 then M.importSent() end
     return true
 end
---- The import's entries are sent: the avatar is written into the flag, and the player told once.
+--- The import's entries are sent: the player is told once.
 function M.importSent()
     M.importWaiting = false
-    local flag = importFlag()
-    flag.avatars[M.importAvatar or "?"] = { entries = M.importTotal or 0, kinds = M.importCounts or {} }
-    local written = soft(function() return Ext.IO.SaveFile(M.IMPORT_FLAG, Ext.Json.Stringify(flag)) end)
-    if written == false or written == nil then warn("the flag " .. M.IMPORT_FLAG .. " could not be written; the old files will be offered to this playthrough's next save too") end
     if (M.importTotal or 0) > 0 then
         local text = (_G.Lang and _G.Lang.t("KnowledgeImported", "Memory from before the update copied into this save"))
             or "Memory from before the update copied into this save"

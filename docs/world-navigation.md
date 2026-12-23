@@ -1410,14 +1410,14 @@ from the file). A question asked before that waits: a store read then was empty 
 back over the save's (2026-12-19). We first wrote that the extender empties mod variables as a
 session starts loading; it rebuilds the module index there, and the emptying is the save's read.
 
-The old files in `Script Extender/A11y/` are read once more, by the first save loaded after the
-update, and copied into it where the save holds nothing of its own (the user's decision,
-2026-12-20, on the assumption that nobody has several playthroughs yet, so every file is taken
-whatever avatar or level it was kept for). `A11y/knowledge-imported.json` records that it was
-done, and no other save takes them; the files themselves are left in place. Only the host's
-computer copies: a guest's files were kept in the guest's own games, not in the host's save. The release notes of
-the update with this change ask players to open their most recent save once, so the memory they
-built goes into the save they will go on playing. Tests cover both; in play the binding
+The old files in `Script Extender/A11y/` are read once more, by each save made before the update as
+it is loaded, and copied into it where the save holds nothing of its own. A save takes its own
+avatar's files and the ones every save showed before (the marks, the remembered objects, the
+followed quests), never another playthrough's. The store itself says that it took them
+(`imported`, by avatar), so a player who quits without saving is offered them again. An earlier
+save takes in what was learnt later, as it did while the files were read directly. The files
+themselves are left in place. Only the host's computer copies: a guest's files were kept in the
+guest's own games, not in the host's save. Tests cover both; in play the binding
 and settings are confirmed, the lists themselves are not yet heard.
 ## Wall tones that sound only when the way changes (2026-12-02)
 
