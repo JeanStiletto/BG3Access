@@ -986,6 +986,10 @@
   <content contentuid="BG3AccessJumpOnWay" version="1">Дальше нужен прыжок на [1]; иду к краю, [2]</content>
   <content contentuid="BG3AccessJumpAtEdge" version="1">У края; место приземления под курсором, [1] впереди. Ctrl+Z — приготовить прыжок, Enter — прыгнуть</content>
   <content contentuid="BG3AccessWorldSettingautoJump" version="1">Самому прыгать через провалы на пути</content>
+  <content contentuid="BG3AccessWorldSettingconfirmBattle" version="1">Клавиши движения просят подтверждения в бою</content>
+  <content contentuid="BG3AccessCombatPressAgain" version="1">нажмите ещё раз для подтверждения</content>
+  <content contentuid="BG3AccessCombatAttackOn" version="1">Атаковать: [1]</content>
+  <content contentuid="BG3AccessKeyBackToDefault" version="1">Клавиша для «[1]» совпала с другой и возвращена к исходной, [2]</content>
   <content contentuid="BG3AccessJumpingAcross" version="1">Прыгаю, [1]</content>
   <content contentuid="BG3AccessJumpRefused" version="1">Прыжка не будет: [1]. [2]</content>
   <content contentuid="BG3AccessJumpNotMade" version="1">Прыжок не состоялся; место приземления под курсором. Ctrl+Z — приготовить прыжок, Enter — прыгнуть</content>

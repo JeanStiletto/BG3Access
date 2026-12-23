@@ -59,10 +59,13 @@ While an action is readied (aiming), period and comma also aim at the creature t
 announce and add the game's preview; Enter after such a step uses the action on it,
 Enter after a move of the cursor uses it at the cursor, and Backspace cancels it. In
 combat with nothing readied, Enter on an enemy picked in the scanner attacks it with
-the main hand. Backspace on a spot the cursor came to rest on walks at once, since its
-path and cost were said on settling (as the pad's selector shows them before the
-game's A); on a scanner target, or a spot not yet said, the first Backspace plans the
-walk (cost and what is left) and the second walks.
+the main hand. In a fight every Enter and Backspace asks first and the same press again
+acts ("Movement keys ask for confirmation in battle", `confirmBattle`, on by default;
+`docs/combat.md`). With it off, Backspace on a spot the cursor came to rest on walks at
+once, since its path and cost were said on settling (as the pad's selector shows them
+before the game's A), while the character, turn and movement are still the same; on a
+scanner target, or a spot not yet said, the first Backspace plans the walk (cost and what
+is left) and the second walks.
 With nothing readied, in a fight or out of one, Enter on an object that can be broken
 attacks it once.
 The game's own Tab, R, U, L and O, and the other actions on keys this layer owns,
@@ -1462,8 +1465,9 @@ On the keyboard the map page's stops are the journal's tabs, **Map cursor** (ope
 the graph holds only Tab and Escape, and hands every other key to the world layer
 (`worldKeys`, `GraphUI.mapFocus`); the world asks the graph whether the stop is focused, and
 the graph's pad follower asks the world whether its map cursor is on (`WorldUI.nav.inMap`) and
-stands back while it is. The map cursor starts at the character, or where it was left within
-two minutes; W, A, S and D glide at three times the cursor's speed over walls, Shift with them
+stands back while it is. The map cursor starts at the character, and says
+the marker it stands on; while the page stays open (Tab to the waypoints and back) it stays where
+it was left, and only a marker not said before is named. W, A, S and D glide at three times the cursor's speed over walls, Shift with them
 steps 5 m, up is the map's north and nothing turns it, and it stops at the map's own square
 (`WorldMap.WorldCenter` and `WorldSize`), said once. While gliding, the fog's edge and each
 marker crossed are sounds, a named place is said as the cursor comes into it on explored

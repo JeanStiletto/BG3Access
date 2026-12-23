@@ -199,6 +199,8 @@ function M.padParts(chord)
 end
 -- Navigation settings on the pad: bare buttons stand for the keys the menu reads.
 M.padMenu={DPAD_UP="UP",DPAD_DOWN="DOWN",DPAD_LEFT="LEFT",DPAD_RIGHT="RIGHT",A="RETURN",B="ESCAPE"}
+-- Returns the bindings and their map; on a clash nil, the reason, and the ids of the actions it
+-- is between.
 function M.build(overrides)
     local result,map={},{}
     for _,entry in ipairs(M.defaults) do
@@ -207,12 +209,26 @@ function M.build(overrides)
         if type(keys)~="table" or #keys==0 then keys=entry.chords end
         for _,key in ipairs(keys) do
             if type(key)~="number" or key%1~=0 or key<0 or key>=4096 or key%512<4 or key%512>=224 or map[key] then
-                return nil,"Conflicting or invalid key binding"
+                return nil,"Conflicting or invalid key binding",{entry.id,map[key] and map[key].id}
             end
             map[key]=copy; copy.chords[#copy.chords+1]=key
         end
         result[#result+1]=copy
     end
     return result,map
+end
+-- The saved keys, each kept unless it clashes: a new default on a key the player had given to
+-- something else threw every saved key away (review of #17, 2026-12-22). Only the player's key in
+-- the clash goes back to its default. Returns the keys kept and the ids of those given up.
+function M.restore(saved)
+    local kept,dropped={},{}
+    for id,chords in pairs(type(saved)=="table" and saved or {}) do kept[id]=chords end
+    while true do
+        local ok,_,clash=M.build(kept)
+        if ok then return kept,dropped end
+        local id=kept[clash[1]] and clash[1] or clash[2]
+        if kept[id]==nil then return {},dropped end
+        kept[id]=nil; dropped[#dropped+1]=id
+    end
 end
 return M

@@ -2092,6 +2092,24 @@ do
     check(state.lookat and state.lookat[1]==12 and state.lookat[2]==34 and state.list==false,"the pad's map cursor is the game's map centre, x and z")
     h.mapPadCache=nil
     check(h.mapPadState(page(true)).list==true,"an open waypoint list is seen, and the map cursor stands down for it")
+    -- The way to both is remembered: a second reading goes straight there; a changed page is searched anew.
+    local names=0
+    local function counted(values,children)
+        local o=tree(values,children); local get=o.GetProperty
+        function o:GetProperty(name) if name=="Name" then names=names+1 end; return get(self,name) end
+        return o
+    end
+    local toggle=counted({Name="WaypointBtn"}); hidden[toggle]={IsChecked=false}
+    local filler={}; for i=1,200 do filler[i]=counted({Name="Filler"}) end
+    local inner={counted({Name="Many"},filler),counted({Name="WorldMap",ActualCameraLookatPos={5,6}}),toggle}
+    local big=counted({Name="JournalMap_c"},inner)
+    h.mapPadCache=nil; h.mapPadState(big); local first=names
+    names=0; h.mapPadCache=nil
+    local again=h.mapPadState(big)
+    check(first>200 and names==2 and again.lookat[1]==5,"the second reading asks the two controls alone: "..first..", "..names)
+    table.insert(inner,1,counted({Name="New"})); big.VisualChildrenCount=#inner
+    h.mapPadCache=nil
+    check(h.mapPadState(big).lookat[1]==5,"a page that changed is searched anew")
     Ext.Graph=nil
 end
 print("World host: "..checks.." visibility, ownership, terrain, route and localization checks passed")

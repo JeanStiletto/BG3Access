@@ -329,10 +329,15 @@ With an action readied (aiming):
 
 Moving and attacking:
 
-- When the cursor comes to rest, the path to it and its cost are said. Backspace then walks there
-  at once.
-- Backspace on a spot not yet said, or on the object selected in the scanner: the first press
-  says whether it can be reached and how much movement it costs, the second walks there. If the
+- When the cursor comes to rest, the path to it and its cost are said, and whether the way
+  provokes attacks of opportunity.
+- Enter and Backspace ask first: the first press says what it would do and what the way costs,
+  the same press again does it, beside the target as well. After a move, another turn or another
+  target it asks afresh. The setting "Movement keys ask for confirmation in battle" turns this off.
+- With that setting off, one Enter acts, and one Backspace walks to a spot whose path and cost
+  were just said. A spot not yet said, the object selected in the scanner and an enemy too far
+  away still take two presses.
+- Backspace on a spot you can reach walks there. If the
   spot is too far, you walk as far as this turn allows, and the rest of the way is kept for the
   next turns.
 - Enter on an enemy selected in the scanner, with nothing readied: attack it with the main
@@ -371,6 +376,7 @@ Navigation:
 - Scanner range, Hide searched empty containers and bodies, Remember seen objects, Own marks.
 - Go through passages on the way (on by default; see Backspace above).
 - Jump across gaps on the way (on by default; see Backspace above).
+- Movement keys ask for confirmation in battle (on by default; see In a fight above).
 - Quest helper: off (only what the map shows), hints (story items in bodies and chests in
   sight; the default), help, guide (leads even into unexplored places).
 - Wall tones, Wall tone range, Slope tone, Slide along walls, Sonar, Sonar range, Navigation

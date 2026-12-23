@@ -5,7 +5,7 @@ local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
     primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,hideFurnishings=true,hideTargetless=false,questHelp="hints",placeNames=false,
-    rememberSeen=true,marks=true,usePassages=true,autoJump=true,bindings={},radarSounds={},northUp=true,sayLit=false,hazardCues=true,footsteps=false,footstepVolume="medium",keyboardLayout="layoutAuto"}
+    rememberSeen=true,marks=true,usePassages=true,autoJump=true,confirmBattle=true,bindings={},radarSounds={},northUp=true,sayLit=false,hazardCues=true,footsteps=false,footstepVolume="medium",keyboardLayout="layoutAuto"}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
 -- for saved configs; the player hears "guide" as "help" and "lead" as "guide" (Russian
@@ -104,8 +104,8 @@ function M.new(host,keys,audio,combat,field)
     -- The off switch is the extender's, for the graph's pad chords too: apply the saved setting
     -- when the layer starts, not only once the world first has a character.
     if host.padEnabled then n.padEnabled=n.config.padChords; host.padEnabled(n.padEnabled) end
-    n.bindings,n.keymap=keys.build(n.config.bindings)
-    if not n.bindings then n.config.bindings={}; n.bindings,n.keymap=assert(keys.build()) end
+    n.config.bindings,n.keysGivenUp=keys.restore(n.config.bindings)
+    n.bindings,n.keymap=assert(keys.build(n.config.bindings))
     n.padMenu={}
     for button,key in pairs(keys.padMenu or {}) do n.padMenu[keys.padChord(button)]=keys.chord(key) end
     n.audio=audio.new(host)
@@ -736,6 +736,18 @@ function M.new(host,keys,audio,combat,field)
     -- guide: Delete (the quest guide) goes toward a target out of sight too, to where it
     -- stands, never through its entity.
     -- Defined after walk (it is used from walk's passage branch and walks on itself).
+    -- A jump's landing goes under the world cursor, the spot Enter acts on. A walk begun on the
+    -- journal's map finds the map's cursor in its place: the world's waits for the map to close
+    -- (leaveMap), and the landing is put there, or it would be gone with Escape (review of #21,
+    -- 2026-12-22).
+    function n.landing(point)
+        if n.map then
+            local w=n.map.saved
+            w.cursor,w.gridOrigin,w.touched=copy(point),copy(point),"spot"
+        else
+            n.cursor=copy(point); n.audio.lastHeight=nil; n.lastScan=-math.huge; touch("spot")
+        end
+    end
     local usePassage
     -- Enter's use at the end of the mod's walk (useTarget, below), called from watchWalk.
     local useOnArrival
@@ -865,7 +877,7 @@ function M.new(host,keys,audio,combat,field)
                 local onward={item=item or {name=what.target,position=copy(goal)},guide=guide or item==nil,count=(jumpChain or 0)+1}
                 local function atEdge()
                     -- The landing is the spot Enter acts on ("Enter jumps"), whatever began the walk.
-                    n.cursor=copy(jump.landing); n.audio.lastHeight=nil; n.lastScan=-math.huge; touch("spot")
+                    n.landing(jump.landing)
                     local ahead=length(distance(n.actor.position,jump.landing))
                     local function yours(why)
                         n.jumpWatch=nil
@@ -937,6 +949,8 @@ function M.new(host,keys,audio,combat,field)
             if n.walkWatch then journal("arrive",{target=n.walkWatch.target,quest=n.walkWatch.quest,result="replaced"}) end
             n.walkWatch={target=what.target,quest=what.quest,goal=aim,goalNear=near,named=item~=nil,position=copy(stop),started=host.time(),expect=route.cost,
                 still=host.time(),last=copy(n.actor.position),final=leg and copy(ground) or nil,legs=leg and 1 or nil,guide=guide,
+                -- A place, a way or a quest's target is used by getting there: said for Enter too.
+                marker=item and item.marker or nil,
                 underFire=n.lastDanger~=nil and host.time()-n.lastDanger<DANGER_CALM or nil}
             -- Part of the way: at its end the walk is asked again from there, toward the same
             -- target (live 2026-12-12: one hop of 30 m, then silence with 267 m to go).
@@ -1154,7 +1168,7 @@ function M.new(host,keys,audio,combat,field)
             return
         elseif result=="arrived" and w.jump then w.jump()
         elseif result=="arrived" and w.door then n.useOnArrival=nil; speak(T("AtShutDoor", "At the shut door; M selects it, Enter acts on it"))
-        elseif result=="arrived" and w.guide and not n.useOnArrival then speak(T("GuideArrived", "Arrived; the target is near")) end
+        elseif result=="arrived" and (w.guide or w.marker) and not n.useOnArrival then speak(T("GuideArrived", "Arrived; the target is near")) end
         -- Stood still from the start: the game took the order and did nothing with it. Said, so
         -- a walk never ends in silence (the use waiting for its end goes with it).
         if result=="stopped" and distance(here,w.origin)<0.5 then
@@ -1200,7 +1214,57 @@ function M.new(host,keys,audio,combat,field)
         end
         return best and (best.name..", "..spatial(best.item.position,n.actor.position)) or nil
     end
-    -- Shift+Delete: stop a walk. The game's own move order to where the character stands now,
+    -- Where the character can stand at a point of a route, and what it costs to get there.
+    local function groundAt(point)
+        local a=n.actor; if not a then return nil end
+        local r=host.path(a.position,point,a.entity,nil,1.5)
+        if r and r.reached and r.destination then return copy(r.destination),r.cost end
+    end
+    -- What a fight's route costs against what is left, and the hazard it meets.
+    local function costText(route)
+        local hazard=host.hazardOnRoute and host.hazardOnRoute(route.nodes,n.actor.position)
+        return T("PathLength", "Path length")..", "..length(route.cost)
+            ..(n.actor.movement and ", "..T("RemainingMovement", "Remaining movement")..", "..length(n.actor.movement) or "")
+            ..hazardPart(hazard)
+    end
+    -- The game's warning for the part of a way this turn's movement covers (a11y-combat watchWalk).
+    -- asking: Enter's question stands, and its "press again" comes after the warning.
+    local function watchRoute(route,to,asking)
+        if not (combat and combat.watchWalk) then return end
+        if not (route and route.reached) then if asking then combat.watchWalk(nil,true) end return end
+        local left=n.actor.movement
+        if left and route.cost>left+0.05 then
+            to=combat.partialPoint and combat.partialPoint(route,{from=copy(n.actor.position),ground=groundAt},left)
+        end
+        if to or asking then combat.watchWalk(to,asking) end
+    end
+    -- Enter on something the world itself uses or goes to in a fight (a door, a person, a way out,
+    -- bare ground): what it is and what the way costs first, the same press again does it.
+    local function fightAsk(name,id,point,entity,near)
+        if not n.actor.combat or not (combat and combat.confirm) then return true end
+        local route
+        local go=combat.confirm("go "..id,function()
+            route=point and reach(n.actor.position,point,n.actor.entity,entity,near)
+            return name..", "..(route and route.reached and costText(route) or T("NoRoute", "no route"))
+        end,nil,true)
+        if not go then watchRoute(route,route and route.destination or point,true) end
+        return go
+    end
+    -- An action used (a11y-combat, c.used) is a new order: the walk under way and the use at its
+    -- end go with it, as a sighted player's click replaces the walk. The character stood still
+    -- after the spell, that counted as the walk's end, and four seconds later it set off for the
+    -- chest again (review of #17, 2026-12-22). Readying one changes nothing: it can be aimed on
+    -- the way. The jump a walk waits for the player to make keeps the walk's rest.
+    if combat then
+        function combat.asks() return n.config.confirmBattle end
+        function combat.used(jump)
+            if jump and n.jumpWatch then return end
+            local w=n.walkWatch
+            n.walkWatch=nil; n.jumpWatch=nil; n.passageWatch=nil; n.passageRetry=nil; n.useOnArrival=nil
+            if w then journal("arrive",{target=w.target,quest=w.quest,result="actionUsed",legs=w.legs}) end
+        end
+    end
+    -- Shift+Backspace: stop a walk. The game's own move order to where the character stands now,
     -- as a player clicks at their feet; a walk in legs goes no further.
     local function stopWalk()
         local w=n.walkWatch; n.walkWatch=nil; n.useOnArrival=nil
@@ -1275,7 +1339,10 @@ function M.new(host,keys,audio,combat,field)
     local function touchedItem()
         if n.touched=="scanner" then return selected() end
         refresh(host.time(),true)
-        return cursorItem()
+        local item=cursorItem()
+        -- The character itself is nothing to use: the ground it stands on is meant (C).
+        if item and item.id==n.actor.id then return nil end
+        return item
     end
     -- The use at the end of Enter's walk. Its refusals first: the target gone, out of sight
     -- where the walk ended (said so, nothing done), a fight begun (the fight's keys take over,
@@ -1306,6 +1373,7 @@ function M.new(host,keys,audio,combat,field)
         end
         if item.travel then speak(T("QuestFastTravelHow", "Open the map with Ctrl+M and travel to this waypoint")); return end
         n.useOnArrival=nil
+        if not fightAsk(item.name,tostring(item.id),item.passageFrom or item.position,not item.marker and item.entity or nil,item.near) then return end
         if item.marker or n.actor.combat then return interact(item) end
         local fresh=host.resolve(item.id,n.actor)
         local inSight=fresh and fresh.visible==true and fresh.entity~=nil and fresh.position
@@ -1330,6 +1398,7 @@ function M.new(host,keys,audio,combat,field)
         if n.actor.combat then
             local ground=surface(n.cursor,0.4)
             if not ground then speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return end
+            if not fightAsk(T("Cursor", "Cursor"),string.format("%.1f/%.1f/%.1f",ground[1],ground[2],ground[3]),ground) then return end
             local ok,reason=host.act(n.actor,ground,nil,false)
             speak((ok and T("ActionAtCursor", "Action at cursor") or reason or T("InteractionUnavailable", "Interaction unavailable"))); release()
             return
@@ -1352,7 +1421,8 @@ function M.new(host,keys,audio,combat,field)
     -- at three times the cursor's speed, Shift with them 5 m steps, up is the map's north, no
     -- turning), stops at the map's edge, never moves the camera, and the scanner lists only what
     -- the map draws (host.mapScan). Leaving the stop gives the world cursor back; the map cursor
-    -- is kept MAP_KEEP s for the next visit. Enter on a waypoint travels by the waypoint row;
+    -- is kept while the map stays open (Tab to the waypoints and back); opened again, it starts at
+    -- the character. Enter on a waypoint travels by the waypoint row;
     -- elsewhere it puts the world cursor there and closes the map.
     -- Backspace walks there (in a fight, the fight's own walk).
     -- On the pad the map cursor is the game's centre cursor (actor.mapLookat), the bare d-pad
@@ -1361,7 +1431,7 @@ function M.new(host,keys,audio,combat,field)
     -- map's list), describe, browse, cursorItem, the category cycle, step,
     -- movement (glide, no turning), padStep, the pad's chords (n.padmap) and tick (enter, leave,
     -- the pad's centre).
-    local MAP_SPEED,MAP_STEP,MAP_KEEP=3,5,120
+    local MAP_SPEED,MAP_STEP=3,5
     local function mapPlaceText(point)
         local name,explored
         if host.mapPlace then name,explored=host.mapPlace(point) end
@@ -1402,7 +1472,7 @@ function M.new(host,keys,audio,combat,field)
     end
     local function enterMap(now)
         local keep=n.mapMemory
-        if not (keep and keep.scene==n.actor.context and now-keep.at<=MAP_KEEP) then keep=nil end
+        if not (keep and keep.scene==n.actor.context) then keep=nil end
         n.map={saved={cursor=copy(n.cursor),gridOrigin=n.gridOrigin and copy(n.gridOrigin),roomId=n.roomId,selected=n.selected,
             category=n.category,subcategory=n.subcategory,tour=n.tour,tourAnchor=n.tourAnchor,touched=n.touched,
             underId=n.underId,settledId=n.settledId,inFog=n.inFog},since=now}
@@ -1421,12 +1491,18 @@ function M.new(host,keys,audio,combat,field)
         n.map.place=explored~=false and name or false
         local _,startRoom=mapRoomText(n.cursor,explored)
         n.map.roomId=startRoom and startRoom.id or nil
-        -- The graph has just said the stop ("Map cursor"); this follows it, queued.
+        -- The graph has just said the stop ("Map cursor"); this follows it, queued. Back on it with
+        -- the map still open only what changed is said; what stands under the cursor is named,
+        -- since Enter would travel there (review of #21, 2026-12-22).
         local text=mapWhere(n.cursor)
+        local under=cursorItem(); if under and under.id==n.actor.id then under=nil end
+        n.settledId=under and under.id
+        local named=under and not (keep and keep.under==under.id) and under.name
+            ..(under.typeWord and under.typeWord~=under.name and ", "..under.typeWord or "") or nil
         if padAt then text=T("MapCursorAtCentre","at the centre of the map")..", "..text
-        elseif keep then text=T("MapCursorKept","where you left it")..", "..text
+        elseif keep then text=T("MapCursorKept","where you left it")
         else text=T("MapCursorAtCharacter","at the character")..", "..(name or T("LocationUnknown","Location unknown")) end
-        speak(text,false)
+        speak(named and text..", "..named or text,false)
         diagnose("map-mode",{on=true,kept=keep~=nil,pad=padAt~=nil,cursor=copy(n.cursor),place=name})
     end
     -- Enter on the map put the world cursor somewhere (mapAction): it comes back once the map
@@ -1440,9 +1516,14 @@ function M.new(host,keys,audio,combat,field)
         local room=host.roomAt and host.roomAt(n.cursor); n.roomId=room and room.id
         diagnose("map-cursor-applied",{cursor=copy(n.cursor),name=pending.name})
     end
+    -- The map cursor's place is the open map's: once the page is closed, it is forgotten.
+    local function forgetMap()
+        if n.mapMemory and not (host.mapOpen and host.mapOpen()) then n.mapMemory=nil end
+    end
     local function leaveMap(reason)
         local m=n.map; if not m then return end
-        n.mapMemory={cursor=copy(n.cursor),scene=n.actor and n.actor.context,at=host.time(),selected=n.selected,
+        local under=cursorItem()
+        n.mapMemory={cursor=copy(n.cursor),scene=n.actor and n.actor.context,under=under and under.id,selected=n.selected,
             category=n.category,subcategory=n.subcategory}
         local s=m.saved
         n.map=nil
@@ -1453,6 +1534,7 @@ function M.new(host,keys,audio,combat,field)
         n.items={}; n.view={}; n.looted={}; n.lastScan=-math.huge; n.audio.lastHeight=nil; n.wasMoving=false
         release(); n.audio.stop()
         diagnose("map-mode",{on=false,reason=reason,cursor=copy(n.cursor),mapCursor=copy(n.mapMemory.cursor)})
+        forgetMap()
     end
     -- The keys that do something on the map; the rest say so (MapKeyNotHere). Passed on to
     -- the world's own handling: the tour, the lists, Shift+K, marks, the guide, stop, End.
@@ -1630,6 +1712,9 @@ function M.new(host,keys,audio,combat,field)
         -- Off, the walk stops there, as it did before.
         {key="usePassages",label="Go through passages on the way",boolean=true},
         {key="autoJump",label="Jump across gaps on the way",boolean=true},
+        -- On by default (the player's choice, 2026-12-23): in a fight Enter and Backspace say
+        -- first what they would do, and the same press again does it (a11y-combat, c.confirm).
+        {key="confirmBattle",label="Movement keys ask for confirmation in battle",boolean=true},
         {key="rememberSeen",label="Remember seen objects",boolean=true},
         {key="sayLit",label="Say which lights are lit",boolean=true},
         {key="marks",label="Own marks",boolean=true},
@@ -2043,7 +2128,13 @@ function M.new(host,keys,audio,combat,field)
             -- route to it, checked first (two presses); a spot the cursor rested on was checked
             -- when it settled (previewed: one press).
             local spot,spotRoute=copy(n.cursor),nil
-            local previewed=n.previewedAt~=nil and same(n.previewedAt,n.cursor)
+            -- One press only with the confirmation off, and only while what was said still
+            -- holds: the same character at the same place, turn and movement, and the game's
+            -- warning for the way already answered.
+            local said=n.previewedAt
+            local previewed=not n.config.confirmBattle and said~=nil and same(said.point,n.cursor) and said.actor==actor.id
+                and distance(said.from,actor.position)<0.5 and said.movement==actor.movement and said.turn==combat.turnKey
+                and not (combat.walk and combat.walk.at)
             -- The map cursor carries the character's height: the walk goes to the floor found
             -- there, as the map's Enter and its walk out of a fight take it, and none is refused.
             if n.map and id=="move" and n.touched~="scanner" then
@@ -2078,11 +2169,7 @@ function M.new(host,keys,audio,combat,field)
                 -- there: the end of the game's own route to within 1.5 m of it. A point cut out
                 -- of a long straight leg floats (live 2026-11-28: 1.45 m above the ground under
                 -- it on a 41 m leg), so the ground is the game's to choose.
-                ground=function(point)
-                    local a=n.actor; if not a then return nil end
-                    local r=host.path(a.position,point,a.entity,nil,1.5)
-                    if r and r.reached and r.destination then return copy(r.destination),r.cost end
-                end,
+                ground=groundAt,
                 walkTo=function(point)
                     local a=n.actor; if not a then return false end
                     local ok
@@ -2128,7 +2215,10 @@ function M.new(host,keys,audio,combat,field)
             n.selected=nil
             switch("subcategory",#subs,id=="subcategoryNext" and 1 or -1)
             browse(1,nil,E(subs[n.subcategory]),true)
-        elseif id=="recenter" then recenter(); speak(T("CursorAtCharacter", "Cursor at character")..", "..spatial(n.cursor,n.actor.position))
+        elseif id=="recenter" then
+            -- The cursor's own move: Enter and Backspace act at the character now, not on the
+            -- scanner's object of before (review of #17, 2026-12-22).
+            recenter(); touch("spot"); speak(T("CursorAtCharacter", "Cursor at character")..", "..spatial(n.cursor,n.actor.position))
         elseif id=="position" then
             local room=host.roomAt and host.roomAt(n.cursor)
             speak(T("Cursor", "Cursor")..", "..spatial(n.cursor,n.actor.position)..(room and ", "..host.roomDescription(room) or ""))
@@ -2136,6 +2226,9 @@ function M.new(host,keys,audio,combat,field)
         elseif id=="reviewToCursor" then
             local item=activeTarget(selected())
             if item then
+                -- The cursor goes to the scanner's object, and that is what Enter uses, also
+                -- where the ground at it lies outside its reach.
+                touch("scanner")
                 -- An object's transform can sit inside a wall or above the floor (a door's
                 -- centre); browsing from there was refused at the first step. Stand the cursor
                 -- on the walkable ground at the object when there is some.
@@ -2498,6 +2591,7 @@ function M.new(host,keys,audio,combat,field)
         local actor=host.context()
         lap("context")
         if watch then watch.contextParts=host.contextParts end
+        if not n.map and not (actor and actor.map) then forgetMap() end
         if not actor then
             -- The journal's map opens and closes through ticks with no context: the world
             -- cursor as it stood (leaveMap has given it back) is kept for the map's side of them.
@@ -2524,6 +2618,20 @@ function M.new(host,keys,audio,combat,field)
             end
             applyPendingCursor(actor,now)
         else n.actor=actor end
+        -- Saved keys that clashed went back to their defaults (keys.restore): said once, when the
+        -- world first has a character, and saved so.
+        if n.keysGivenUp then
+            for _,id in ipairs(n.keysGivenUp) do
+                for _,binding in ipairs(n.bindings) do
+                    if binding.id==id then
+                        speak(F("KeyBackToDefault","The key for \"%s\" clashed with another and is back to its default, %s",
+                            settings.label({binding=binding,label=binding.label}),settings.value({binding=binding})),false)
+                    end
+                end
+            end
+            if #n.keysGivenUp>0 then save() end
+            n.keysGivenUp=nil
+        end
         -- Enter's use is the character's who was given it: another taken over on the way walked
         -- off and used it.
         if n.useOnArrival and n.useOnArrival.actor~=actor.id then n.useOnArrival=nil end
@@ -2733,7 +2841,10 @@ function M.new(host,keys,audio,combat,field)
                 diagnose("cursor-movement",{outcome=outcome,held=n.held,dt=dt,trace=host.lastTrace})
                 n.lastMovementOutcome=outcome; n.lastMovementDiagnostic=now
             end
-            refresh(now,false)
+            -- The map's markers are read at a key (each asks for a fresh list) and as a glide begins,
+            -- not all the time: nothing but a person moves on the open map.
+            if not n.map then refresh(now,false)
+            elseif n.lastScan==-math.huge or moved and not n.wasMoving then refresh(now,true) end
             lap("refresh")
             if n.map then mapGlide(now,moved); lap("map"); return end
             -- Crossing into another room is said once, without cutting off other speech, and
@@ -2823,17 +2934,16 @@ function M.new(host,keys,audio,combat,field)
                     local route=host.path(n.actor.position,n.cursor,n.actor.entity)
                     if planning then
                         local reach=route and route.reached and (not n.actor.movement or route.cost<=n.actor.movement+0.05)
-                        if reach then combat.planSpot(copy(n.cursor)) else combat.clearSpot() end
+                        if reach then combat.planSpot(copy(n.cursor)) else combat.clearSpot(); watchRoute(route) end
                     end
                     -- After a step it follows the cell readout instead of cutting it off. A hazard
                     -- the walk there ends in or crosses follows, where it can still change the
                     -- choice (WH40KRTAccess's path preview).
-                    local hazard=route and route.reached and host.hazardOnRoute and host.hazardOnRoute(route.nodes,n.actor.position)
-                    -- Said here, so Backspace on this spot walks at once (a11y-combat planMove).
-                    n.previewedAt=copy(n.cursor)
-                    speak(route and route.reached and (T("PathLength", "Path length")..", "..length(route.cost)
-                        ..(n.actor.movement and ", "..T("RemainingMovement", "Remaining movement")..", "..length(n.actor.movement) or "")
-                        ..hazardPart(hazard)) or T("NoPathToCursor", "No path to cursor"),
+                    -- Said here, so with the confirmation off Backspace on this spot walks at once
+                    -- (a11y-combat planMove), while all this still holds.
+                    n.previewedAt={point=copy(n.cursor),from=copy(n.actor.position),actor=n.actor.id,movement=n.actor.movement,
+                        turn=combat and combat.turnKey}
+                    speak(route and route.reached and costText(route) or T("NoPathToCursor", "No path to cursor"),
                         not n.lastMoveStepped)
                 end
                 -- With an area spell readied, who the area would catch where the cursor rests

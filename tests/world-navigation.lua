@@ -2070,9 +2070,42 @@ do
     m.actor(back); m.tick()
     local c=m.nav.status().cursor
     check(near(c[1],20) and near(c[3],0),"the world cursor stands where Enter put it: "..c[1]..","..c[3])
-    -- Back on the map within two minutes, the map cursor is where it was left.
+    -- Closed and opened again, the map cursor starts at the character, however soon.
     m.actor(actor); m.tick()
-    check((m.spoken[#m.spoken] or ""):find("where you left it",1,true),"the map cursor is kept for the next visit: "..tostring(m.spoken[#m.spoken]))
+    check((m.spoken[#m.spoken] or ""):find("at the character",1,true),"a map opened again starts at the character: "..tostring(m.spoken[#m.spoken]))
+    -- Tab to the waypoints and back, the page open all the time: where it was left, however
+    -- long it took, and only what changed is said.
+    m.host.mapOpen=function() return true end
+    m.nav.walkWatch=nil; m.key("N"); m.key("HOME")
+    m.actor(nil); m.tick(600)
+    m.actor(actor); m.tick()
+    check(m.spoken[#m.spoken]=="where you left it" and near(m.nav.status().cursor[1],20),
+        "back on the stop the cursor stands where it was, and nothing known is said again: "..tostring(m.spoken[#m.spoken]))
+    m.actor(nil); m.tick()
+    mapItems[2].position={60,0,0}; mapItems[1].position={20,0,0}
+    m.actor(actor); m.tick()
+    check(m.spoken[#m.spoken]=="where you left it, Roadside Cliffs, Waypoint","what stands under the cursor now is named: "..tostring(m.spoken[#m.spoken]))
+    mapItems[2].position={20,0,0}; mapItems[1].position={100,0,0}
+    -- The map is read at a key and as a glide begins, not while nothing is pressed.
+    local reads=scanned
+    for _=1,50 do m.tick(0.1) end
+    check(scanned==reads,"nothing pressed, the markers are not read: "..(scanned-reads))
+    for _=1,20 do m.hold("D") end
+    m.unhold()
+    check(scanned==reads+1,"a glide reads them once: "..(scanned-reads))
+    m.key("PERIOD"); check(scanned>reads+1,"and a key again")
+    -- A marker under the cursor as the map opens is named.
+    m.host.mapOpen=function() return false end
+    m.actor(nil); m.tick()
+    mapItems[1].position={0,0,0}
+    m.actor(actor); m.tick()
+    check((m.spoken[#m.spoken] or ""):find("at the character, Riverside, Roadside Cliffs, Waypoint",1,true),"a waypoint at the character is named as the map opens: "..tostring(m.spoken[#m.spoken]))
+    -- A jump a walk from the map leaves to the player: the landing goes under the world cursor.
+    m.actor(actor); m.tick()
+    m.nav.landing({7,0.5,17})
+    check(not near(m.nav.status().cursor[1],7),"the map cursor stays where it is")
+    m.actor(nil); m.tick(); m.actor(back); m.tick()
+    check(near(m.nav.status().cursor[1],7) and near(m.nav.status().cursor[3],17) and m.nav.touched=="spot","after Escape the landing is under the world cursor")
 end
 -- The map cursor's fixes after the review of 2026-12-21: the world cursor comes back however
 -- the map is left, ground at any height, unnamed ground, no turning, the map's edge, the fight's
@@ -2281,5 +2314,38 @@ do
     -- The waypoint list opened (the game's Y): the map cursor stands down.
     m.actor(field); m.tick()
     check(not m.nav.status().map,"with the map left the map cursor is off")
+end
+-- C moves the cursor, so Enter after it means the character's own ground, not the scanner's
+-- object of before; Home goes to that object, so Enter uses it (review of #17, 2026-12-22).
+do
+    local g=fixture()
+    g.key("PAGEDOWN"); check(g.nav.touched=="scanner" and g.nav.selected=="door","the door is selected")
+    g.key("C"); g.key("RETURN")
+    check(g.nav.touched=="spot" and g.acted[1] and g.acted[1].target==nil,"Enter after C leaves the door alone")
+    g=fixture()
+    g.key("PAGEDOWN"); g.key("C"); g.key("HOME"); g.key("RETURN")
+    check(g.nav.touched=="scanner" and g.acted[1] and g.acted[1].target=="door","Enter after Home uses the object")
+end
+-- Enter on a place says that it arrived, as Backspace does.
+for _,keyName in ipairs({"BACKSPACE","RETURN"}) do
+    local g=fixture()
+    g.items[#g.items+1]={id="way",name="Way",kind="exits",marker=true,position={9,0,0},visible=true}
+    g.tick(1); g.nav.selected="way"; g.nav.touched="scanner"; g.key(keyName)
+    g.actor({context="A/player",position={9,0,0},entity="player",name="Player",combat=false}); g.tick(0.1)
+    check(g.spoken[#g.spoken]=="Arrived; the target is near",keyName.." says the arrival: "..tostring(g.spoken[#g.spoken]))
+end
+-- One saved key that clashes goes back to its default and is said once; the others stay.
+do
+    local back,z=Keys.chord("BACKSPACE",1),Keys.chord("F9")
+    local g=fixture(nil,{bindings={howFar={back},where={z}}})
+    local function chord(id) for _,b in ipairs(g.nav.bindings) do if b.id==id then return b.chords[1] end end end
+    check(chord("where")==z,"the key that clashes with nothing stays")
+    check(chord("stopWalk")==back and chord("howFar")==Keys.chord("END"),"only the clashing one is back to its default")
+    local said=0
+    for _,s in ipairs(g.spoken) do if s:find('The key for "How far to the target" clashed',1,true) then said=said+1 end end
+    check(said==1 and g.saved().bindings.howFar==nil and g.saved().bindings.where[1]==z,"said once and saved: "..said)
+    -- Two keys the player swapped clash with each other's defaults only one at a time.
+    local kept,dropped=Keys.restore({howFar={Keys.chord("K")},position={Keys.chord("END")}})
+    check(#dropped==0 and kept.howFar and kept.position,"a swap is kept")
 end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")

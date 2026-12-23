@@ -1927,4 +1927,143 @@ do
     check(not r.combat.aimsAtGround(), "the step ends with the action")
 end
 
+-- "Movement keys ask for confirmation in battle" (the player's rule, 2026-12-23): every Enter and
+-- Backspace that does something in a fight says it first and the same press again does it, beside
+-- the target as well; another spot, turn, movement or readied action asks afresh.
+do
+    local function fight(on)
+        local j = fixture()
+        j.position = { 0, 0, 0 }
+        j.combat.asks = function() return on end
+        j.tick(1); j.state.inCombat = true; j.state.acting = { "Tav" }; j.state.myTurn = true; j.tick()
+        return j
+    end
+    local goblin = { id = "g", entity = "g", name = "Goblin", kind = "enemies", position = { 1, 0, 0 } }
+    local function enter(j) j.combat.action("interactReview", { item = goblin, from = { 0, 0, 0 } }); j.tick(); j.tick() end
+    local j = fight(true)
+    enter(j)
+    check(#j.used == 0 and j.last():find("^Attack on Goblin, 85%% to hit") and j.last():find("press again to confirm$"),
+        "an attack beside the target asks first: " .. j.last())
+    enter(j)
+    check(#j.used == 1 and j.last() == "Attacking Goblin", "the second press attacks: " .. j.last())
+    enter(j); check(#j.used == 1, "the next attack asks again")
+    j.position = { 2, 0, 0 }; enter(j)
+    check(#j.used == 1, "moved since, it asks afresh")
+    j.combat.action("move", { item = goblin }); enter(j)
+    check(#j.used == 1, "another command between lets the question go")
+    j = fight(false)
+    enter(j); check(#j.used == 1, "with the setting off one press attacks: " .. j.last())
+    j.preview.aoo = true; enter(j)
+    check(#j.used == 1 and j.last():find("provokes attacks of opportunity", 1, true), "but the game's warning is said first: " .. j.last())
+    enter(j); check(#j.used == 2, "and the second press attacks")
+    -- A readied action on its target, and at the cursor.
+    j = fight(true)
+    j.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }; j.tick()
+    j.combat.review(goblin); j.tick(); j.tick()
+    enter(j)
+    check(#j.used == 0 and j.last():find("^Fire Bolt on Goblin, 85%% to hit.*press again to confirm$"), "a readied action asks: " .. j.last())
+    enter(j); check(#j.used == 1, "and is used by the second press: " .. j.last())
+    j.combat.action("interactCursor", { cursor = { 3, 0, 0 } })
+    check(#j.used == 1 and j.last() == "Fire Bolt at the cursor, press again to confirm", "at the cursor too: " .. j.last())
+    j.combat.action("interactCursor", { cursor = { 4, 0, 0 } }); check(#j.used == 1, "another spot asks afresh")
+    j.combat.action("interactCursor", { cursor = { 4, 0, 0 } }); check(#j.used == 2, "the same spot again uses it")
+    -- Backspace's plan is for where the character stood (review of #17, 2026-12-22).
+    j = fight(true)
+    local ctx = { cursor = { 5, 0, 0 }, from = { 0, 0, 0 }, route = function() return { reached = true, cost = 5 } end }
+    check(j.combat.action("move", ctx) == true, "the first Backspace plans")
+    j.position = { 3, 0, 0 }
+    check(j.combat.action("move", ctx) == true and j.last():find("^Reachable, costs"), "after a move it says the cost again")
+    check(j.combat.action("move", ctx) == false, "and then walks")
+end
+-- Too far for this turn: the game's warning for this turn's part of the way is said as well
+-- (2026-12-23), and the preview is let go once it has answered.
+do
+    local j = fixture()
+    j.position = { 0, 0, 0 }
+    j.tick(1); j.state.inCombat = true; j.state.acting = { "Tav" }; j.state.myTurn = true; j.tick()
+    j.preview = { task = true, aoo = true, info = {} }
+    j.combat.action("move", { cursor = { 20, 0, 0 }, from = { 0, 0, 0 },
+        route = function() return { reached = true, cost = 20, nodes = { { 20, 0, 0 } } } end,
+        ground = function(p) return p, p[1] end })
+    check(j.last():find("^Too far"), "the plan first: " .. j.last())
+    j.tick(); j.tick()
+    check(j.last() == "provokes attacks of opportunity", "then the game's warning: " .. j.last())
+    check(j.walks[#j.walks] == false, "and the preview is let go")
+end
+-- The world and the fight's layer together: in a fight Enter on a way out asks first; a spell used
+-- on the way to a chest lets the chest go (review of #17, 2026-12-22); with the confirmation off
+-- one Backspace walks only while what was said still holds.
+do
+    local function both(config, items)
+        local j = fixture({ groundOnly = function() return false end })
+        local w = { acted = {}, said = j.spoken, queue = {} }
+        w.actor = { id = "me", context = "A/p", position = { 0, 0, 0 }, entity = "p", name = "P", combat = false, movement = 9 }
+        local now = 0
+        local context
+        local host = { time = function() return now end, context = function() return w.actor end,
+            translate = function(_, fb) return fb end, format = function(_, fb, ...) return string.format(fb, ...) end,
+            speak = function(s) j.spoken[#j.spoken + 1] = s end, loadConfig = function() return config end, saveConfig = function() end,
+            publish = function(c) context = c end, release = function() w.queue = {} end,
+            poll = function() local e = table.remove(w.queue, 1); if e then return table.unpack(e) end end,
+            held = function() return {} end, scan = function() return items end, surface = function(p) return p end,
+            heights = function() return {} end, trace = function(_, b) return b end,
+            path = function(_, to) local d = math.sqrt((to[1] - w.actor.position[1]) ^ 2 + (to[3] - w.actor.position[3]) ^ 2); return { reached = true, cost = d, nodes = { to }, destination = to } end,
+            resolve = function(id) for _, i in ipairs(items) do if i.id == id then return { id = id, name = i.name, position = i.position, entity = i.entity, marker = i.marker, visible = not i.remembered } end end end,
+            act = function(_, p, target, move) w.acted[#w.acted + 1] = { position = p, target = target, move = move }; return true end,
+            inspect = function() return true end, place = function() return "Place" end, description = function() return "" end,
+            cue = function() return true end, loop = function() return true end, audioActive = function() end,
+            stopAudio = function() end, tone = function() end }
+        w.nav = Core.new(host, Keys, Audio, j.combat); w.j = j
+        function w.tick(dt) now = now + (dt or 0.1); j.position = w.actor.position; j.clock = now; j.combat.tick(); w.nav.tick() end
+        function w.key(key, mods) w.tick(0.01); w.queue[#w.queue + 1] = { context, Keys.chord(key, mods), false }; w.tick() end
+        function w.fight(on)
+            w.actor.combat = on; j.state.inCombat = on; j.state.acting = on and { "Tav" } or {}; j.state.myTurn = on; w.tick(1); w.tick(1)
+        end
+        w.tick(); w.tick()
+        return w
+    end
+    local exit = { id = "exit", name = "Cave exit", kind = "exits", marker = true, position = { 5, 0, 0 }, visible = true }
+    local w = both({}, { exit })
+    w.fight(true); w.nav.selected = "exit"; w.nav.touched = "scanner"
+    w.j.preview = { task = true, aoo = true, info = {} }
+    w.key("RETURN")
+    check(#w.acted == 0 and w.j.last():find("^Cave exit, Path length, 5.0") and not w.j.last():find("press again", 1, true),
+        "Enter on a way out asks in a fight: " .. w.j.last())
+    w.tick(); w.tick()
+    check(w.j.last() == "provokes attacks of opportunity, press again to confirm", "the warning, then what to press: " .. w.j.last())
+    w.key("RETURN"); check(#w.acted == 1, "the second press goes: " .. w.j.last())
+    w = both({ confirmBattle = false }, { exit })
+    w.fight(true); w.nav.selected = "exit"; w.nav.touched = "scanner"
+    w.key("RETURN"); check(#w.acted == 1, "off, the first press goes")
+    -- Off, Backspace on a spot said before the character moved says the new cost first.
+    w = both({ confirmBattle = false }, {})
+    w.fight(true)
+    local function rest() w.nav.cursor = { 0, 0, 4 }; w.nav.touched = "spot"
+        w.nav.previewedAt = { point = { 0, 0, 4 }, from = { 0, 0, 0 }, actor = "me", movement = 9, turn = w.j.combat.turnKey } end
+    w.tick(0.01); rest(); w.key("BACKSPACE"); check(#w.acted == 1, "what was said still holds: one press walks: " .. w.j.last())
+    w.actor.position = { 3, 0, 0 }; w.tick(0.01); rest(); w.key("BACKSPACE")
+    check(#w.acted == 1 and w.j.last():find("^Reachable, costs"), "moved since, the cost is said first: " .. w.j.last())
+    -- The cursor resting on a spot too far for this turn: the cost, then the game's warning for
+    -- the part of the way this turn covers.
+    w = both({ step = 5 }, {})
+    w.fight(true); w.j.preview = { task = true, aoo = true, info = {} }
+    for _ = 1, 3 do w.key("D", 1) end
+    for _ = 1, 12 do w.tick(0.2) end
+    local cost, warned
+    for i, s in ipairs(w.j.spoken) do
+        if s:find("Path length, 15.0", 1, true) then cost = i elseif s == "provokes attacks of opportunity" then warned = i end
+    end
+    check(cost and warned and warned > cost, "too far, the resting cursor warns too: " .. table.concat(w.j.spoken, " / "))
+    -- The chest on arrival, and a spell on the way.
+    for _, cast in ipairs({ true, false }) do
+        local chest = { id = "chest", entity = "chest", name = "Chest", kind = "containers", position = { 0, 0, 30 }, visible = true, remembered = true }
+        w = both({}, { chest })
+        w.nav.selected = "chest"; w.nav.touched = "scanner"; w.key("RETURN")
+        check(w.nav.useOnArrival ~= nil and w.nav.walkWatch ~= nil, "the walk to the chest keeps its use")
+        w.j.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }; w.tick(1)
+        check(w.nav.useOnArrival ~= nil, "readying a spell keeps the walk")
+        if cast then w.nav.touched = "spot"; w.key("RETURN"); check(#w.j.used == 1, "the spell is used: " .. w.j.last()) end
+        check((w.nav.useOnArrival == nil) == cast and (w.nav.walkWatch == nil) == cast, "only a spell used lets the chest go")
+    end
+end
 print("Combat: " .. checks .. " announcement, aiming, movement, answer and binding checks passed")

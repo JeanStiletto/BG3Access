@@ -2537,20 +2537,47 @@ function M.new()
     -- pair 2026-12-20), is the map cursor. With the waypoint list open (WaypointBtn checked,
     -- the game's Y) the d-pad belongs to the list. Values only, read every CAMERA_EVERY s; the
     -- markers inside the map control are not walked.
+    -- Whether the journal's map page is up, its waypoint list or any other stop of it included.
+    function h.mapOpen()
+        for _,widget in ipairs(soft(function() return _G.Pad.findWidgets() end) or {}) do
+            if (widget.name=="JournalMap" or widget.name=="JournalMap_c") and widget.visible~=false then return true end
+        end
+        return false
+    end
     function h.mapPadState(node)
         local now=h.time()
         local cache=h.mapPadCache
         if cache and cache.node==tostring(node) and now-cache.at<CAMERA_EVERY then return cache end
+        -- The two controls are searched for once a page; after that the way to each, as places
+        -- among the children, is gone again and the name at its end checked (no control is kept: it is
+        -- dead with the update). A page that changed is searched anew (review of #21, 2026-12-22: up
+        -- to 6000 nodes five times a second).
         local found,visited={},0
-        local function find(o,depth)
-            if (found.WorldMap and found.WaypointBtn) or depth>40 or not o or visited>6000 then return end
-            visited=visited+1
-            local name=soft(function() return o:GetProperty("Name") end)
-            if name=="WorldMap" or name=="WaypointBtn" then found[name]=o end
-            if name=="WorldMap" then return end
-            for i=1,(soft(function() return o.VisualChildrenCount end) or 0) do find(soft(function() return o:VisualChild(i) end),depth+1) end
+        local ways=h.mapPadWays and h.mapPadWays.node==tostring(node) and h.mapPadWays or nil
+        for name,way in pairs(ways and ways.to or {}) do
+            local o=node
+            for _,place in ipairs(way) do visited=visited+1; o=o and soft(function() return o:VisualChild(place) end) end
+            if o and soft(function() return o:GetProperty("Name") end)==name then found[name]=o end
         end
-        soft(function() find(node,0) end)
+        if not (found.WorldMap and found.WaypointBtn) then
+            found,visited=({}),0
+            ways={node=tostring(node),to={}}
+            local way={}
+            local function find(o)
+                if (found.WorldMap and found.WaypointBtn) or #way>40 or not o or visited>6000 then return end
+                visited=visited+1
+                local name=soft(function() return o:GetProperty("Name") end)
+                if name=="WorldMap" or name=="WaypointBtn" then
+                    found[name]=o; ways.to[name]={table.unpack(way)}
+                end
+                if name=="WorldMap" then return end
+                for i=1,(soft(function() return o.VisualChildrenCount end) or 0) do
+                    way[#way+1]=i; find(soft(function() return o:VisualChild(i) end)); way[#way]=nil
+                end
+            end
+            soft(function() find(node) end)
+            h.mapPadWays=ways
+        end
         -- The map control's whole property list cannot be read (its ProjectionMatrix), nor the
         -- toggle's IsChecked by name (a Nullable<bool>): the centre by name, the toggle by the
         -- graph's read, as each was heard working (2026-12-21).
