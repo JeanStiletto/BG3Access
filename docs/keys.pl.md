@@ -318,9 +318,16 @@ Z przygotowaną akcją (celowanie):
 
 Ruch i atak:
 
-- Gdy kursor się zatrzyma, mod mówi drogę do niego i jej koszt. Backspace idzie wtedy tam od razu.
-- Backspace na miejscu, którego mod jeszcze nie opisał, albo na obiekcie wybranym w skanerze:
-  pierwsze naciśnięcie mówi, czy da się tam dojść i ile ruchu to kosztuje, drugie prowadzi tam.
+- Gdy kursor się zatrzyma, mod mówi drogę do niego i jej koszt oraz to, czy droga prowokuje ataki
+  okazyjne.
+- Enter i Backspace najpierw pytają: pierwsze naciśnięcie mówi, co by się stało i ile kosztuje
+  droga, to samo naciśnięcie po raz drugi to wykonuje, także tuż obok celu. Po ruchu, w innej
+  turze albo przy innym celu mod pyta od nowa. Wyłącza to ustawienie „Klawisze ruchu proszą o
+  potwierdzenie w walce”.
+- Gdy to ustawienie jest wyłączone, jeden Enter działa od razu, a jeden Backspace prowadzi do
+  miejsca, którego drogę i koszt mod właśnie podał. Miejsce jeszcze nieopisane, obiekt wybrany w
+  skanerze i zbyt daleki wróg nadal wymagają dwóch naciśnięć.
+- Backspace na osiągalnym miejscu prowadzi tam.
   Jeśli miejsce jest za daleko, idziesz tak daleko, jak pozwala ta tura, a reszta drogi zostaje
   na następne tury.
 - Enter na wrogu wybranym w skanerze, gdy nic nie jest przygotowane: atak główną bronią.
@@ -360,6 +367,7 @@ Nawigacja:
   Własne znaczniki.
 - Przechodź przez przejścia na drodze (domyślnie włączone; zobacz Backspace wyżej).
 - Przeskakuj szczeliny na drodze (domyślnie włączone; zobacz Backspace wyżej).
+- Klawisze ruchu proszą o potwierdzenie w walce (domyślnie włączone; zobacz walkę wyżej).
 - Pomocnik zadań: wyłączone (tylko to, co pokazuje mapa), podpowiedzi (przedmioty fabularne w
   ciałach i skrzyniach w zasięgu wzroku; domyślnie), pomoc, przewodnik (prowadzi nawet do
   niezbadanych miejsc).

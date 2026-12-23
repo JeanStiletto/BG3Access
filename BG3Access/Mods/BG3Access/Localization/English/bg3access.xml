@@ -986,6 +986,9 @@
   <content contentuid="BG3AccessJumpOnWay" version="1">The way needs a jump of [1]; walking to the edge, [2]</content>
   <content contentuid="BG3AccessJumpAtEdge" version="1">At the edge; the landing is under the cursor, [1] ahead. Ctrl+Z readies the jump, Enter jumps</content>
   <content contentuid="BG3AccessWorldSettingautoJump" version="1">Jump across gaps on the way</content>
+  <content contentuid="BG3AccessWorldSettingconfirmBattle" version="1">Movement keys ask for confirmation in battle</content>
+  <content contentuid="BG3AccessCombatPressAgain" version="1">press again to confirm</content>
+  <content contentuid="BG3AccessCombatAttackOn" version="1">Attack on [1]</content>
   <content contentuid="BG3AccessKeyBackToDefault" version="1">The key for "[1]" clashed with another and is back to its default, [2]</content>
   <content contentuid="BG3AccessJumpingAcross" version="1">Jumping across, [1]</content>
   <content contentuid="BG3AccessJumpRefused" version="1">The jump is not made: [1]. [2]</content>

@@ -5,7 +5,7 @@ local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
     primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,hideFurnishings=true,hideTargetless=false,questHelp="hints",placeNames=false,
-    rememberSeen=true,marks=true,usePassages=true,autoJump=true,bindings={},radarSounds={},northUp=true,sayLit=false,hazardCues=true,footsteps=false,footstepVolume="medium",keyboardLayout="layoutAuto"}
+    rememberSeen=true,marks=true,usePassages=true,autoJump=true,confirmBattle=true,bindings={},radarSounds={},northUp=true,sayLit=false,hazardCues=true,footsteps=false,footstepVolume="medium",keyboardLayout="layoutAuto"}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
 -- for saved configs; the player hears "guide" as "help" and "lead" as "guide" (Russian
@@ -1174,6 +1174,41 @@ function M.new(host,keys,audio,combat,field)
         end
         return best and (best.name..", "..spatial(best.item.position,n.actor.position)) or nil
     end
+    -- Where the character can stand at a point of a route, and what it costs to get there.
+    local function groundAt(point)
+        local a=n.actor; if not a then return nil end
+        local r=host.path(a.position,point,a.entity,nil,1.5)
+        if r and r.reached and r.destination then return copy(r.destination),r.cost end
+    end
+    -- What a fight's route costs against what is left, and the hazard it meets.
+    local function costText(route)
+        local hazard=host.hazardOnRoute and host.hazardOnRoute(route.nodes,n.actor.position)
+        return T("PathLength", "Path length")..", "..length(route.cost)
+            ..(n.actor.movement and ", "..T("RemainingMovement", "Remaining movement")..", "..length(n.actor.movement) or "")
+            ..hazardPart(hazard)
+    end
+    -- The game's warning for the part of a way this turn's movement covers (a11y-combat watchWalk).
+    local function watchRoute(route,to)
+        if not (combat and combat.watchWalk and route and route.reached) then return end
+        local left=n.actor.movement
+        if left and route.cost>left+0.05 then
+            to=combat.partialPoint and combat.partialPoint(route,{from=copy(n.actor.position),ground=groundAt},left)
+        end
+        if to then combat.watchWalk(to) end
+    end
+    -- Enter on something the world itself uses or goes to in a fight (a door, a person, a way out,
+    -- bare ground): what it is and what the way costs first, the same press again does it.
+    local function fightAsk(name,id,point,entity,near)
+        if not n.actor.combat or not (combat and combat.confirm) then return true end
+        local route
+        local go=combat.confirm("go "..id,function()
+            route=point and reach(n.actor.position,point,n.actor.entity,entity,near)
+            return name..", "..(route and route.reached and costText(route) or T("NoRoute", "no route"))
+        end)
+        if not go then watchRoute(route,route and route.destination or point) end
+        return go
+    end
+    if combat then function combat.asks() return n.config.confirmBattle end end
     -- Shift+Delete: stop a walk. The game's own move order to where the character stands now,
     -- as a player clicks at their feet; a walk in legs goes no further.
     local function stopWalk()
@@ -1283,6 +1318,7 @@ function M.new(host,keys,audio,combat,field)
         end
         if item.travel then speak(T("QuestFastTravelHow", "Open the map with Ctrl+M and travel to this waypoint")); return end
         n.useOnArrival=nil
+        if not fightAsk(item.name,tostring(item.id),item.passageFrom or item.position,not item.marker and item.entity or nil,item.near) then return end
         if item.marker or n.actor.combat then return interact(item) end
         local fresh=host.resolve(item.id,n.actor)
         local inSight=fresh and fresh.visible==true and fresh.entity~=nil and fresh.position
@@ -1307,6 +1343,7 @@ function M.new(host,keys,audio,combat,field)
         if n.actor.combat then
             local ground=surface(n.cursor,0.4)
             if not ground then speak(T("UnexploredOrBlocked", "Unexplored or blocked")); return end
+            if not fightAsk(T("Cursor", "Cursor"),string.format("%.1f/%.1f/%.1f",ground[1],ground[2],ground[3]),ground) then return end
             local ok,reason=host.act(n.actor,ground,nil,false)
             speak((ok and T("ActionAtCursor", "Action at cursor") or reason or T("InteractionUnavailable", "Interaction unavailable"))); release()
             return
@@ -1355,6 +1392,9 @@ function M.new(host,keys,audio,combat,field)
         -- Off, the walk stops there, as it did before.
         {key="usePassages",label="Go through passages on the way",boolean=true},
         {key="autoJump",label="Jump across gaps on the way",boolean=true},
+        -- On by default (the player's choice, 2026-12-23): in a fight Enter and Backspace say
+        -- first what they would do, and the same press again does it (a11y-combat, c.confirm).
+        {key="confirmBattle",label="Movement keys ask for confirmation in battle",boolean=true},
         {key="rememberSeen",label="Remember seen objects",boolean=true},
         {key="sayLit",label="Say which lights are lit",boolean=true},
         {key="marks",label="Own marks",boolean=true},
@@ -1731,7 +1771,13 @@ function M.new(host,keys,audio,combat,field)
             -- route to it, checked first (two presses); a spot the cursor rested on was checked
             -- when it settled (previewed: one press).
             local spot,spotRoute=copy(n.cursor),nil
-            local previewed=n.previewedAt~=nil and same(n.previewedAt,n.cursor)
+            -- One press only with the confirmation off, and only while what was said still
+            -- holds: the same character at the same place, turn and movement, and the game's
+            -- warning for the way already answered.
+            local said=n.previewedAt
+            local previewed=not n.config.confirmBattle and said~=nil and same(said.point,n.cursor) and said.actor==actor.id
+                and distance(said.from,actor.position)<0.5 and said.movement==actor.movement and said.turn==combat.turnKey
+                and not (combat.walk and combat.walk.at)
             if id=="move" and n.touched=="scanner" and actor.combat and not (combat.status().armed) then
                 local item=activeTarget(selected())
                 spotRoute=item and item.position and reach(actor.position,item.position,actor.entity,item.entity,item.near or 1.5)
@@ -1756,11 +1802,7 @@ function M.new(host,keys,audio,combat,field)
                 -- there: the end of the game's own route to within 1.5 m of it. A point cut out
                 -- of a long straight leg floats (live 2026-11-28: 1.45 m above the ground under
                 -- it on a 41 m leg), so the ground is the game's to choose.
-                ground=function(point)
-                    local a=n.actor; if not a then return nil end
-                    local r=host.path(a.position,point,a.entity,nil,1.5)
-                    if r and r.reached and r.destination then return copy(r.destination),r.cost end
-                end,
+                ground=groundAt,
                 walkTo=function(point)
                     local a=n.actor; if not a then return false end
                     local ok
@@ -2428,17 +2470,16 @@ function M.new(host,keys,audio,combat,field)
                     local route=host.path(n.actor.position,n.cursor,n.actor.entity)
                     if planning then
                         local reach=route and route.reached and (not n.actor.movement or route.cost<=n.actor.movement+0.05)
-                        if reach then combat.planSpot(copy(n.cursor)) else combat.clearSpot() end
+                        if reach then combat.planSpot(copy(n.cursor)) else combat.clearSpot(); watchRoute(route) end
                     end
                     -- After a step it follows the cell readout instead of cutting it off. A hazard
                     -- the walk there ends in or crosses follows, where it can still change the
                     -- choice (WH40KRTAccess's path preview).
-                    local hazard=route and route.reached and host.hazardOnRoute and host.hazardOnRoute(route.nodes,n.actor.position)
-                    -- Said here, so Backspace on this spot walks at once (a11y-combat planMove).
-                    n.previewedAt=copy(n.cursor)
-                    speak(route and route.reached and (T("PathLength", "Path length")..", "..length(route.cost)
-                        ..(n.actor.movement and ", "..T("RemainingMovement", "Remaining movement")..", "..length(n.actor.movement) or "")
-                        ..hazardPart(hazard)) or T("NoPathToCursor", "No path to cursor"),
+                    -- Said here, so with the confirmation off Backspace on this spot walks at once
+                    -- (a11y-combat planMove), while all this still holds.
+                    n.previewedAt={point=copy(n.cursor),from=copy(n.actor.position),actor=n.actor.id,movement=n.actor.movement,
+                        turn=combat and combat.turnKey}
+                    speak(route and route.reached and costText(route) or T("NoPathToCursor", "No path to cursor"),
                         not n.lastMoveStepped)
                 end
                 -- With an area spell readied, who the area would catch where the cursor rests

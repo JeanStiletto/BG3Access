@@ -349,11 +349,16 @@ Avec une action préparée (en visée) :
 
 Se déplacer et attaquer :
 
-- Quand le curseur s'arrête, le chemin jusqu'à lui et son coût sont annoncés. Retour arrière y
-  marche alors tout de suite.
-- Retour arrière sur un endroit pas encore annoncé, ou sur l'objet sélectionné dans le scanner :
-  le premier appui dit s'il peut être atteint et combien de mouvement cela coûte, le deuxième y
-  fait marcher. Si l'endroit est trop loin, vous marchez aussi loin que ce tour le permet, et le
+- Quand le curseur s'arrête, le chemin jusqu'à lui et son coût sont annoncés, et si le trajet
+  provoque des attaques d'opportunité.
+- Entrée et Retour arrière demandent d'abord : le premier appui dit ce qui serait fait et ce que
+  coûte le chemin, le même appui une deuxième fois le fait, aussi juste à côté de la cible. Après
+  un déplacement, à un autre tour ou sur une autre cible, la question est posée de nouveau. Le
+  réglage « Les touches de déplacement demandent confirmation en combat » désactive cela.
+- Avec ce réglage désactivé, un seul appui sur Entrée agit, et un seul appui sur Retour arrière
+  marche vers un endroit dont le chemin et le coût viennent d'être annoncés. Un endroit pas encore
+  annoncé, l'objet sélectionné dans le scanner et un ennemi trop loin demandent toujours deux appuis.
+- Retour arrière sur un endroit accessible y fait marcher. Si l'endroit est trop loin, vous marchez aussi loin que ce tour le permet, et le
   reste du chemin est gardé pour les tours suivants.
 - Entrée sur un ennemi sélectionné dans le scanner, sans rien de préparé : l'attaquer avec l'arme
   principale.
@@ -394,6 +399,8 @@ Navigation :
   objets vus, Repères personnels.
 - Emprunter les passages en chemin (activé par défaut ; voir Retour arrière plus haut).
 - Sauter par-dessus les vides en chemin (activé par défaut ; voir Retour arrière plus haut).
+- Les touches de déplacement demandent confirmation en combat (activé par défaut ; voir le combat
+  plus haut).
 - Aide aux quêtes : désactivée (seulement ce que montre la carte), indices (objets de l'histoire
   dans les cadavres et les coffres en vue ; par défaut), aide, guide (mène même dans les lieux
   inexplorés).

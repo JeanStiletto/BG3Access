@@ -431,6 +431,17 @@ short (heard 2026-12-03).
 First Backspace plans: "Reachable, costs 6 of 9 m, 3 left." Second Backspace on the same spot
 walks (to be replaced by plain left/right clicks, see the world-click rework). No time limit between presses.
 
+That is the rule for Enter as well (`c.confirm`, the setting "Movement keys ask for confirmation
+in battle", on by default, 2026-12-23): an attack, a readied action, a door, a person or a way
+out is said first with what the way costs, "press again to confirm", and the same press again does
+it, beside the target too. It guards against a press by accident and against acting on a preview
+heard for another place, so the question holds only for the same target, turn, position, movement
+and readied action, and any other command lets it go. With the setting off one press acts, but an
+attack whose way provokes says the game's warning first, since nothing said it before.
+
+A spot too far for this turn has the warning for this turn's part of the way (`c.watchWalk`), at
+the cursor's rest and at the first Backspace; until 2026-12-23 it had none.
+
 A planned walk that would provoke attacks of opportunity says so after the route, queued:
 "provokes attacks of opportunity". The answer is the game's own move preview, the
 `ActiveTask.AoOWarning` behind the "Provokes Attack of Opportunity" line on a sighted player's

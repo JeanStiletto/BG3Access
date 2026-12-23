@@ -59,10 +59,13 @@ While an action is readied (aiming), period and comma also aim at the creature t
 announce and add the game's preview; Enter after such a step uses the action on it,
 Enter after a move of the cursor uses it at the cursor, and Backspace cancels it. In
 combat with nothing readied, Enter on an enemy picked in the scanner attacks it with
-the main hand. Backspace on a spot the cursor came to rest on walks at once, since its
-path and cost were said on settling (as the pad's selector shows them before the
-game's A); on a scanner target, or a spot not yet said, the first Backspace plans the
-walk (cost and what is left) and the second walks.
+the main hand. In a fight every Enter and Backspace asks first and the same press again
+acts ("Movement keys ask for confirmation in battle", `confirmBattle`, on by default;
+`docs/combat.md`). With it off, Backspace on a spot the cursor came to rest on walks at
+once, since its path and cost were said on settling (as the pad's selector shows them
+before the game's A), while the character, turn and movement are still the same; on a
+scanner target, or a spot not yet said, the first Backspace plans the walk (cost and what
+is left) and the second walks.
 With nothing readied, in a fight or out of one, Enter on an object that can be broken
 attacks it once.
 The game's own Tab, R, U, L and O, and the other actions on keys this layer owns,
