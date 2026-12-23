@@ -986,6 +986,7 @@
   <content contentuid="BG3AccessJumpOnWay" version="1">Droga wymaga skoku na [1]; idę do krawędzi, [2]</content>
   <content contentuid="BG3AccessJumpAtEdge" version="1">Przy krawędzi; miejsce lądowania jest pod kursorem, [1] przed tobą. Ctrl+Z przygotowuje skok, Enter skacze</content>
   <content contentuid="BG3AccessWorldSettingautoJump" version="1">Przeskakuj szczeliny na drodze</content>
+  <content contentuid="BG3AccessKeyBackToDefault" version="1">Klawisz dla „[1]” był już zajęty i wraca do domyślnego, [2]</content>
   <content contentuid="BG3AccessJumpingAcross" version="1">Skaczę, [1]</content>
   <content contentuid="BG3AccessJumpRefused" version="1">Skoku nie będzie: [1]. [2]</content>
   <content contentuid="BG3AccessJumpNotMade" version="1">Skok się nie udał; miejsce lądowania jest pod kursorem. Ctrl+Z przygotowuje skok, Enter skacze</content>

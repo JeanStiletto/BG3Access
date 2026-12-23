@@ -102,8 +102,8 @@ function M.new(host,keys,audio,combat,field)
     -- The off switch is the extender's, for the graph's pad chords too: apply the saved setting
     -- when the layer starts, not only once the world first has a character.
     if host.padEnabled then n.padEnabled=n.config.padChords; host.padEnabled(n.padEnabled) end
-    n.bindings,n.keymap=keys.build(n.config.bindings)
-    if not n.bindings then n.config.bindings={}; n.bindings,n.keymap=assert(keys.build()) end
+    n.config.bindings,n.keysGivenUp=keys.restore(n.config.bindings)
+    n.bindings,n.keymap=assert(keys.build(n.config.bindings))
     n.padMenu={}
     for button,key in pairs(keys.padMenu or {}) do n.padMenu[keys.padChord(button)]=keys.chord(key) end
     n.audio=audio.new(host)
@@ -2135,6 +2135,20 @@ function M.new(host,keys,audio,combat,field)
             release(); dropPadAim(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil; n.trapsSaid={}
             n.useOnArrival=nil
         else n.actor=actor end
+        -- Saved keys that clashed went back to their defaults (keys.restore): said once, when the
+        -- world first has a character, and saved so.
+        if n.keysGivenUp then
+            for _,id in ipairs(n.keysGivenUp) do
+                for _,binding in ipairs(n.bindings) do
+                    if binding.id==id then
+                        speak(F("KeyBackToDefault","The key for \"%s\" clashed with another and is back to its default, %s",
+                            settings.label({binding=binding,label=binding.label}),settings.value({binding=binding})),false)
+                    end
+                end
+            end
+            if #n.keysGivenUp>0 then save() end
+            n.keysGivenUp=nil
+        end
         -- Enter's use is the character's who was given it: another taken over on the way walked
         -- off and used it.
         if n.useOnArrival and n.useOnArrival.actor~=actor.id then n.useOnArrival=nil end

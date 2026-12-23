@@ -976,6 +976,7 @@
   <content contentuid="BG3AccessJumpOnWay" version="1">Le chemin demande un saut de [1] ; en route vers le bord, [2]</content>
   <content contentuid="BG3AccessJumpAtEdge" version="1">Au bord ; le point d'atterrissage est sous le curseur, à [1] devant. Ctrl+Z prépare le saut, Entrée saute</content>
   <content contentuid="BG3AccessWorldSettingautoJump" version="1">Sauter par-dessus les vides en chemin</content>
+  <content contentuid="BG3AccessKeyBackToDefault" version="1">La touche pour « [1] » était déjà prise et revient à sa valeur par défaut, [2]</content>
   <content contentuid="BG3AccessJumpingAcross" version="1">Saut en cours, [1]</content>
   <content contentuid="BG3AccessJumpRefused" version="1">Le saut n'est pas effectué : [1]. [2]</content>
   <content contentuid="BG3AccessJumpNotMade" version="1">Le saut n'a pas eu lieu ; le point d'atterrissage est sous le curseur. Ctrl+Z prépare le saut, Entrée saute</content>

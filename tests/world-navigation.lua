@@ -1999,4 +1999,18 @@ for _,keyName in ipairs({"BACKSPACE","RETURN"}) do
     g.actor({context="A/player",position={9,0,0},entity="player",name="Player",combat=false}); g.tick(0.1)
     check(g.spoken[#g.spoken]=="Arrived; the target is near",keyName.." says the arrival: "..tostring(g.spoken[#g.spoken]))
 end
+-- One saved key that clashes goes back to its default and is said once; the others stay.
+do
+    local back,z=Keys.chord("BACKSPACE",1),Keys.chord("F9")
+    local g=fixture(nil,{bindings={howFar={back},where={z}}})
+    local function chord(id) for _,b in ipairs(g.nav.bindings) do if b.id==id then return b.chords[1] end end end
+    check(chord("where")==z,"the key that clashes with nothing stays")
+    check(chord("stopWalk")==back and chord("howFar")==Keys.chord("END"),"only the clashing one is back to its default")
+    local said=0
+    for _,s in ipairs(g.spoken) do if s:find('The key for "How far to the target" clashed',1,true) then said=said+1 end end
+    check(said==1 and g.saved().bindings.howFar==nil and g.saved().bindings.where[1]==z,"said once and saved: "..said)
+    -- Two keys the player swapped clash with each other's defaults only one at a time.
+    local kept,dropped=Keys.restore({howFar={Keys.chord("K")},position={Keys.chord("END")}})
+    check(#dropped==0 and kept.howFar and kept.position,"a swap is kept")
+end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")
