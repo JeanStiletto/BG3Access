@@ -1181,7 +1181,7 @@ function M.new(host)
                 if ctx.walkTo and ctx.walkTo(point) then
                     say(F("CombatMovingToward", "Moving %s toward %s, %s still to go", metres(budget),
                         ctx.name or T("CombatGoal", "the goal"), metres(math.max(0, route.cost - budget))))
-                else say(T("MovementUnavailable", "Movement unavailable")) end
+                else say(c.walkRefused()) end
                 return true
             elseif point then
                 c.plan = key
