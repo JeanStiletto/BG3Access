@@ -87,7 +87,7 @@ function M.new(host)
     local function popup(widget)
         local root = widget.object
         -- Each time it comes up it opens in the name (openFresh), not where the last one was left.
-        local snapshot = { key = "SaveName", entries = {}, stopTitles = {}, openFresh = true,
+        local snapshot = { key = "SaveName", entries = {}, stopTitles = {}, openFresh = true, noTypeAhead = true,
             context = "SaveName:" .. id(root) .. ":" .. id(read(root, "DataContext")) }
         local bindings, field, feedback = {}, nil, nil
         local buttons, cancel = {}, nil

@@ -2,7 +2,8 @@
 #
 # The mod owns plain letters while the world cursor is active (C recenters, M lists
 # interactables, I interacts, and so on), so the game's own action on that key can no longer
-# be reached. Each such action gets Ctrl+its old key, written to the player's own binding
+# be reached. Each such action gets Ctrl+its old key (J, H and P keep the plain key beside
+# it, for the world; inside a screen their letters search), written to the player's own binding
 # file - the same file the game's keybinding screen writes:
 #   %LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\PlayerProfiles\Public\inputconfig_p1.json
 #
@@ -45,7 +46,17 @@ $moves = [ordered]@{
     "TogglePartyCharacterView" = "tab"
     "ToggleDualWielding"       = "r"
     "ToggleCombatMode"         = "u"
+    # The game's panel keys that answer inside another screen. There a letter now searches the
+    # list (the search by typing, 2026-12-18), so these three get Ctrl as well; see $keep.
+    "ToggleJournal"            = "j"
+    "UIToggleAlchemy"          = "h"
+    "ToggleInspiration"        = "p"
 }
+# Events whose plain key stays: Ctrl+key is added beside it, a second binding as the game's
+# own defaults have (CameraForward: W and Up). In the world nothing searches and the mod does
+# not take J, H or P, so the plain keys keep working there and Ctrl is needed only inside a
+# screen (blindadventurer, review of #2, 2026-12-19).
+$keep = @("ToggleJournal", "UIToggleAlchemy", "ToggleInspiration")
 
 $profileDir = Join-Path $env:LOCALAPPDATA "Larian Studios\Baldur's Gate 3\PlayerProfiles\Public"
 $target = Join-Path $profileDir "inputconfig_p1.json"
@@ -120,10 +131,19 @@ foreach ($event in $moves.Keys) {
     # The event's own array only; "key:m" must start right after a quote, so an existing
     # "ctrl+key:m" never matches again.
     $pattern = '("' + [regex]::Escape($event) + '"\s*:\s*\[[^\]]*?)"key:' + [regex]::Escape($key) + '"'
-    if ([regex]::IsMatch($text, $pattern)) {
+    $hasCtrl = [regex]::IsMatch($text, ('"' + [regex]::Escape($event) + '"\s*:\s*\[[^\]]*"ctrl\+key:' + [regex]::Escape($key) + '"'))
+    if ($keep -contains $event) {
+        if ($hasCtrl) { continue }
+        if ([regex]::IsMatch($text, $pattern)) {
+            $text = [regex]::Replace($text, $pattern, ('$1"key:' + $key + '", "ctrl+key:' + $key + '"'))
+            $changed += "$event  $key, and Ctrl+$key beside it"
+        } else {
+            $missing += "$event (not on its default key; left as the player set it)"
+        }
+    } elseif ([regex]::IsMatch($text, $pattern)) {
         $text = [regex]::Replace($text, $pattern, ('$1"ctrl+key:' + $key + '"'))
         $changed += "$event  $key -> Ctrl+$key"
-    } elseif (-not [regex]::IsMatch($text, ('"' + [regex]::Escape($event) + '"\s*:\s*\[[^\]]*"ctrl\+key:' + [regex]::Escape($key) + '"'))) {
+    } elseif (-not $hasCtrl) {
         $missing += "$event (not on its default key; left as the player set it)"
     }
 }
