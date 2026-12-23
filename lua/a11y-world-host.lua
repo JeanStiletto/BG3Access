@@ -385,28 +385,25 @@ function M.new()
     local PEOPLE_FRESH=2
     function h.addMinimapPeople(snapshot)
         local cache=h.questCache
+        h.traders=nil
         if not cache or cache.scene~=h.scene or type(cache.people)~="table" or h.time()-cache.at>PEOPLE_FRESH then return end
-        -- A trader's marker shows at any distance: it counts within the sight range, this
-        -- answer's or the last one known. With neither it is left out, and that is said once.
-        local range=tonumber(snapshot.sightRange) or h.sightRange
-        local me=h.actor and h.actor.position
-        local noRange=0
+        -- A trader's marker shows at any distance: esv::trade::TraderMapTrackingSystem (update
+        -- 0x1430f4d50 in bg3_dx11.exe) gives a present trader a marker once a party member's
+        -- viewshed holds them, and takes it away only on death, invisibility, hostility to all
+        -- players, the end of trading or the level's unload, never for distance. The world's
+        -- lists keep the scan's range for a trader as for anyone (h.scan), no longer the sight
+        -- range (2026-12-20: the goblin camp's trader stood 19 to 25 m off for five minutes of
+        -- searching, his mark on the minimap all along), and not past it either (a trader 300 m
+        -- off among the neutrals nearby was wrong, the player found). h.traders keeps the mark's
+        -- name, for one the client holds without its own.
+        local traders={}
         for _,person in ipairs(cache.people) do
-            if snapshot.entities[person.id]==nil then
-                local keep=true
-                if person.trader then
-                    local entity=soft(function() return Ext.Entity.Get(person.id) end)
-                    local p=entity and soft(function() return _G.Nav.positionOf(entity) end)
-                    if range==nil then noRange=noRange+1 end
-                    keep=p~=nil and me~=nil and range~=nil and distance(me,p)<=range
-                end
-                if keep then snapshot.entities[person.id]=person.kind end
-            end
+            -- The mark's name stands in for the trader's own: the client holds a far trader
+            -- without one (2026-12-20: all four traders, 190 to 340 m off, were said as "Neutral").
+            if person.trader then traders[person.id]=person.name or true end
+            if snapshot.entities[person.id]==nil then snapshot.entities[person.id]=person.kind end
         end
-        if noRange~=(h.tradersWithoutRange or 0) then
-            h.tradersWithoutRange=noRange
-            if noRange>0 then h.diagnostic("minimap-traders-without-range",{count=noRange}) end
-        end
+        h.traders=traders
     end
     -- Which side a character is on, by the server's relation (Osi.IsEnemy): the last answer's for
     -- those the party sees; anyone else is asked about with the next request, each time their side
@@ -676,6 +673,26 @@ function M.new()
             h.cameraError=tostring(err); h.diagnostic("camera-write",{error=h.cameraError})
         end
         return ok
+    end
+    -- The game's edge panning (Options, Game), held off while the layer holds the camera: with the
+    -- Windows pointer at the screen's edge the game slid the camera some 45 m away each time it
+    -- came back (2026-12-11), against every write here. The camera's own update reads the switch
+    -- each frame (bg3_dx11.exe 0x141e1577a) and leaves the pointer alone while it is set. Only the
+    -- value in memory is changed, never the pointer or a file, and only the player's own "on" is
+    -- given back. The installer sets it in config.lsf too, which the game can drop on a save of its
+    -- options.
+    function h.holdEdgePan(hold)
+        local s=soft(function() return Ext.Utils.GetGlobalSwitches() end)
+        if not s then return end
+        if hold then
+            if soft(function() return s.DisableEdgePanning end)~=false then return end
+            if pcall(function() s.DisableEdgePanning=true end) then
+                h.edgePanHeld=true; h.diagnostic("edge-pan",{held=true})
+            end
+        elseif h.edgePanHeld then
+            h.edgePanHeld=nil
+            pcall(function() s.DisableEdgePanning=false end); h.diagnostic("edge-pan",{held=false})
+        end
     end
     -- Where the camera is going (its destination, at the feet), whether the player holds it, and
     -- where it looks now; nil when no camera takes input.
@@ -2022,7 +2039,8 @@ function M.new()
             elseif components["ecl::Item"] or components.ClientItem then kind="items"
             else return nil end
         end
-        local name=kept.name or h.translate("World" .. kind, kind)
+        local mark=h.traders and h.traders[id]
+        local name=kept.name or (type(mark)=="string" and mark) or h.translate("World" .. kind, kind)
         -- Furniture and tableware have their own subcategories (a11y-world, hideFurnishings).
         if (kind=="objects" or kind=="items") and kept.clutter==nil then kept.clutter=M.clutter(entity) or false end
         local clutter=(kind=="objects" or kind=="items") and kept.clutter or nil
@@ -2862,7 +2880,7 @@ function M.new()
     -- in a room not yet uncovered (gui::WorldMapMarkerSystem, read from bg3_dx11.exe;
     -- docs/world-navigation.md, "Who the scanner lists"). A sighted player has the minimap on screen at
     -- all times, so these are offered as seen (h.accept). A trader's marker shows at any
-    -- distance; it counts here only within the controlled character's sight range.
+    -- distance; it counts here within the scan's range, as anyone does (h.addMinimapPeople).
     -- The party's own members are CharacterParty, drawn in and out of the map's view (an arrow at
     -- its edge, Map.MiniMarkerDataTemplateInAndOutViewport in DataTemplates.xaml): a sighted
     -- player always knows where they are. Left out, one who stood where no one of the party could
@@ -2871,10 +2889,13 @@ function M.new()
     local PEOPLE={CharacterEnemy="enemies",CharacterFriendly="allies",CharacterNeutral="neutrals",Trader="neutrals",
         CharacterParty="allies"}
     -- One walk over the map's markers gives both: the quest markers and the people.
+    -- How far a trader's icon and its mark may lie apart, in metres: they are one place, read a
+    -- moment apart while the trader walks.
+    local ICON_AT_MARK=1
     function h.readMinimap(node)
         local markers=uiProps(uiProps(uiProps(soft(function() return node:GetProperty("DataContext") end)).CurrentPlayer).WorldMap).Markers
         if not markers then return nil end
-        local quests,people,missing={},{},0
+        local quests,people,missing,traderMarks={},{},0,{}
         for i=1,(soft(function() return #markers end) or 0) do
             local m=uiProps(soft(function() return markers[i] end))
             local at=m.WorldPos
@@ -2887,10 +2908,49 @@ function M.new()
             elseif kind then
                 local id=uiProps(m.GameObject).EntityUUID
                 if type(id)=="string" and #id==36 then people[#people+1]={id=id,kind=kind,trader=m.Type=="Trader" or nil}
+                elseif m.Type=="Trader" and type(at)=="table" and tonumber(at[1]) and tonumber(at[2]) then
+                    traderMarks[#traderMarks+1]={at[1],tonumber(m.Height),at[2],name=loca(m.Name)}
                 else missing=missing+1 end
             end
         end
+        -- A trader's icon names no character: it is drawn from a mark, an entity of its own
+        -- (esv::trade::TraderMapMarkersSystem, 0x14351fc80 in bg3_dx11.exe), onto which the
+        -- server copies the trader's GUID and place. The icon has the mark's place, so the mark at
+        -- an icon says who the trader is, wherever anyone else stands. A mark without an icon is
+        -- one the game keeps from this player (a trader hostile to them) and gives no one, nor
+        -- does a trader the client does not hold yet.
+        local matched,held,apart=0,0,nil
+        if #traderMarks>0 then
+            local marks={}
+            -- Listed by their place: asked for by the GUID component, the client's extender gave
+            -- none of three marks that all had it (read live 2026-12-23).
+            for _,e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("ShownTraderMapMarkerTranslate") end) or {}) do
+                local id=soft(function() return e.ShownTraderMapMarkerGuid.Trader end)
+                local p=vec(soft(function() return e.ShownTraderMapMarkerTranslate.Translate end))
+                if type(id)=="string" and #id==36 and p then marks[#marks+1]={id=id,position=p} end
+            end
+            for _,icon in ipairs(traderMarks) do
+                local best,bestAway
+                for i,mark in ipairs(marks) do
+                    local p=mark.position
+                    local away=math.sqrt((p[1]-icon[1])^2+(p[2]-(icon[2] or p[2]))^2+(p[3]-icon[3])^2)
+                    if away<=ICON_AT_MARK and (not bestAway or away<bestAway) then best,bestAway=i,away end
+                end
+                local mark=best and table.remove(marks,best)
+                if mark then
+                    matched=matched+1; apart=math.max(apart or 0,bestAway)
+                    if soft(function() return Ext.Entity.Get(mark.id) end) then
+                        held=held+1; people[#people+1]={id=mark.id,kind="neutrals",trader=true,name=icon.name}
+                    end
+                end
+            end
+        end
         if missing~=(h.minimapMissing or 0) then h.minimapMissing=missing; h.diagnostic("minimap-people-without-id",{count=missing}) end
+        local traderState=#traderMarks..":"..matched..":"..held
+        if traderState~=h.minimapTraderState then
+            h.minimapTraderState=traderState
+            h.diagnostic("minimap-trader-marks",{marks=#traderMarks,matched=matched,held=held,apart=apart})
+        end
         return quests,people
     end
     function h.readQuestMarkers(node) return (h.readMinimap(node)) end

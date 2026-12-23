@@ -1021,8 +1021,9 @@ check(#journal==2 and journal[1].title=="hquest" and journal[1].main and journal
     and journal[1].objectives[1].done and not journal[1].objectives[2].done,
     "the HUD's journal gives the open quests with their objectives, earliest first; finished quests are left out")
 -- The people on the minimap, by entity (2026-12-08): a character marker with its GameObject's
--- EntityUUID joins the sight snapshot with the marker's side; a trader only within sight range;
--- what the server already sided keeps its side.
+-- EntityUUID joins the sight snapshot with the marker's side; a trader at any distance, as its
+-- marker shows, for the scan to keep within its range (2026-12-20); what the server already
+-- sided keeps its side.
 local peopleNode=uiObject({DataContext=uiObject({CurrentPlayer=uiObject({WorldMap=uiObject({Markers={
     uiObject({Type="CharacterNeutral",GameObject=uiObject({EntityUUID="aaaaaaaa-0000-0000-0000-000000000001"})}),
     uiObject({Type="CharacterEnemy",GameObject=uiObject({EntityUUID="aaaaaaaa-0000-0000-0000-000000000002"})}),
@@ -1033,6 +1034,48 @@ local peopleNode=uiObject({DataContext=uiObject({CurrentPlayer=uiObject({WorldMa
 local people=h.readMinimapPeople(peopleNode)
 check(#people==5 and people[1].kind=="neutrals" and people[2].kind=="enemies" and people[3].trader and people[5].kind=="allies",
     "the minimap's people are read by entity with the marker's side, the party's own members as allies; markers without an entity are left out")
+-- A trader's icon names no character (2026-12-20: four went without an id in every session); the
+-- mark it is drawn from, an entity of its own at the same place, holds the trader's GUID. Review
+-- of #18: a passer-by nearer the mark than the trader was taken for them and kept, and two marks
+-- close together gave one character twice.
+do
+    local GRAT,OLLY,PASSER="bbbbbbbb-0000-0000-0000-000000000001","bbbbbbbb-0000-0000-0000-000000000002","bbbbbbbb-0000-0000-0000-000000000003"
+    entity(GRAT,{41.5,1,10},{["ecl::Character"]=true}); entity(PASSER,{40,1,10},{["ecl::Character"]=true})
+    local function mark(id,at) return {ShownTraderMapMarkerGuid={Trader=id},ShownTraderMapMarkerTranslate={Translate=at}} end
+    local marks={mark(OLLY,{41,1,10}),mark(GRAT,{40,1,10})}
+    local getAll=Ext.Entity.GetAllEntitiesWithComponent
+    Ext.Entity.GetAllEntitiesWithComponent=function(kind)
+        -- As the game's client answered on 2026-12-23: no list for the GUID, all marks for the place.
+        if kind=="ShownTraderMapMarkerGuid" then return {} end
+        if kind=="ShownTraderMapMarkerTranslate" then
+            if not marks then error("no such component: "..kind) end
+            return marks
+        end
+        return getAll(kind)
+    end
+    local function read(icons)
+        local markers={}
+        for _,m in ipairs(icons) do markers[#markers+1]=uiObject({Type="Trader",WorldPos={m[1],m[3]},Height=m[2],Name=m[4],GameObject=uiObject({})}) end
+        local found={}
+        for _,p in ipairs(h.readMinimapPeople(uiObject({DataContext=uiObject({CurrentPlayer=uiObject({WorldMap=uiObject({
+            Markers=markers})})})})) or {}) do found[#found+1]=p.id..(p.trader and p.kind=="neutrals" and "" or "?")..(p.name and "="..p.name or "") end
+        return table.concat(found,",")
+    end
+    local one=read({{40,1,10,"hgrat"}})
+    check(one==GRAT.."=Localized hgrat","the icon gives the trader its mark names, not the passer-by standing on it: "..one)
+    local both=read({{40,1,10},{41,1,10}})
+    check(both==GRAT,"a trader the client does not hold yet gives no one, not their neighbour a second time: "..both)
+    entity(OLLY,{41,1,10},{["ecl::Character"]=true})
+    both=read({{40,1,10},{41,1,10}})
+    check(both==GRAT..","..OLLY,"and two icons side by side each give their own once both are held: "..both)
+    local hidden=read({{41,1,10}})
+    check(hidden==OLLY,"a mark without an icon, kept from this player by the game, gives no one: "..hidden)
+    check(read({{200,0,200}})=="","an icon with no mark at its place gives no one")
+    marks=nil
+    check(read({{40,1,10}})=="","an extender without the marks' components gives no one")
+    Ext.Entity.GetAllEntitiesWithComponent=getAll
+    entities[GRAT]=nil; entities[OLLY]=nil; entities[PASSER]=nil
+end
 entity("aaaaaaaa-0000-0000-0000-000000000003",{3,0,0},{["ecl::Character"]=true})
 entity("aaaaaaaa-0000-0000-0000-000000000004",{80,0,0},{["ecl::Character"]=true})
 local realMarkers=h.questMarkers
@@ -1043,8 +1086,9 @@ h.addMinimapPeople(merged)
 check(merged.entities["aaaaaaaa-0000-0000-0000-000000000001"]=="allies"
     and merged.entities["aaaaaaaa-0000-0000-0000-000000000002"]=="enemies",
     "minimap people join the sight snapshot, and what the server sided keeps its side")
-check(merged.entities["aaaaaaaa-0000-0000-0000-000000000003"]=="neutrals" and not merged.entities["aaaaaaaa-0000-0000-0000-000000000004"],
-    "a trader's marker counts only within sight range")
+check(merged.entities["aaaaaaaa-0000-0000-0000-000000000003"]=="neutrals" and merged.entities["aaaaaaaa-0000-0000-0000-000000000004"]=="neutrals"
+    and h.traders["aaaaaaaa-0000-0000-0000-000000000004"] and not h.traders["aaaaaaaa-0000-0000-0000-000000000001"],
+    "a trader's marker counts beyond sight range, and only traders' names are kept from their marks")
 check(merged.entities["aaaaaaaa-0000-0000-0000-000000000005"]=="allies",
     "a party member no one of the party sees is still listed, as the minimap draws the party everywhere")
 -- The minimap is read by the scan, not by each answer; a reading older than two seconds is not
@@ -1052,14 +1096,7 @@ check(merged.entities["aaaaaaaa-0000-0000-0000-000000000005"]=="allies",
 h.questCache.at=h.time()-3
 local stale={entities={},sightRange=18.5}
 h.addMinimapPeople(stale)
-check(next(stale.entities)==nil,"an old reading of the minimap adds no one")
--- A trader with no sight range in the answer counts within the last one known.
-h.questCache.at=h.time(); h.sightRange=18.5
-local noRange={entities={}}
-h.addMinimapPeople(noRange)
-check(noRange.entities["aaaaaaaa-0000-0000-0000-000000000003"]=="neutrals" and not noRange.entities["aaaaaaaa-0000-0000-0000-000000000004"],
-    "a trader counts within the last known sight range when the answer has none")
-h.sightRange=nil
+check(next(stale.entities)==nil and h.traders==nil,"an old reading of the minimap adds no one, and keeps no trader's name")
 -- The people in the camera's picture join the sight answer while the cursor is the camera
 -- (run 3 of the visibility study, 2026-12-20): in the picture and within the camera's reach of
 -- the character, no wall asked; not the party, a body, the nameless, the unseen-by-the-client
@@ -1388,6 +1425,20 @@ do
     chestEntity.InventoryMember=nil
     row=nil; for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="chest" then row=entry end end
     check(row and row.remembered,"lying where it was again (an older save loaded), it is listed as seen earlier again")
+end
+-- A trader the minimap marks keeps the scan's range like anyone (2026-12-20: one 300 m off among
+-- the neutrals nearby was wrong); within it, one the client holds nameless is named by his mark.
+do
+    entity("stall",{0,0,5},{["ecl::Character"]=true}); entity("farstall",{0,0,30},{["ecl::Character"]=true})
+    h.visible.stall="neutrals"; h.visible.farstall="neutrals"; h.traders={stall="Grat",farstall="Olly"}
+    local nameOf=_G.Nav.nameOf
+    _G.Nav.nameOf=function(e) if e==entities.stall then return nil end return nameOf(e) end
+    local listed={}
+    for _,entry in ipairs(h.scan({0,0,0},10,actor,{})) do listed[entry.id]=entry end
+    _G.Nav.nameOf=nameOf
+    check(listed.stall and not listed.farstall,"a trader beyond the scan's range is not listed, as no one there is")
+    check(listed.stall and listed.stall.name=="Grat","a trader the client holds without a name is named by his mark: "..tostring(listed.stall and listed.stall.name))
+    h.visible.stall=nil; h.visible.farstall=nil; h.traders=nil; entities.stall=nil; entities.farstall=nil
 end
 -- The game's own target that the acting character does not see (another of the party does,
 -- 2026-12-04: far enemies said by name alone): read from the creature, its side from the fight.
@@ -2452,5 +2503,18 @@ do
     check(not ok and fits==nil,"a condition the mod cannot read keeps the passage out of a plain walk")
     entities.crevice,entities.burrow,entities.plainHatch,entities.disabledHatch,entities.oddCrevice=nil,nil,nil,nil,nil
     Ext.StaticData.Get=get
+end
+-- The game's edge panning is held off in memory, and only a player who had it on gets it back.
+do
+    local switches={DisableEdgePanning=false}
+    local utils=Ext.Utils
+    Ext.Utils=setmetatable({GetGlobalSwitches=function() return switches end},{__index=utils})
+    local e=Host.new()
+    e.holdEdgePan(false); check(switches.DisableEdgePanning==false,"nothing held, nothing written")
+    e.holdEdgePan(true); check(switches.DisableEdgePanning==true,"held off with the camera")
+    e.holdEdgePan(false); check(switches.DisableEdgePanning==false,"the player's own on is given back")
+    switches.DisableEdgePanning=true
+    e.holdEdgePan(true); e.holdEdgePan(false); check(switches.DisableEdgePanning==true,"a player's own off stays off")
+    Ext.Utils=utils
 end
 print("World host: "..checks.." visibility, ownership, terrain, route and localization checks passed")

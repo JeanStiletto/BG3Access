@@ -470,7 +470,9 @@ hazards and the openings stay around the cursor, since they are what the camera 
 the game moved more than a metre from the last write is written back and logged
 (`camera-taken`), unless the game brought it onto the character itself, out of the player's
 control, as after a way out that moves the party: then the cursor comes home there
-(`camera-home-by-game`). When the layer stops holding the camera (the setting off, navigation focus
+(`camera-home-by-game`). Meanwhile the game's edge panning is held off (`h.holdEdgePan`: the
+switch `DisableEdgePanning` in the game's memory, which the camera's update reads each frame, never
+the pointer or a file), and a player who had it on gets it back. When the layer stops holding the camera (the setting off, navigation focus
 off, the pad taken, the layer stopped), it gives the camera back once: the destination on the
 character and `PlayerInControl` cleared, the state in which the game's camera follows the
 character; nothing in the game brings back a camera left in the player's hold. The passive
@@ -1567,13 +1569,30 @@ no line of sight ever reached them.
 So the scanner now reads the people from the minimap's own markers, from the HUD data context
 the quest markers come from (`WorldMap.Markers`, each with its `GameObject`'s `EntityUUID`), and
 offers them as seen: `CharacterEnemy`, `CharacterFriendly`, `CharacterNeutral`, `Trader` and
-`CharacterParty`. A trader counts only within the controlled character's sight range, since its
-marker shows at any distance. What the server has already sided keeps its side. The minimap is
+`CharacterParty`. A trader counted at first only within the controlled character's sight range,
+since its marker shows at any distance; on 2026-12-20 the goblin camp's trader stood 19 to 25 m
+off for five minutes of searching while a sighted player would have had his mark on the minimap
+all along. The game's rule already ties that mark to sight: `esv::trade::TraderMapTrackingSystem`
+(update 0x1430f4d50 in `bg3_dx11.exe`) watches each party member's viewshed and gives a present
+trader a marker once one of them holds the trader in view, and its queries take it away only on
+death, invisibility, hostility to all players, the end of trading or the level's unload, never
+for distance. Listing such traders at any distance was tried for a day and taken back: a trader
+300 m off among the neutrals is noise in a room. So a trader the map marks is listed within the
+scan's range, as anyone is, and no longer cut to the sight range. The icon's `GameObject` names
+no character (four icons went without an id in every session that day, and no trader was ever
+offered by it). It is drawn from a mark, an entity of its own, onto which the server copies the
+trader's GUID and place (`esv::trade::TraderMapMarkersSystem`, 0x14351fc80;
+`eoc::trade::ShownTraderMapMarkerGuidComponent` and `...TranslateComponent`, both on the client).
+The scanner takes the trader from the mark at the icon's place. For two days it took whoever
+stood nearest the icon instead, which could be a passer-by. The icon carries the trader's name,
+and it names one the client holds without his own
+(all four traders, 190 to 340 m off, were said as "Neutral" that day). What the server has
+already sided keeps its side. The minimap is
 read with the quest markers, in one walk over the markers, once a second by the scan; a reading
 more than two seconds old is not used, so while the minimap cannot be read (a dialogue, a
 cutscene) the people last on it are not kept as seen. A minimap that cannot be read at all, a
-list of sight cut at its limit, and traders left out for want of a sight range are each logged
-when they begin and end. The party's
+list of sight cut at its limit are each logged when they begin and end, and the trader marks,
+with how many were matched to a character, whenever that changes. The party's
 own markers came last (2026-12-10): without them a member no one else could see dropped out of
 the allies, lenar 11 m down in the phase spiders' pit while the others stood at its edge.
 

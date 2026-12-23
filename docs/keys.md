@@ -52,6 +52,14 @@ all of them:
 - Ctrl+R: dual wielding
 - Ctrl+U: combat mode
 
+Three more get Ctrl for another reason. In a menu or a game screen a letter searches the list
+you are in, and J, H and P are the game's keys that open one panel from inside another. In the
+world the plain keys keep working; inside a screen use Ctrl:
+
+- J, or Ctrl+J inside a screen: journal
+- H, or Ctrl+H inside a screen: alchemy
+- P, or Ctrl+P inside a screen: inspiration
+
 Removing the mod with the installer puts these keys back as they were.
 
 ## Menus and game screens
@@ -72,8 +80,35 @@ map, the inventory, camp, rewards, reactions and every other screen the mod read
 - Space: open the tooltip of the current entry (see [Reading tooltips](#reading-tooltips)).
 - Backspace: on an item, opens the game's right-click menu.
 - Escape: close the screen with its own Close button.
+- Letters: search the group you are in. Type the beginning of a name, or of any word in it,
+  and the cursor goes to the first entry that fits; more letters narrow it. The same letter
+  again goes to the next entry that fits, however long you listen to each. While the search
+  stands, Up and Down move between the entries found, and Escape ends it and says so (a
+  second Escape closes the screen). Right after a letter, Space is part of what you type when
+  the entry found still fits with it, and Backspace takes the last letter back. Otherwise Space opens
+  the tooltip of the entry found and the search stays, so Space, Down, Space reads one entry
+  after another; and Backspace ends the search and does its own job. Any other key ends the
+  search at once and does what it always does. A letter that finds nothing says "No match" and is not kept. The letters are
+  those your keyboard layout types, and accents do not matter. With a Latin layout on, names
+  in Cyrillic cannot be found, and with a Russian layout on, names in Latin letters cannot:
+  switch the layout first. Not in text fields, the tooltip reader, conversations, rolls, the
+  dialogue history, books, questions, reaction prompts, tutorials, the save name box and other
+  mods' windows.
 - Ctrl+F1: name the keys that matter here: a window's own, or the world's short list, with the
   fight's keys added in a fight.
+
+Inside a screen every key that types a letter in your layout searches, so the game's own
+letter keys do nothing there. The other way to each:
+
+- Y and U (previous and next tab): Tab to the tabs, then Left and Right.
+- T (pin the tooltip): Space reads the tooltip.
+- J, H and P (journal, alchemy, inspiration): Ctrl+J, Ctrl+H and Ctrl+P.
+- F (weapon set) and G (group mode): close the screen and press them in the world.
+- W, A, S, D, Q and E (the camera; in character creation A and D turn the character): no other
+  way inside a screen.
+- [ and ] (switch party members): they search where your layout types a letter on them, as
+  the Russian layout does (х and ъ) and the German one on [ (ü). F1 to F4 switch party members
+  inside screens on every layout: the F keys never type a letter.
 
 Main menu: Tab moves between the main buttons, the Larian account panel and the information
 (game version, legal notice). Space on Continue reads the preview of that save.
@@ -140,7 +175,8 @@ from Roll Dice reads the check and the roll's modifiers; Tab goes to the bonuses
 - Backspace on an item or a slot: the game's right-click menu. Arrows and Enter in the menu,
   Escape closes it.
 - Space: the item's tooltip.
-- F1 to F4, [ and ]: switch party members (the game's own keys).
+- F1 to F4: switch party members (the game's own keys). [ and ] do too, except where your
+  layout types a letter on them (see [Menus and game screens](#menus-and-game-screens)).
 
 Trade lists the trader's goods and each party member's goods, with gold and prices. The
 spellbook lists spells by level with a "prepared" mark; Enter prepares or unprepares.
@@ -338,7 +374,7 @@ confirm or decline.
 - F1 to F4, [ and ]: switch party members. The mod says who you now control.
 - Escape: the game menu.
 - Ctrl+M: the map; travel to a waypoint from it.
-- The journal key (J by default): quests and objectives.
+- J (Ctrl+J inside a screen): the journal: quests and objectives.
 
 ## Mod settings
 

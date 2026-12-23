@@ -2,6 +2,7 @@
 -- Keyboard CharacterLevelUp.xaml is built from the same CCLib_k.xaml parts (gameplayTabs
 -- with spell and passive sub-tabs, gameplaySubPanel, the class, subclass, deity, feat and
 -- skill panels), so it is read by the same adapter (Game.pak extracted 2026-11-28).
+-- Keyboard CharacterRespec.xaml also uses those parts but has its own ability editor and exit.
 -- UI objects remain local to inspect(); cursor identities use authored names.
 local M = {}
 local TABS = { originTab = true, raceTab = true, subRaceTab = true, classTab = true,
@@ -37,6 +38,11 @@ local PANELS = { originPanel = true, racePanel = true, subracePanel = true,
     summaryControls = true, featListPanel = true }
 -- The character sheet: the creation page's summary column, and the level-up's sheet.
 local SHEET_PANELS = { Summary = true, summaryControls = true }
+local RESPEC_EXIT_LABEL = "h50b79597gbe64g4accgb4dfg531edf56b0f2"
+local RESPEC_ACTION_LABELS = {
+    proceedButton = "h7a174735g0099g4ca9ga1f7ga53ad66b1aa4",
+    summaryToggle = "h5cbb6a5fg746cg48ccg81d5ge5e085343243",
+}
 -- The captions over the sections of the sheet and the new level's list (CCLib.xaml
 -- summaryPanelContents, CharacterLevelUp.xaml): cantrips, spells, actions, proficiencies and the
 -- class features. They head rows and are read as headings.
@@ -677,8 +683,9 @@ function M.new(host)
         if M.CONTROLLER[rootName] then return padInspect(widget) end
         if rootName == "CharacterChangeAppearance" then return inspectMirror(root) end
         -- CharacterLevelUp_c shares the ContextName; the keyboard page has x:Name CharacterLevelUp.
-        local levelUp = widget.name == "CharacterLevelUp" and read(root, "Name") == "CharacterLevelUp"
+        local levelUp = widget.name == "CharacterLevelUp" and rootName == "CharacterLevelUp"
         if widget.name ~= "CharacterCreation" and not levelUp then return nil, "character creation controller template" end
+        local respec = rootName == "CharacterRespec"
         local step = levelUp and "LevelUp" or tostring(read(model, "CharacterCreationStep") or "")
         -- Appearance and Naming are UI-local flowPage selections; the model's
         -- CharacterCreationStep may still say Origin on both pages.
@@ -705,7 +712,7 @@ function M.new(host)
         end
         local tabs, choices, info, sheet, actions, bindings = {}, {}, {}, {}, {}, {}
         local activeTab, gameplayPage, subpage = "originTab", false, ""
-        local selectedChoice, unsupported
+        local selectedChoice, unsupported, activeTabTitle, selectedSubtabTitle
         local detailRoots, detailSeen, selectedSubtab = {}, {}, nil
         local abilityPanel, abilityResult, selectionModel
         local selectionControls, selectionNumber, emptyNumber = {}, 0, 0
@@ -725,7 +732,7 @@ function M.new(host)
             -- its own stop, after the description of what the tab offers: in one stop, the sheet
             -- came first and said more than the race or class being chosen.
             local stop, destination = "description", info
-            if SHEET_PANELS[panelId] then stop, destination = "sheet", sheet end
+            if SHEET_PANELS[panelId] or (respec and panelId == "summary") then stop, destination = "sheet", sheet end
             local headings = {}
             for _, handle in ipairs(SECTION_HEADINGS) do
                 local heading = text(handle)
@@ -749,7 +756,8 @@ function M.new(host)
                 if detailSeen[tostring(object)] then return true end
                 detailSeen[tostring(object)] = true
                 local kind, id = class(object), read(object, "Name")
-                if LISTS[id] or id == "gameplayTabs" or SUBTABS[id] or ACTIONS[id] then return true end
+                if LISTS[id] or id == "gameplayTabs" or SUBTABS[id] or ACTIONS[id]
+                    or (respec and RESPEC_ACTION_LABELS[id]) then return true end
                 if id == "separator" then return true end
                 -- classDetailsButtonTemplate: the "Details" caption beside the pop-out button, which
                 -- is an action of its own; the caption alone would be a line that opens nothing.
@@ -911,7 +919,7 @@ function M.new(host)
                     bind({ key = key, label = title, value = value, selected = selected,
                         enabled = read(item, "IsEnabled") ~= false, activate = true, stop = "tabs" },
                         { control = item, selection = true }, tabs)
-                    if selected then selectedSubtab = key end
+                    if selected then selectedSubtab, selectedSubtabTitle = key, title end
                     return true
                 end, 2500, 32)
                 return true
@@ -991,11 +999,15 @@ function M.new(host)
                 end
             end
         end
-        local levelPanel, levelAbility
-        walk(root, function(object)
+        local levelPanel, levelAbility, respecGameplayParent
+        walk(root, function(object, _, parent)
             local kind, id = class(object), read(object, "Name")
             if id == "abilityPanel" then abilityPanel = object end
-            if id == "gamePlayPage" then gameplayPage = true end
+            if id == "gamePlayPage" then
+                gameplayPage = true
+                if respec then respecGameplayParent = parent end
+            end
+            if respec and id == "gameplayPanel" then levelPanel = object end
             -- The level-up has no gamePlayPage: its visible levelUp grid is the page, and the
             -- skill or ability editor lives in gameplayPanel rather than an abilityPanel.
             if levelUp then
@@ -1017,7 +1029,7 @@ function M.new(host)
                 local title, value = words(object, "label")[1], words(object, "selection")[1]
                 if not title then unsupported = "character tab label not ready"; return true end
                 local selected = read(object, "IsSelected") == true
-                if selected then activeTab = id end
+                if selected then activeTab, activeTabTitle = id, title end
                 bind({ key = "tab/" .. id, label = title, value = value, selected = selected,
                     enabled = read(object, "IsEnabled") ~= false, activate = true, stop = "tabs" },
                     { control = object, selection = true }, tabs)
@@ -1025,7 +1037,8 @@ function M.new(host)
                 return true
             end
             if LISTS[id] and kind:match("ListBox$") then scanChoices(object, id); return true end
-            if PANELS[id] or id == "MissingRequirementsError" or id == "InvalidAppearanceError" then
+            if PANELS[id] or (respec and id == "summary")
+                or id == "MissingRequirementsError" or id == "InvalidAppearanceError" then
                 detailRoots[#detailRoots + 1] = { object, id }
             end
             local dc = read(object, "DataContext")
@@ -1080,8 +1093,9 @@ function M.new(host)
                 selectionControls[tostring(object)] = true
                 return true
             end
-            if ACTIONS[id] and kind:find("Button", 1, true) then
-                local title = caption(object) or text(ACTION_LABELS[id])
+            local respecLabel = respec and RESPEC_ACTION_LABELS[id] or nil
+            if (ACTIONS[id] or respecLabel) and kind:find("Button", 1, true) then
+                local title = caption(object) or text(respecLabel or ACTION_LABELS[id])
                     or (MOD_LABELS[id] and host.translate(MOD_LABELS[id][1], MOD_LABELS[id][2]))
                 if not title then unsupported = "character action label not ready: " .. id; return true end
                 bind({ key = "button/" .. id, label = title, enabled = read(object, "IsEnabled") ~= false,
@@ -1092,14 +1106,39 @@ function M.new(host)
         end, 12000, 64)
         if unsupported then return nil, unsupported end
         if not gameplayPage then return nil, "character gameplay page not visible" end
+        if respecGameplayParent then
+            -- The unnamed X is the sole LSButton next to gamePlayPage in CharacterRespec.xaml.
+            -- If the layout gains another button here, do not guess which one cancels.
+            local exit
+            for _, child in ipairs(host.children(respecGameplayParent)) do
+                if class(child) == "ls.LSButton" then
+                    if exit then exit = nil; break end
+                    exit = child
+                end
+            end
+            if exit and not (read(exit, "Name") or ""):match("%S") and read(exit, "ToolTip")
+                and read(exit, "IsEnabled") ~= false and read(exit, "IsVisible") ~= false
+                and read(exit, "Visibility") ~= "Collapsed" and read(exit, "Visibility") ~= "Hidden" then
+                local title = text(RESPEC_EXIT_LABEL)
+                if title then
+                    bind({ key = "button/ExitRespec", label = title, activate = true, stop = "actions" },
+                        { control = exit }, actions)
+                end
+            end
+        end
         if levelUp and levelAbility and levelPanel and not abilityPanel then abilityPanel = levelPanel end
+        if respec and activeTab == "abilityTab" then abilityPanel = levelPanel end
         if abilityPanel then
             if not abilities then
                 if not _G.AbilitiesGraph then return nil, "abilities adapter unavailable" end
                 abilities = _G.AbilitiesGraph.new(host)
             end
-            abilityResult, unsupported = abilities.inspect(abilityPanel)
-            if not abilityResult then return nil, unsupported end
+            abilityResult, unsupported = abilities.inspect(abilityPanel, respec)
+            -- A respec template can still be building its rows. Keep its parent actions
+            -- available so that opening Abilities cannot take away the way out.
+            if not abilityResult and not respec then return nil, unsupported end
+        end
+        if abilityResult then
             if levelUp and not abilityResult.popup then
                 -- The level-up summary also holds spell and passive choices: keep them.
                 for _, e in ipairs(abilityResult.choices) do choices[#choices + 1] = e end
@@ -1130,14 +1169,18 @@ function M.new(host)
         end
         local page = (selectedSubtab or activeTab) .. "/" .. subpage
         if abilityResult and abilityResult.popup then page = page .. "/skills" end
-        local screen = levelUp and "CharacterLevelUp" or "CharacterCreation"
+        local screen = respec and "CharacterRespec" or levelUp and "CharacterLevelUp" or "CharacterCreation"
         local screenTitle = levelUp and host.translate("LevelUp", "Level up")
+            or (respec and host.translate("Respec", "Respec"))
             or host.translate("h380aaa99gcf8bg4506gb7a7g547004b51261", "Character creation")
         local back = abilityResult and abilityResult.back
+            or (respec and bindings["button/OpenClassDetailsButton"] and "button/OpenClassDetailsButton" or nil)
+            or (bindings["button/ExitRespec"] and "button/ExitRespec" or nil)
             or (bindings["button/ExitCC"] and "button/ExitCC" or nil)
             or (bindings["button/CloseLevelUpButton"] and "button/CloseLevelUpButton" or nil)
+        local screenInstance = screen .. ":" .. tostring(root) .. ":" .. tostring(model)
         local snapshot = { key = screen .. "/" .. page,
-            context = screen .. ":" .. tostring(root) .. ":" .. tostring(model) .. ":" .. page .. ":" .. tostring(selectionModel),
+            context = screenInstance .. ":" .. page .. ":" .. tostring(selectionModel),
             title = abilityResult and abilityResult.popup and abilityResult.title or screenTitle, entries = {},
             stopTitles = { tabs = host.translate("Sections", "Sections"), choices = host.translate("Choices", "Choices"),
                 description = host.translate("Description", "Description"),
@@ -1147,6 +1190,12 @@ function M.new(host)
             modal = abilityResult and abilityResult.popup or false,
             back = back }
         -- Each spell list under the game's own header, its rows counted in that list alone.
+        if respec then
+            -- The same respec stays open while its tabs and Skills panel change.
+            snapshot.shortTitleScope = screenInstance
+            snapshot.respecSkillsScope = screenInstance
+            if not snapshot.modal then snapshot.shortTitle = selectedSubtabTitle or activeTabTitle or "" end
+        end
         if next(spellLists) then
             snapshot.zoneOnEntry = true
             snapshot.regionTitles = {
