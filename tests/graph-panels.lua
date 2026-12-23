@@ -281,6 +281,104 @@ check(Host.perform(s.context, "trader/sw", "activate") and last().name == "MoveT
 check(entry(s, "button/BarterBtn").label == "Barter", "barter can be concluded")
 canvas.children = {}
 
+-- Donate (Donate.xaml): the magic items a companion can be fed (Gale's hunger). Rows are the
+-- cells the page shows, per member; Enter feeds the item as the pad's A does; Escape presses
+-- Close, which the game's keyboard state leaves to the mouse.
+loca.h5a5655c8geaa1g4455g8534g7a7ac2f7815d = "Consumable Items"
+local ring = item("Ring of Protection", { EntityUUID = "ring" })
+local amulet = item("Amulet of Misty Step", { EntityUUID = "amulet" })
+local function donor(name, items)
+    local cells = {}
+    for i, it in ipairs(items) do
+        cells[i] = node("ListBoxItem", { DataContext = node("ls.VMInventorySlot", { Object = it }) },
+            { node("ContentPresenter", { Name = "Presenter", ToolTip = node("ls.LSTooltip") }) })
+    end
+    return node("ListBoxItem", {}, { node("StackPanel", { Name = "rootElement",
+        DataContext = node("ls.VMDonateSource", { OwnerObject = node("ls.Character", { Name = name }) }) }, {
+        textBlock(name), node("ListBox", { Name = "Inventory" }, cells) }) })
+end
+local donateModel = node("ls.DCDonate", { DonateItemsCommand = command("DonateItemsCommand") })
+local donors = node("ListBox", { Name = "InventoryContainer" }, { donor("Tav", { ring, amulet }), donor("Gale", {}) })
+local donateWidget = node("ls.UIWidget", { Name = "Donate", ContextName = "Donate", DataContext = donateModel }, {
+    textBlock("Consumable Items"), button("CloseBtn", nil, {}), donors,
+    button("DonateBtn", "Donate", { IsEnabled = false }) })
+local built = donors.children
+donors.children = {}
+canvas.children = { hotbar, donateWidget }
+check((Host.snapshot() or {}).key ~= "Donate", "a donate page whose lists are not built yet is not read")
+donors.children = built
+s = assert(Host.snapshot())
+check(s.key == "Donate" and s.title == "Consumable Items" and s.initialKey == "party/1/ring",
+    "the page opens on its first item, under the game's title")
+check(entry(s, "party/1/amulet").label == "Amulet of Misty Step" and s.stopTitles["party/1"] == "Tav",
+    "each member's items are their own stop")
+check(entry(s, "party/2/empty").label == "Empty" and s.stopTitles["party/2"] == "Gale", "a member with nothing to give says so")
+check(not entry(s, "button/DonateBtn") and not entry(s, "button/CloseBtn"),
+    "neither the selection's Donate nor Close is an entry")
+check(s.back == "button/CloseBtn" and Host.perform(s.context, s.back, "activate") and clicks[#clicks] == "CloseBtn",
+    "Escape closes through the game's Close")
+-- What Enter gave is said once the game has taken it, with the title as the page is read again;
+-- an item still there after a second is said as not given (heard 2026-12-20: nothing was said).
+local clock, quietTime = 0, Host.time
+function Host.time() return clock end
+local tavList = built[1].children[1].children[2]
+local ringCell = tavList.children[1]
+check(Host.perform(s.context, "party/1/amulet", "activate") and last().name == "DonateItemsCommand" and last().parameter == amulet,
+    "Enter feeds the item, as the pad's A does")
+local fed = s.context
+s = assert(Host.snapshot())
+check(s.title == "Consumable Items" and s.context == fed, "nothing is said before the game has taken it")
+tavList.children = { ringCell }
+s = assert(Host.snapshot())
+check(s.title == "Given: Amulet of Misty Step. Consumable Items" and s.context ~= fed,
+    "the item gone from the page is said as given, as the changed page is read: " .. s.title)
+local given = s.context
+s = assert(Host.snapshot())
+check(s.title == "Given: Amulet of Misty Step. Consumable Items" and s.context == given,
+    "a later read of the same page keeps it and is no new screen")
+-- The rows changing for another reason while the notice is up is one new screen, not two: the
+-- notice's number stays in the context (review of #12, 2026-12-21: the title came once more).
+local galeList = built[2].children[1].children[2]
+local cloak = item("Cloak of Displacement", { EntityUUID = "cloak" })
+galeList.children = { node("ListBoxItem", { DataContext = node("ls.VMInventorySlot", { Object = cloak }) },
+    { node("ContentPresenter", { Name = "Presenter", ToolTip = node("ls.LSTooltip") }) }) }
+s = assert(Host.snapshot())
+local moved = s.context
+check(moved ~= given and s.title == "Consumable Items", "rows changed for another reason are a changed page, without the notice")
+s = assert(Host.snapshot())
+check(s.context == moved and s.title == "Consumable Items", "and the next read of the same rows is no new screen: " .. s.context)
+-- Two items gone before one read are both said, in the labels' order (review of #12, 2026-12-21).
+local cloakCell = galeList.children[1]
+check(Host.perform(s.context, "party/2/cloak", "activate") and Host.perform(s.context, "party/1/ring", "activate"),
+    "two items are fed one after the other")
+galeList.children = {}; tavList.children = {}
+s = assert(Host.snapshot())
+check(s.title == "Given: Cloak of Displacement. Given: Ring of Protection. Consumable Items",
+    "both are said as given: " .. s.title)
+galeList.children = {}; tavList.children = { ringCell }
+s = assert(Host.snapshot()); given = s.context
+check(Host.perform(s.context, "party/1/ring", "activate"), "the ring is fed")
+clock = 900
+s = assert(Host.snapshot())
+check(s.context == given, "within a second the game may still take it")
+clock = 1000
+s = assert(Host.snapshot())
+check(s.title == "Not given: Ring of Protection. Consumable Items" and s.context ~= given,
+    "an item still there after a second is said as not given: " .. s.title)
+donateModel.props.DonateItemsCommand = command("DonateItemsCommand", true)
+local count = #executed
+check(not Host.perform(s.context, "party/1/ring", "activate") and #executed == count, "a refused donation is not run")
+-- Another opening of the page has nothing waiting from the last.
+donateModel.props.DonateItemsCommand = command("DonateItemsCommand")
+s = assert(Host.snapshot())
+check(Host.perform(s.context, "party/1/ring", "activate"), "the ring is fed again")
+donateWidget.props.DataContext = node("ls.DCDonate", { DonateItemsCommand = command("DonateItemsCommand") })
+tavList.children = {}
+s = assert(Host.snapshot())
+check(s.title == "Consumable Items", "a new opening says nothing of what the last one was given: " .. s.title)
+Host.time = quietTime
+canvas.children = {}
+
 -- Camp supplies (MakeCamp.xaml) -----------------------------------------------------------
 loca.h54a9edbag9cf2g4f2egb188g1431d56c3159 = "Long rest"
 local bread = item("Bread", { EntityUUID = "br", Count = 3 })

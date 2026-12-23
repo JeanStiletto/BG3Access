@@ -83,6 +83,10 @@ Menu główne: Tab przechodzi między głównymi przyciskami, panelem konta Lari
 Pola tekstowe (imię postaci, nazwa zapisu, klawisz wciskany przy zmianie klawiszy w ustawieniach
 samej gry) przyjmują wszystkie klawisze. Pisz normalnie; Tab opuszcza pole.
 
+Zmiana klawisza w ustawieniach samej gry: Enter na klawiszu, potem wciśnij nowy klawisz lub
+kombinację i puść. Mod podaje nowy klawisz i trzy przyciski gry: Enter na pierwszym, na którym
+stoi kursor, przyjmuje go, drugi usuwa klawisz, Escape anuluje.
+
 ## Czytanie podpowiedzi
 
 Spacja na prawie wszystkim otwiera podpowiedź jako małą stronę, którą czyta się linia po linii.
@@ -288,8 +292,12 @@ strony i każda linia dziennika walki są czytane same.
 
 Pytania, które możesz zadać:
 
-- R: stan Twojej postaci: zdrowie, akcja, akcja dodatkowa, reakcja, ruch.
-- Shift+R: kolejność tur (w walce).
+- R: stan Twojej postaci: zdrowie, akcja, akcja dodatkowa, reakcja, ruch. Gdy kilka Twoich
+  postaci dzieli turę, po niej wymieniane są pozostałe z tym, co każdej zostało, albo „tura
+  zakończona” („tura zakończona, można cofnąć”, dopóki gra jeszcze na to pozwala).
+- Shift+R: kolejność tur (w walce). Oznacza wybraną postać, tę, która teraz działa, oraz Twoją
+  postać, której tura jest zakończona, ale można to jeszcze cofnąć: wybierz tę postać i naciśnij
+  spację, klawisz samej gry.
 - U: kto jest w pobliżu, w grupach: ilu ich jest, czy drużyna trzyma się razem i gdzie stoi
   każda grupa (w walce i poza nią). Shift+U: to samo jako lista, po jednej linii.
 - L i Shift+L: dziennik walki, linia starsza albo nowsza.
@@ -332,14 +340,15 @@ Ruch i atak:
 - I na wrogu, gdy nic nie jest przygotowane: atak główną bronią.
 - I na obiekcie, który można zniszczyć, gdy nic nie jest przygotowane, w walce i poza nią:
   jeden atak na niego.
-- Spacja: koniec tury (klawisz samej gry).
+- Spacja: koniec tury (klawisz samej gry); na postaci, której tura jest zakończona, cofnięcie
+  zakończenia.
 
 Pytania o reakcję (na przykład „użyć Tarczy?”) otwierają się jako ekran: strzałkami wybierasz,
 Enterem potwierdzasz albo odmawiasz.
 
 ## Klawisze gry, których nadal używasz
 
-- Spacja: koniec tury w walce.
+- Spacja: koniec tury w walce albo cofnięcie zakończonej tury.
 - F1 do F4, [ i ]: zmiana członka drużyny. Mod mówi, kim teraz sterujesz.
 - Escape: menu gry.
 - Ctrl+M: mapa; z niej podróż do punktu orientacyjnego.
@@ -392,6 +401,14 @@ W menu i na ekranach gry:
 - LT + RT razem: wymienia klawisze, które są tu ważne, jak Ctrl+F1. B + LT + RT: wymienia
   każdą kombinację z B i z Back.
 - Back + Y: Wstecz z samej gry.
+- Pasek drużyny (LT): krzyżak w górę i w dół przechodzi po postaciach, przywołane istoty i
+  chowańce są wśród nich. W lewo i w prawo idzie po wierszu postaci: jej zasoby i komórki
+  czarów, potem efekty z pozostałymi turami (Back czyta tekst efektu). W dowolnym miejscu
+  wiersza postaci przyciski strony działają na tę postać, jak na portret, na który wskazuje
+  widzący gracz: A przejmuje nad nią sterowanie, X wybiera ją do grupy (przywołaną istotę:
+  łączy), Y ją odłącza (gdy postacie są wybrane: zatwierdza grupę), prawy bumper zaczyna
+  awans na poziom, a wciśnięcie lewej gałki otwiera jej reakcje. Przytrzymanie X i Y oraz
+  karta prawej gałki działają na postać pod kursorem gry.
 
 W świecie poza walką lewa gałka prowadzi Twoją postać. W walce, w Twojej turze, lewa gałka
 przesuwa znacznik gry na ziemi (mod mówi o drodze i pozostałym ruchu), a A idzie tam.

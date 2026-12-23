@@ -92,6 +92,11 @@ Les champs de texte (le nom du personnage, le nom d'une sauvegarde, la touche su
 appuyez quand vous réattribuez une touche dans les réglages de touches du jeu lui-même) prennent
 toutes les touches. Tapez normalement ; Tab quitte le champ.
 
+Changer une touche dans les réglages du jeu lui-même : Entrée sur la touche, puis appuyez sur la
+nouvelle touche ou combinaison et relâchez. Le mod annonce la nouvelle touche et les trois boutons
+du jeu : Entrée sur le premier, où se trouve le curseur, l'applique, le deuxième retire la touche,
+Échap annule.
+
 ## Lire les infobulles
 
 Espace sur presque tout ouvre son infobulle sous forme d'une petite page, à lire ligne par
@@ -313,7 +318,12 @@ d'eux-mêmes.
 Ce que vous pouvez demander :
 
 - R : l'état de votre personnage : points de vie, action, action bonus, réaction, mouvement.
-- Maj+R : ordre des tours (en combat).
+  Quand plusieurs de vos personnages partagent un tour, les autres suivent avec ce qu'il reste
+  à chacun, ou « tour terminé » (« tour terminé, peut être annulé » tant que le jeu le
+  propose encore).
+- Maj+R : ordre des tours (en combat). Il indique le personnage sélectionné, celui qui agit en
+  ce moment, et l'un des vôtres dont le tour est terminé tant que cela peut encore être annulé :
+  sélectionnez ce personnage et appuyez sur Espace, la touche du jeu.
 - U : qui est alentour, groupe par groupe : combien, si votre groupe est réuni, et où se trouve
   chaque groupe (en combat ou hors combat). Maj+U : la même chose sous forme de liste, une ligne
   par groupe.
@@ -362,14 +372,15 @@ Se déplacer et attaquer :
 - I sur un ennemi, sans rien de préparé : l'attaquer avec l'arme principale.
 - I sur un objet qui peut être cassé, sans rien de préparé, en combat ou hors combat :
   l'attaquer une fois.
-- Espace : finir le tour (la touche du jeu lui-même).
+- Espace : finir le tour (la touche du jeu lui-même) ; sur un personnage dont le tour est
+  terminé, annuler cette fin de tour.
 
 Les demandes de réaction (par exemple « utiliser Bouclier ? ») s'ouvrent comme un écran : les
 flèches pour choisir, Entrée pour confirmer ou refuser.
 
 ## Les touches du jeu qui servent toujours
 
-- Espace : finir le tour en combat.
+- Espace : finir le tour en combat, ou annuler une fin de tour.
 - F1 à F4, [ et ] : changer de membre du groupe. Le mod dit qui vous contrôlez maintenant.
 - Échap : le menu du jeu.
 - Ctrl+M : la carte ; c'est depuis elle que vous faites un voyage rapide vers un point de
@@ -426,6 +437,15 @@ Dans les menus et les écrans du jeu :
 - LT + RT ensemble (gâchette gauche et gâchette droite) : annoncer les touches utiles ici, comme
   Ctrl+F1. B + LT + RT : annoncer toutes les combinaisons avec B et avec Retour.
 - Retour + Y : le Retour du jeu lui-même.
+- La ligne du groupe (LT) : la croix haut et bas passe d'un personnage à l'autre, invocations
+  et familiers compris. Gauche et droite parcourent la ligne du personnage : ses ressources et
+  emplacements de sorts, puis ses effets avec les tours restants (Retour lit le texte d'un
+  effet). Partout sur la ligne d'un personnage, les boutons de la page agissent sur lui, comme
+  sur le portrait que vise un joueur voyant : A en prend le contrôle, X le choisit pour le
+  groupe (une invocation : la lie), Y le sépare (avec des personnages choisis : confirme le
+  groupe), la gâchette haute droite lance sa montée de niveau, le stick gauche enfoncé ouvre ses
+  réactions. X et Y maintenus et la fiche du stick droit agissent sur le personnage sous le
+  curseur du jeu.
 
 Dans le monde, hors combat, le stick gauche fait marcher votre personnage. En combat, pendant
 votre tour, le stick gauche déplace le sélecteur au sol du jeu (le mod annonce le chemin et le

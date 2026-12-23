@@ -27,8 +27,8 @@
 local M = {}
 -- Pickpocket.xaml, the keyboard page (x:Name Pickpocket, ContextName Pickpocket), is read here too,
 -- as Pickpocket_c is: the same DCPickpocket. The victim's Container.Inventory.Slots in
--- inventoryListBox; a double click, and StealBtn with the list's selection, run
--- TakeItemCommand with the slot (Pickpocket.xaml); DifficultyCheck; CloseBtn (CloseWidgetCommand).
+-- inventoryListBox. SelectionChanged runs SelectItemCommand. StealBtn runs TakeItemCommand
+-- with the selected slot. Use that path to keep the roll and selection in sync.
 M.WIDGETS = { ContainerInventory = true, ContainerWidget = true, Pickpocket = true }
 M.CONTROLLER = { Container_c = true, Pickpocket_c = true }
 local TAKE_ALL = "h1cc89290gfa2eg406cg9e5bg75a612b65633"
@@ -36,6 +36,7 @@ local TAKE_ALL = "h1cc89290gfa2eg406cg9e5bg75a612b65633"
 function M.new(ui)
     local read = ui.read
     local L = {}
+    local pickSelection
     local function token(value)
         value = tostring(value or "")
         return #value .. ":" .. value
@@ -71,12 +72,19 @@ function M.new(ui)
         return (pcall(function() command:Execute(parameter) end))
     end
 
-    local function itemLabel(item)
+    local function itemLabel(item, picking)
         local itemName = ui.text(read(item, "Name")) or ui.translate("Item", "item")
         local count = tonumber(read(item, "Count")) or 1
         local label = count > 1 and ui.format("LootItemCount", "%s, quantity %s", itemName, count) or itemName
         if read(item, "IsStolen") == true then label = label .. ", " .. ui.translate("Stolen", "stolen") end
-        return label, count
+        -- Taking it would be stealing, by the game's own check (a11y-world-host, h.stealing), in
+        -- the game's own word.
+        -- The view model's EntityUUID is no Lua string; the scanner keys things by the text.
+        local world, id = _G.WorldUI and _G.WorldUI.host, read(item, "EntityUUID")
+        if not picking and world and world.stealing and id ~= nil and world.stealing(tostring(id)) then
+            label = label .. ", " .. ui.translate("h884b6c13g5338g497dga91bg582640938cf9", "steal")
+        end
+        return label, count, itemName
     end
     local function itemDetails(item)
         local details = {}
@@ -226,58 +234,118 @@ function M.new(ui)
         local name = victim and ui.text(read(victim, "Name"))
         local snapshot = { key = "Pickpocket", title = name or ui.translate("Pickpocket", "Pickpocket"), entries = {},
             stopTitles = { items = name or ui.translate("Pickpocket", "Pickpocket"),
-                actions = ui.translate("LootActions", "Actions") }, repeatNavigation = true }
-        local bindings, signature = {}, { token(widget.name), token(root), token(model) }
+                actions = ui.translate("LootActions", "Actions") }, repeatNavigation = true, openFresh = true }
+        local bindings, signature = {}, { token(widget.name), token(root), token(model), token(victim) }
+        snapshot.titleScope = table.concat(signature)
+        snapshot.rebuildScope, snapshot.passiveScope = snapshot.titleScope, snapshot.titleScope
+        snapshot.quietRebuild, snapshot.quietUpdates = true, true
+        local controls = {}
+        ui.walk(root, function(o)
+            local id = read(o, "Name")
+            if id == "inventoryListBox" or id == "StealBtn" or id == "CloseBtn" then
+                controls[id] = o
+                return true
+            end
+        end, 12000, 96)
+        local inventory, steal = controls.inventoryListBox, controls.StealBtn
+        local function itemAction(slot, key, label, action)
+            if not inventory then return false end
+            local api = ui.api()
+            if action == "focus" then
+                api.ScrollItemIntoView(inventory, slot)
+                return true
+            end
+            if action ~= "activate" then return false end
+            -- Select the exact object represented by the row.
+            if id(read(inventory, "SelectedItem")) ~= id(slot)
+                and not api.SetControlValue(inventory, "SelectedItem", slot) then return false end
+            if id(read(inventory, "SelectedItem")) ~= id(slot) then return false end
+            pickSelection = { scope = snapshot.titleScope, key = key, label = label }
+            ui.speak(ui.format("PickpocketSelected", "Selected item: %s", label))
+            return true
+        end
         local function add(row, binding)
             row.role = row.role or "Button"
             row.speechRole = false
             snapshot.entries[#snapshot.entries + 1], bindings[row.key] = row, binding
             binding.enabled = row.enabled ~= false
-            signature[#signature + 1] = token(row.key) .. token(row.label) .. token(row.enabled)
+            signature[#signature + 1] = token(row.key) .. token(row.label)
         end
-        local difficulty = number(read(model, "DifficultyCheck"))
-        -- The difficulty is said with the victim's name as the page opens and heads the items;
-        -- it was a stop of one line (2026-12-18).
-        if difficulty then
-            local line = ui.format("PickpocketDifficulty", "Difficulty: %s", difficulty)
-            -- A theft says the victim's name again, not the difficulty (navigator: shortTitle).
-            snapshot.shortTitle = snapshot.title
-            snapshot.title = snapshot.title .. ". " .. line
-            snapshot.stopTitles.items = snapshot.stopTitles.items .. ", " .. line
-            signature[#signature + 1] = token(line)
-        end
-        local items = 0
+        local items, selectedKey, selectedLabel, selectedName, selectedCount = 0, nil, nil, nil, nil
+        local selected = read(inventory, "SelectedItem")
         for s, slot in ipairs(list(read(victim, "Inventory"), "Slots")) do
             local item = read(slot, "Object")
             if item then
                 items = items + 1
-                local label, count = itemLabel(item)
-                local key = "item/" .. tostring(read(item, "EntityUUID") or read(slot, "Index") or s)
+                local label, count, itemName = itemLabel(item, true)
+                local key = "item/" .. tostring(read(item, "EntityUUID") or item)
                 if bindings[key] then key = key .. "/" .. s end
                 add({ key = key, label = label, stop = "items", activate = true },
-                    { command = "TakeItemCommand", owner = model, parameter = slot, description = itemDetails(item) })
+                    { layer = function(action) return itemAction(slot, key, label, action) end, description = itemDetails(item) })
                 signature[#signature + 1] = token(item) .. token(count)
                 snapshot.initialKey = snapshot.initialKey or key
+                if id(slot) == id(selected) then
+                    selectedKey, selectedLabel, selectedName, selectedCount = key, label, itemName, count
+                end
             end
         end
+        local function wasPicked()
+            return selectedKey ~= nil and pickSelection ~= nil and pickSelection.scope == snapshot.titleScope
+                and pickSelection.key == selectedKey and pickSelection.label == selectedLabel
+        end
+        local difficulty
         if items == 0 then
             add({ key = "empty", label = ui.translate("LootEmpty", "Empty"), stop = "items", role = "Text" },
                 { passive = true, control = root })
+        elseif items == 1 and selectedKey then
+            -- The game shows no chance at -1. On a list with several items a valid chance
+            -- can still describe the previous selection, so leave that preview unsaid.
+            local roll = read(model, "Roll")
+            local chance = tonumber(read(roll, "Chance"))
+            if chance and chance >= 0 and read(roll, "Finished") ~= true then
+                difficulty = number(read(roll, "DifficultyCheck"))
+                if difficulty and wasPicked() then
+                    local line = ui.format("PickpocketDifficulty", "Difficulty: %s", difficulty)
+                    snapshot.passiveSpeech = { key = token(selectedKey) .. token(selectedLabel) .. token(difficulty), text = line }
+                end
+            end
         end
-        local buttons = {}
-        ui.walk(root, function(o)
-            local id = read(o, "Name")
-            if id == "StealBtn" or id == "CloseBtn" then buttons[id] = o; return true end
-        end, 12000, 96)
-        if buttons.StealBtn then
-            add({ key = "button/StealBtn", label = ui.label(buttons.StealBtn) or ui.translate("h921e0841g7727g48b4g980eg3d45267ee8e0", "Steal"), stop = "actions",
-                activate = true, enabled = read(buttons.StealBtn, "IsEnabled") ~= false }, { control = buttons.StealBtn })
+        if steal then
+            local label = ui.label(steal) or ui.translate("h921e0841g7727g48b4g980eg3d45267ee8e0", "Steal")
+            local function canSteal()
+                -- A refresh can select a different item in the game. Require the player's choice.
+                return wasPicked()
+                    and id(read(inventory, "SelectedItem")) == id(selected)
+                    and id(read(steal, "CommandParameter")) == id(selected) and read(steal, "IsEnabled") == true
+            end
+            local enabled = canSteal()
+            if selectedName then
+                local target = selectedCount > 1
+                    and ui.format("PickpocketStack", "%s %s", selectedCount, selectedName) or selectedName
+                if enabled and difficulty then
+                    label = ui.format("PickpocketStealDifficulty", "%s %s. Difficulty %s.", label, target, difficulty)
+                else
+                    label = ui.format("PickpocketStealSelected", "%s %s", label, target)
+                end
+            end
+            signature[#signature + 1] = token(selectedKey)
+            add({ key = "button/StealBtn", label = label, stop = "actions", activate = true, enabled = enabled },
+                { control = steal, layer = function(action)
+                    if action == "activate" then return canSteal() and ui.api().Activate(steal) end
+                end })
         end
         -- Close: Escape presses it, so it is no entry (docs/graph-kernel.md, a button that only closes).
-        if buttons.CloseBtn then
-            snapshot.back, bindings["button/CloseBtn"] = "button/CloseBtn", { control = buttons.CloseBtn }
+        if controls.CloseBtn then
+            snapshot.back = "button/CloseBtn"
+            bindings[snapshot.back] = { control = controls.CloseBtn, layer = function(action)
+                if action == "activate" then
+                    local closed = ui.api().Activate(controls.CloseBtn)
+                    if closed then pickSelection = nil end
+                    return closed
+                end
+            end }
         end
-        snapshot.initialKey = snapshot.initialKey or "empty"
+        snapshot.initialKey = selectedKey or snapshot.initialKey or "empty"
         snapshot.context = table.concat(signature)
         return snapshot, bindings
     end

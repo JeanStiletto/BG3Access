@@ -326,6 +326,117 @@ do
     w.tick(7)
     check(#w.spoken == said + 1 and not traced[#traced]:find("walk-first 8s", 1, true),
         "and is not followed further")
+    -- Enter at the cursor holds to the same rule, on the game's settled answer for that point
+    -- (2026-12-13: the Jump to a landing behind a wall, "Jump at the cursor" said four times),
+    -- waited for as Enter on a creature waits (review of #6, 2026-12-19).
+    do
+        local j, jtraced, zoneAsked = nil, {}, nil
+        j = fixture({ trace = function(line) jtraced[#jtraced + 1] = line end,
+            pointPreviewMatches = function(_, _, zone) zoneAsked = zone; return j.pointMatch, "previews another point" end,
+            answerSettled = function() return j.quiet ~= false end,
+            areaKind = function() return j.area end,
+            firingSpot = function() return j.spot end })
+        local function settle() j.tick(0.05); j.tick(0.05) end
+        j.tick(1)
+        j.armed = { key = "Projectile_Jump/0", name = "Jump", spell = "Projectile_Jump" }; j.tick()
+        j.position = { 0, 0, 0 }
+        j.pointMatch = true
+        j.preview = { canExecute = false, info = { "Must have advantage on the target." } }
+        j.combat.action("interactCursor", { cursor = { 3, 0, 1 } })
+        check(#j.used == 0 and j.last() == "Aiming Jump", "Enter on a point waits for the game's answer there: " .. j.last())
+        settle()
+        check(#j.used == 0 and j.last() == "Must have advantage on the target.",
+            "a settled refusal is said and not clicked: " .. j.last())
+        local said = #j.spoken
+        j.combat.action("interactCursor", { cursor = { 3, 0, 1 } })
+        check(#j.used == 0 and #j.spoken == said + 1 and j.last() == "Must have advantage on the target.",
+            "an answer already settled for the point and still the game's is used at once: " .. j.last())
+        -- A passing refusal is not final: the game's answer still changing when Enter is
+        -- pressed is waited for (review of #6, 2026-12-19).
+        j.quiet = false
+        j.preview = { canExecute = false, info = { "Not enough space" } }
+        j.combat.action("interactCursor", { cursor = { 4, 0, 1 } })
+        settle()
+        check(#j.used == 0 and j.last() ~= "Not enough space", "an answer still changing is not taken: " .. j.last())
+        j.preview = { canExecute = true, info = {} }; j.quiet = nil
+        j.tick(0.05)
+        check(#j.used == 1 and j.last() == "Jump at the cursor", "the answer it settles on decides: " .. j.last())
+        j.preview = { canExecute = false, info = { "Path is interrupted!" } }
+        j.combat.action("interactCursor", { cursor = { 3, 0, 1 } })
+        settle()
+        check(#j.used == 2 and j.last() == "Jump at the cursor", "a refusal the game's click walks past is clicked: " .. j.last())
+        j.tick(1.1)
+        check(j.last() == "Path is interrupted!", "and when nothing came of it, the game's reason is said: " .. j.last())
+        -- No answer for the point within PREVIEW_GIVE_UP: clicked, as on main, and followed. The
+        -- host says so for both of the review's cases (a preview for a point 3 m out on the same
+        -- line with the cursor 8 m out; one for the floor with the cursor 5 m up; the host's
+        -- part below), so neither is refused.
+        said = #j.spoken
+        j.pointMatch = false
+        j.preview = { canExecute = false, info = { "Not enough space", "Path is interrupted!" } }
+        j.combat.action("interactCursor", { cursor = { 8, 0, 0 } })
+        settle()
+        check(#j.used == 2 and #j.spoken == said, "a preview not for this point is no refusal: " .. j.last())
+        j.tick(1)
+        check(#j.used == 3 and #j.spoken == said + 1 and j.last() == "Jump at the cursor",
+            "and the click goes once the game never answered for the point: " .. j.last())
+        check(zoneAsked == false, "a jump takes no point on the line from the caster for the cursor's")
+        j.tick(1.1)
+        check(j.last() == "Not enough space, Path is interrupted!",
+            "but when nothing came of it, the game's reason is said (2026-12-13, the Jump in place): " .. j.last())
+        local why
+        for _, line in ipairs(jtraced) do if line:find("cursor preview not for", 1, true) then why = why or line end end
+        check(why and why:find("cursor preview not for 8.0/0.0/0.0: previews another point", 1, true),
+            "why a preview did not count is traced: " .. tostring(why))
+        j.preview = { canExecute = true, info = {} }
+        j.combat.action("interactCursor", { cursor = { 5, 0, 1 } })
+        j.tick(1.1); j.tick(1.1)
+        check(j.last() == "Nothing happened", "with no reason given, that nothing happened: " .. j.last())
+        j.combat.action("interactCursor", { cursor = { 5, 0, 1 } })
+        j.tick(1.1)
+        said = #j.spoken
+        j.position = { 4, 0, 1 }
+        j.tick(1.1)
+        check(#j.spoken == said and j.last() == "Jump at the cursor", "a click that moved the character says nothing more")
+        j.position = { 0, 0, 0 }
+        -- A cone or a square takes its target pulled in toward the caster for the point's, as for I.
+        j.area = "zone"; j.pointMatch = true
+        j.combat.action("interactCursor", { cursor = { 6, 0, 1 } })
+        check(zoneAsked == true, "a cone or square counts its target pulled in toward the caster")
+        settle(); j.area = nil
+        -- A new press ends the watch on the click before: its refusal is not followed by that
+        -- click's "Nothing happened" (review, 2026-12-18).
+        j.pointMatch = false; j.preview = { canExecute = true, info = {} }
+        j.combat.action("interactCursor", { cursor = { 6, 0, 1 } })
+        j.tick(1.1)
+        j.pointMatch = true; j.preview = { canExecute = false, info = { "Not enough space" } }
+        j.combat.action("interactCursor", { cursor = { 6, 0, 1 } })
+        settle()
+        said = #j.spoken
+        j.tick(1.1)
+        check(#j.spoken == said and j.last() == "Not enough space", "the refusal is the last word: " .. j.last())
+        -- With no input controller nothing is checked or followed, as before.
+        j.pointMatch = nil; j.preview = { canExecute = false, info = { "Not enough space" } }
+        local used = #j.used
+        j.combat.action("interactCursor", { cursor = { 6, 0, 1 } })
+        check(#j.used == used + 1, "no controller: the click goes at once")
+        said = #j.spoken
+        j.tick(1.1)
+        check(j.last() == "Jump at the cursor" and #j.spoken == said, "and unfollowed")
+        -- Accepted, but its firing spot a walk away: followed, and nothing coming of it is said.
+        j.pointMatch = true; j.preview = { canExecute = true, info = {} }; j.spot = { 5, 0, 0 }
+        j.combat.action("interactCursor", { cursor = { 6, 0, 1 } })
+        settle(); j.tick(1.1)
+        check(j.last() == "Nothing happened", "a click whose firing spot was a walk away and that did nothing: " .. j.last())
+        j.spot = nil
+        -- The cursor moved on before the answer came: the press is let go, as for a creature.
+        j.pointMatch = false
+        used = #j.used
+        j.combat.action("interactCursor", { cursor = { 7, 0, 1 } })
+        j.combat.restAt({ 9, 0, 1 })
+        j.tick(1.1); j.tick(1.1)
+        check(#j.used == used, "a press on a point the cursor has left is not clicked")
+    end
     -- A new click ends the watch on the one before.
     w.combat.padConfirm()
     w.preview = { canExecute = true, hit = 85, info = {} }
@@ -408,6 +519,17 @@ check(f.combat.action("move", ctx) and f.last() == "Reachable, costs 5 m, 4 m le
 check(f.combat.action("move", ctx) == false, "second Backspace on the same spot lets the world walk")
 ctx.route = function() return { reached = true, cost = 12 } end
 check(f.combat.action("move", ctx) and f.last() == "Too far, 12 m, 9 m left", "too far is said and not walked: " .. f.last())
+
+-- The cut follows what the game counts (route.marks): a ladder of 8.5 m counts nothing, so this
+-- turn's movement ends on the ledge above it, not halfway up.
+do
+    local g, at = fixture(), nil
+    g.tick(1); g.state.inCombat = true; g.state.acting = { "Tav" }; g.state.myTurn = true; g.tick()
+    g.combat.action("move", { cursor = { 0, 8.5, 20 }, from = { 0, 0, 0 },
+        route = function() return { reached = true, cost = 19, marks = { 1, 1, 19 }, nodes = { { 0, 0, 1 }, { 0, 8.5, 2 }, { 0, 8.5, 20 } } } end,
+        ground = function(p) at = p; return p end })
+    check(at and at[2] == 8.5 and math.abs(at[3] - 9.7) < 0.01, "a part of the way goes on past a ladder: " .. g.last())
+end
 
 -- Beyond this turn: walk as far as the movement goes along the game's route, keep the goal.
 local walked = {}
@@ -636,6 +758,105 @@ do
     check(j.last() == "can be used here, provokes attacks of opportunity",
         "and the game's warning when the way there provokes: " .. j.last())
 end
+-- The game's preview still for the last point, within a metre beside the new one and less than
+-- the high ground's height above or below, is not the new point's: the foot of a refused ledge
+-- answered for the floor above it (blindadventurer, review of #6, 2026-12-20). The game here
+-- takes three frames to move its preview; the host's match rule is the real one's.
+do
+    local j
+    j = fixture({ groundOnly = function(spell) return spell == "Projectile_Jump" end,
+        aimArea = function() return true end,
+        pointPreviewMatches = function(point)
+            local t = j.target
+            local near = math.abs(t[2] - point[2]) <= 2.3 and math.sqrt((t[1] - point[1]) ^ 2 + (t[3] - point[3]) ^ 2) <= 1
+            return near, not near and "elsewhere" or nil, { t[1], t[2], t[3] }
+        end })
+    local function frames(n) for _ = 1, n do j.tick(0.05) end end
+    j.tick(1)
+    j.state.inCombat = true; j.state.acting = { "Tav" }; j.state.myTurn = true; j.tick()
+    j.armed = { key = "Projectile_Jump/0", name = "Jump", spell = "Projectile_Jump" }; j.tick()
+    local ledge, floor = { 4, 0, 4 }, { 4.4, 2, 4.3 }
+    j.target, j.preview = { 0, 0, 0 }, { canExecute = true, info = {} }
+    j.combat.restAt(ledge); frames(1)
+    j.target, j.preview = { 4, 0, 4 }, { canExecute = false, info = { "Not enough space" } }
+    frames(2)
+    check(j.last() == "Not enough space", "the ledge's foot is refused: " .. j.last())
+    local said = #j.spoken
+    j.combat.restAt(floor); frames(3)
+    check(#j.spoken == said, "the floor above is not answered with the ledge's refusal: " .. j.last())
+    j.target, j.preview = { 4.4, 2, 4.3 }, { canExecute = true, info = {} }
+    frames(2)
+    check(j.last() == "can be used here", "it is answered once the game's preview is there: " .. j.last())
+    -- The other way round: Enter on the refused ledge while the preview is still the floor's.
+    local used = #j.used
+    j.combat.action("interactCursor", { cursor = ledge }); frames(3)
+    check(#j.used == used, "Enter on the ledge is not clicked on the floor's answer: " .. j.last())
+    j.target, j.preview = { 4, 0, 4 }, { canExecute = false, info = { "Not enough space" } }
+    frames(2)
+    check(#j.used == used and j.last() == "Not enough space", "the ledge's own refusal decides: " .. j.last())
+end
+-- A cone aimed beyond its reach, Enter right after the cursor rested there: the game pulls its
+-- target in along the line and keeps it there, already the point's answer; Enter says the
+-- game's refusal at once and clicks nothing (review of #6, 2026-12-21: it waited a second for
+-- the target to move and clicked with only "Action at the cursor").
+do
+    local j
+    j = fixture({ areaKind = function(spell) return spell == "Zone_Cone" and "zone" or nil end,
+        caught = function() return {}, 0 end,
+        aimArea = function(point) if point then j.target = { 5, 0, 0 } end; return true end,
+        watchArea = function() return true end,
+        pointPreviewMatches = function(point, spell, zone)
+            local t = j.target
+            local near = math.sqrt((t[1] - point[1]) ^ 2 + (t[3] - point[3]) ^ 2) <= 1
+            local onLine = zone == true and t[3] == point[3]
+            return near or onLine, not (near or onLine) and "elsewhere" or nil, { t[1], t[2], t[3] }
+        end })
+    local function frames(n) for _ = 1, n do j.tick(0.05) end end
+    j.tick(1)
+    j.state.inCombat = true; j.state.acting = { "Tav" }; j.state.myTurn = true; j.tick()
+    j.armed = { key = "Zone_Cone/0", name = "Cone", spell = "Zone_Cone" }; j.tick()
+    j.target, j.preview = { 0, 0, 0 }, { canExecute = false, info = { "Not enough space" } }
+    local beyond = { 8, 0, 0 }
+    j.combat.restAt(beyond); frames(2)
+    local used = #j.used
+    j.combat.action("interactCursor", { cursor = beyond }); frames(3)
+    check(#j.used == used and j.last() == "Not enough space",
+        "Enter on a cone beyond its reach after the rest says the game's refusal at once: " .. j.last())
+end
+-- The cursor rested at a point, then the scanner aimed the game at a creature within a metre of
+-- it: Enter back at the point is a new aim there, and the creature's answer is not taken for it
+-- (review of #6, 2026-12-22: a legal point was refused, a refused one clicked).
+do
+    local j
+    j = fixture({ areaKind = function(spell) return spell == "Target_Shatter" and "area" or nil end,
+        caught = function() return {}, 0 end,
+        aimArea = function() return true end,
+        watchArea = function() return true end,
+        pointPreviewMatches = function(point)
+            local t = j.target
+            local near = math.sqrt((t[1] - point[1]) ^ 2 + (t[3] - point[3]) ^ 2) <= 1
+            return near, not near and "elsewhere" or nil, { t[1], t[2], t[3] }
+        end })
+    local function frames(n) for _ = 1, n do j.tick(0.05) end end
+    j.tick(1)
+    j.state.inCombat = true; j.state.acting = { "Tav" }; j.state.myTurn = true; j.tick()
+    j.armed = { key = "Target_Shatter/0", name = "Shatter", spell = "Target_Shatter" }; j.tick()
+    local point = { 4, 0, 4 }
+    j.target, j.preview = { 4, 0, 4 }, { canExecute = true, info = {} }
+    j.combat.restAt(point); frames(2)
+    j.combat.review({ id = "g", entity = "g", name = "Goblin", kind = "enemies", position = { 4.6, 0, 4 } })
+    j.target, j.preview = { 4.6, 0, 4 }, { canExecute = false, info = { "Not enough space" } }
+    frames(2)
+    local used, said = #j.used, #j.spoken
+    j.combat.action("interactCursor", { cursor = point }); frames(3)
+    for i = said + 1, #j.spoken do
+        check(j.spoken[i] ~= "Not enough space", "the creature's refusal is not the point's: " .. j.spoken[i])
+    end
+    check(#j.used == used, "nothing is clicked before the game has answered for the point")
+    j.target, j.preview = { 4, 0, 4 }, { canExecute = true, info = {} }
+    frames(2)
+    check(#j.used == used + 1, "the legal point is used once the game's preview is there: " .. j.last())
+end
 -- The walk's own jump (c.useAtPoint, a11y-world autoJump): readied from the bar, aimed at the
 -- landing, used there once the game's preview for that point allows it, unsaid as an aim; a
 -- point the game refuses is cancelled and its reason handed back. Not in a fight.
@@ -673,6 +894,20 @@ local lever = { id = "lever", entity = "LEVER", name = "Lever", kind = "objects"
 g.combat.review(lever)
 g.combat.action("interactReview", { item = lever })
 check(g.used[#g.used] == "BOTTOM" and g.last() == "No target", "an object that cannot be broken is not aimed at: " .. g.last())
+-- A reason the game does not name (an attack with the action used up, lenar on the ledge,
+-- 2026-12-23): what lacks for the action, from the shared reasons; without one the plain word.
+do
+    local lacking, asked
+    local r = fixture({ lacking = function(spell) return lacking and lacking(spell) end })
+    r.tick(1); r.state.inCombat = true; r.state.acting = { "Tav" }; r.state.myTurn = true; r.tick()
+    local text = r.combat.previewText({ canExecute = false, info = {} })
+    check(text == "cannot be used here", "no reason known: " .. text)
+    lacking = function(spell) asked = spell; return spell and "needs action" or nil end
+    text = r.combat.previewText({ canExecute = false, info = {}, spell = "Target_MainHandAttack" })
+    check(text == "needs action" and asked == "Target_MainHandAttack", "what lacks for the refused action is said: " .. text)
+    text = r.combat.previewText({ canExecute = false, info = { "Out of range" }, spell = "Target_MainHandAttack" })
+    check(text == "Out of range", "the game's own reason goes first: " .. text)
+end
 
 -- Answer keys.
 f.order = { { name = "Tav", current = false, health = { hp = 20, max = 30 } },
@@ -1002,6 +1237,26 @@ do
     relations.bandit = "enemies"
     local enemies = {}
     for _, who in ipairs(combatHost.enemies()) do enemies[#enemies + 1] = who.name end
+    -- The turn said by itself follows the same rule (review of #28): each acts in turn, read by the
+    -- real host and spoken by the reader.
+    local turns = fixture({ state = combatHost.state })
+    local lurker = fight.CombatState.Participants[#fight.CombatState.Participants]
+    local function turnOf(e)
+        e.TurnBased.IsActiveCombatTurn = true
+        local before = #turns.queued
+        turns.tick()
+        local state = combatHost.state()
+        e.TurnBased.IsActiveCombatTurn = nil
+        return turns.queued[before + 1], state
+    end
+    turns.tick()
+    local lurkerSaid, lurkerState = turnOf(lurker)
+    local goblinSaid = turnOf(entities.goblin)
+    local banditSaid = turnOf(entities.bandit)
+    lurker.Ambushing = nil
+    local foundSaid = turnOf(lurker)
+    lurker.PartyMember, lurker.Invisibility = {}, {}
+    local _, ourState = turnOf(lurker)
     _G.Shown = nil
     _G.Ext, _G.Nav, _G.WorldUI = saved.Ext, saved.Nav, nil
     check(#order == 6 and order[1].name == "late" and order[1].order == 1,
@@ -1013,6 +1268,12 @@ do
     check(enemy.tiefling == false, "with no tint the server's relation decides")
     check(enemy.bandit == false and enemy.late == false, "with neither yet, nobody is called an enemy for a team of their own")
     check(enemy.lurker == nil, "one the game hides and its overlay does not list is not in the order")
+    check(lurkerSaid == nil and #lurkerState.acting == 0 and not lurkerState.actingEnemy,
+        "nor is their turn said, or that an enemy acts: " .. tostring(lurkerSaid))
+    check(goblinSaid == "goblin's turn, enemy", "a sneaking one with a portrait in the overlay is: " .. tostring(goblinSaid))
+    check(banditSaid == "bandit's turn, enemy", "and one in plain sight the overlay leaves out: " .. tostring(banditSaid))
+    check(foundSaid == "lurker's turn", "once the game shows them, their turn is said: " .. tostring(foundSaid))
+    check(ourState.acting[1] == "lurker", "one of ours is never held back, invisible or not")
     check(table.concat(enemies, ",") == "bandit",
         "the enemies asked for reach are those the game shows, by the server's answer once it is there: " .. table.concat(enemies, ","))
 end
@@ -1100,6 +1361,14 @@ do
     check(h.pointPreviewMatches({ 10, 0, 0 }, "Zone_Thunderwave", true) == true, "a zone's target pulled in along the line matches")
     check(h.pointPreviewMatches({ 10, 0, 0 }, "Zone_Thunderwave") == false, "but not for a point aimed at")
     check(h.pointPreviewMatches({ 0, 0, 10 }, "Zone_Thunderwave", true) == false, "nor another way from the caster")
+    -- A jump is no zone: a preview for a point 3 m out on the line from the caster is not one for
+    -- the cursor 8 m out on it, nor one for the floor for the same spot 5 m up; within the game's
+    -- high ground it is the same point (blindadventurer, review of #6, 2026-12-19).
+    preview.Spell, preview.Target = { Prototype = "Projectile_Jump" }, { Position = { 3, 0, 0 } }
+    check(h.pointPreviewMatches({ 8, 0, 0 }, "Projectile_Jump", false) == false, "a jump's preview 3 m out is not the cursor's 8 m out")
+    preview.Target = { Position = { 4, 0, 0.3 } }
+    check(h.pointPreviewMatches({ 4, 5, 0.3 }, "Projectile_Jump") == false, "nor the floor's for the spot 5 m up")
+    check(h.pointPreviewMatches({ 4, 1, 0.3 }, "Projectile_Jump") == true, "a metre up is the same point")
     preview.Target = { Target = imp }
     preview.Spell = { Prototype = "Projectile_FireBolt" }
     -- The preview says what the cursor shows: the hit chance only while the game shows it, no
@@ -1858,6 +2127,85 @@ do
         and r.last() == "Scroll of Revivify at the cursor", "Enter uses it there: " .. r.last())
     r.armed = nil; tg = nil; r.clock = r.clock + 2; r.tick()
     check(not r.combat.aimsAtGround(), "the step ends with the action")
+end
+
+-- A shared turn as the portraits show it (2026-12-18): the selected one, who acts now, and the
+-- hourglass on one that has ended while its ending can still be taken back. R names the others
+-- who can act with what each has left, after the selected character.
+do
+    local function vm(props) return { GetProperty = function(_, key) return props[key] end } end
+    local function widget(name, context, data)
+        return { Type = "ls::UIWidget", GetProperty = function(_, key)
+            return ({ Name = name, ContextName = context, DataContext = data })[key] end }
+    end
+    local fight = { CombatState = { Participants = {} } }
+    local entities = {}
+    local function fighter(id)
+        local e = { Uuid = { EntityUuid = id }, TurnBased = { CombatTeam = "1", IsActiveCombatTurn = id ~= "imp" }, PartyMember = id ~= "imp" and {} or nil,
+            Health = { Hp = 10, MaxHp = 10 }, CombatParticipant = { CombatHandle = fight, Flags = "CanFight", InitiativeRoll = 10 } }
+        entities[id] = e; fight.CombatState.Participants[#fight.CombatState.Participants + 1] = e
+        return e
+    end
+    fighter("tav"); fighter("gale"); fighter("wyll"); fighter("karlach"); fighter("imp")
+    local function inTurn(id, current, ended, canAct)
+        return vm({ EntityUUID = id, Name = id, IsCurrentTurn = current, CanAct = canAct, PlayerCharacterProperties = vm({ EndTurnRequested = ended }) })
+    end
+    local uiData = { CurrentPartyCharactersInTurn = { inTurn("tav", true, false, true), inTurn("gale", false, true, true), inTurn("wyll", false, true, false),
+        inTurn("karlach", false, true, nil) } }
+    local function pick(id, current, ended)
+        return vm({ EntityUUID = id, Name = id, IsCurrentTurn = current, StatusEffects = {},
+            PlayerCharacterProperties = vm({ EndTurnRequested = ended }) })
+    end
+    local playerProps = { SelectedCharacter = pick("tav", true, false), UIData = vm(uiData) }
+    local player = vm(playerProps)
+    local children = { widget("HotBar", "HotBar", vm({ CurrentPlayer = player })) }
+    local root = { Type = "Canvas", VisualChildrenCount = #children, VisualChild = function(_, i) return children[i] end }
+    local saved = { Ext = _G.Ext, Nav = _G.Nav }
+    _G.Ext = { UI = { GetRoot = function() return root end }, Entity = { Get = function(uuid) return entities[uuid] end },
+        StaticData = { GetAll = function() return {} end } }
+    _G.Nav = { nameOf = function(e) return e.Uuid.EntityUuid end }
+    local h = module("a11y-combat-host").new()
+    local state, order, shared = h.state(), h.order(), h.turnShared()
+    -- The selected one under its hourglass: the state says so.
+    playerProps.SelectedCharacter = pick("gale", false, true)
+    local galeState = h.state()
+    playerProps.SelectedCharacter = pick("tav", true, false)
+    _G.Ext, _G.Nav = saved.Ext, saved.Nav
+    check(#shared == 4 and shared[2].resources and table.concat(state.acting, ",") == "tav" and not state.actor.ended,
+        "the turn's party list is kept whole with what each has left for R, and only those still acting are named in the turn")
+    check(galeState.actor.ended and galeState.actor.undo, "a selected one that has ended carries the hourglass and its take-back")
+    local by = {}
+    for _, who in ipairs(order) do by[who.name] = who end
+    check(by.tav.selected and by.tav.current and not by.tav.ended, "the selected one is marked, and acts now")
+    check(not by.gale.selected and not by.gale.current and by.gale.ended and by.gale.undo,
+        "one that has ended is not acting now, though its turn flag stays set, and its ending can be taken back")
+    check(by.wyll.ended and not by.wyll.undo, "one that cannot act has no ending to take back")
+    check(by.karlach.ended and not by.karlach.undo, "an unread CanAct offers nothing to take back")
+    check(not by.imp.current and not by.imp.ended and not by.imp.selected, "an enemy carries none of it")
+
+    local g, shared
+    g = fixture({ turnShared = function() return shared end })
+    g.state.inCombat = true; g.state.acting = { "Tav", "Lae'zel" }; g.state.myTurn = true
+    g.state.actor = { id = "tav", name = "Tav", health = { hp = 20, max = 30 } }
+    shared = {
+        { id = "tav", name = "Tav", current = true, resources = g.state.resources },
+        { id = "lz", name = "Lae'zel", current = true, resources = { bonus = 1, movement = 4 } },
+        { id = "gale", name = "Gale", ended = true, undo = true, resources = {} } }
+    g.order = { { name = "Tav", selected = true, current = true }, { name = "Gale", ended = true, undo = true }, { name = "Imp", enemy = true } }
+    g.tick(); g.tick()
+    g.combat.action("combatStatus")
+    check(g.last() == "Tav, 20 of 30 health, action, bonus action, reaction, 9 m movement. Lae'zel: bonus action, 4 m movement. Gale: turn ended, can be taken back",
+        "R says the selected character first, then the others in the turn: " .. g.last())
+    -- One down in the turn only rolls its death saves.
+    shared[2].health = { hp = 0, max = 20 }
+    g.combat.action("combatStatus")
+    check(g.last():find("Lae'zel: down", 1, true) and not g.last():find("Lae'zel: bonus", 1, true),
+        "R says a downed member as down, not with its resources: " .. g.last())
+    shared[2].health = nil
+    g.combat.action("combatOrder")
+    check(g.last() == "Tav, selected, acting now; Gale turn ended, can be taken back; Imp enemy", "the order names the marks: " .. g.last())
+    g.state.actor = { id = "gale", name = "Gale", ended = true, undo = true }; g.tick(1); g.tick(1)
+    check(g.last() == "Gale, turn ended, can be taken back", "one picked under its hourglass is said so: " .. g.last())
 end
 
 print("Combat: " .. checks .. " announcement, aiming, movement, answer and binding checks passed")

@@ -423,6 +423,21 @@ local rebukeEntry = entry(snapshot, snapshot.focusKey)
 check(rebukeEntry.label == "Hellish Rebuke" and rebukeEntry.value == "on, ask first"
     and rebukeEntry.reason == "tr:h8189a676g99feg436fgb9e6g7500c6690fb6: Reaction, Spell Slot, level 1",
     "a reaction row says its switches and its price: " .. tostring(rebukeEntry.value) .. " / " .. tostring(rebukeEntry.reason))
+-- A warlock's slot comes with the game's unfilled template for a name.
+do
+    local static = Ext.StaticData
+    Ext.StaticData = { GetAll = function() return { "a", "w" } end, Get = function(id)
+        return { Name = id == "w" and "WarlockSpellSlot" or "ActionPoint", DisplayName = { Handle = { Handle = id == "w" and "Warlock Spell Slot" or "Action" } } } end }
+    slot.props.Name, slot.props.TypeId, slot.props.Level = "Level [1] [2]", "WarlockSpellSlot", 2
+    local shown = assert(Host.snapshot())
+    check(entry(shown, shown.focusKey).reason == "tr:h8189a676g99feg436fgb9e6g7500c6690fb6: Reaction, tr:Warlock Spell Slot, level 2",
+        "a slot named by a template is named by its resource: " .. tostring(entry(shown, shown.focusKey).reason))
+    slot.props.TypeId = "Unheard"
+    shown = assert(Host.snapshot())
+    check(not tostring(entry(shown, shown.focusKey).reason):find("[", 1, true), "and one nobody knows is left out, never said with its gaps")
+    slot.props.Name, slot.props.TypeId, slot.props.Level = "Spell Slot", nil, 1
+    Ext.StaticData = static
+end
 tick()
 check(has(last(), "Hellish Rebuke") and has(last(), "ask first") and has(last(), "Spell Slot, level 1")
     and not has(last(), "Cost:,"), "the reaction is said whole: " .. last())

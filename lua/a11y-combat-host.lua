@@ -192,6 +192,10 @@ function M.new()
         end
         return order, sides
     end
+    -- Whether a combatant is named in the fight, in the order and as their turn comes: the game's
+    -- overlay decides who is in the order it shows (order, from overlay()); one it leaves out only
+    -- if the game shows them in the world.
+    local function named(e, order) return order[uuidOf(e) or ""] ~= nil or shown(e) end
     local function active(e) return soft(function() return e.TurnBased.IsActiveCombatTurn end) == true end
     -- Enemy or not, by the game's portrait tint when the turn order shows the creature. A combat
     -- team of its own is not hostility: the grove's tieflings, Zevlor and Wyll fight beside the
@@ -232,11 +236,33 @@ function M.new()
     function h.turnSides() return (select(2, overlay())) end
     local function entityName(e) return _G.Nav.nameOf(e) or h.translate("CombatSomeone", "someone") end
 
+    -- The party members sharing the turn, as the game's own recap over the End Turn button lists
+    -- them (HotBar.xaml EndTurnRecap): one that has ended carries the hourglass
+    -- (PlayerCharacterProperties.EndTurnRequested), and its Cancel End Turn button stands while
+    -- it could still act (CanAct; an unread CanAct offers nothing to take back). Once the last one
+    -- ends the turn passes and the list is empty. withResources: what each has left, read only
+    -- when R asks (h.turnShared), not on every poll.
+    local function sharing(player, withResources)
+        local out = {}
+        for _, cvm in ipairs(list(prop(player, "UIData"), "CurrentPartyCharactersInTurn")) do
+            local e, id = entityOf(cvm)
+            local ended = prop(prop(cvm, "PlayerCharacterProperties"), "EndTurnRequested") == true
+            out[#out + 1] = { id = id, entity = e, name = nameOf(cvm, e), current = prop(cvm, "IsCurrentTurn") == true,
+                ended = ended, undo = ended and prop(cvm, "CanAct") == true, health = e and health(e),
+                resources = withResources and e and resourcesOf(e) or nil }
+        end
+        return out
+    end
+    -- The turn's party list with what each has left, for R.
+    function h.turnShared()
+        local player = selected()
+        return player and sharing(player, true) or {}
+    end
+
     -- nil while the HUD is hidden (game menu, map): a fight does not end because a menu opened.
     -- Whose turn it is as the HUD shows it (live 2026-11-20): UIData.CurrentPartyCharactersInTurn
-    -- lists the party members sharing the turn, and each one's IsCurrentTurn turns false once it
-    -- has ended its turn (TurnBased.IsActiveCombatTurn stays true then). Enemies come from
-    -- TurnBased.
+    -- lists the party members sharing the turn (sharing, above), and each one's IsCurrentTurn
+    -- turns false once it has ended its turn. Enemies come from TurnBased.
     function h.state()
         local player, vm, entity, uuid = selected()
         if not player then return nil end
@@ -260,25 +286,24 @@ function M.new()
         local requested = prop(pcp, "EndTurnRequested")
         if requested == nil then requested = prop(player, "EndTurnRequested") end
         if type(requested) == "boolean" then s.endTurnRequested = requested end
-        local inTurn = list(prop(player, "UIData"), "CurrentPartyCharactersInTurn")
+        local inTurn = sharing(player)
         -- One of them at 0 is down (dying or knocked out) and only rolls its death saves; it is
         -- marked, so the turn does not sound as if it could act (2026-12-05: Gale named among
         -- those acting for four rounds while she lay dying).
-        for _, cvm in ipairs(inTurn) do
-            if prop(cvm, "IsCurrentTurn") == true then
-                local e = entityOf(cvm)
-                local name = nameOf(cvm, e)
-                s.acting[#s.acting + 1] = name
-                local hp = e and health(e)
-                if hp and hp.hp and hp.hp <= 0 then s.downed = s.downed or {}; s.downed[name] = true end
+        for _, one in ipairs(inTurn) do
+            if one.current then
+                s.acting[#s.acting + 1] = one.name
+                local hp = one.health
+                if hp and hp.hp and hp.hp <= 0 then s.downed = s.downed or {}; s.downed[one.name] = true end
             end
+            if one.id and one.id == uuid then s.actor.ended, s.actor.undo = one.ended, one.undo end
         end
         s.partyTurn = #inTurn > 0
         s.myTurn = s.partyTurn and prop(vm, "IsCurrentTurn") == true
         if not s.partyTurn then
-            local _, sides = overlay()
+            local order, sides = overlay()
             for _, e in ipairs(fighters) do
-                if active(e) then
+                if active(e) and named(e, order) then
                     s.acting[#s.acting + 1] = entityName(e)
                     if isEnemy(e, sides) then s.actingEnemy = true end
                     -- One of ours acts, but the HUD's list of the party in turn is still empty:
@@ -292,18 +317,26 @@ function M.new()
 
     function h.order()
         local out = {}
-        local _, _, me = selected()
+        local player, _, me, myId = selected()
         local fighters = me and roster(me)
         if not fighters then return out end
         local order, sides = overlay()
+        -- One of ours in the turn is marked as its portrait is: big while it acts, under the
+        -- hourglass once it has ended (TurnBased.IsActiveCombatTurn stays true then, and the row
+        -- said "acting now" for one that was done).
+        local turn = {}
+        for _, one in ipairs(sharing(player)) do if one.id then turn[one.id] = one end end
         for _, e in ipairs(fighters) do
-            -- The game's overlay decides who is in the order it shows; one it leaves out is named
-            -- only if the game shows them in the world.
+            if not named(e, order) then goto continue end
             local place = order[uuidOf(e) or ""]
-            if not place and not shown(e) then goto continue end
             local initiative = tonumber(soft(function() return e.CombatParticipant.InitiativeRoll end)) or 0
+            local id = uuidOf(e) or ""
+            local one = turn[id]
+            local current = active(e)
+            if one then current = one.current end
             out[#out + 1] = { name = entityName(e), order = place, initiative = initiative,
-                current = active(e), health = health(e), enemy = isEnemy(e, sides), entity = e }
+                current = current, selected = myId ~= nil and id == myId, ended = one and one.ended or nil,
+                undo = one and one.undo or nil, health = health(e), enemy = isEnemy(e, sides), entity = e }
             ::continue::
         end
         -- The overlay's order when it has one, otherwise initiative, highest first.
@@ -944,21 +977,34 @@ function M.new()
     -- task's kind, target position and {calculated, distance}.
     local WALK_NEAR = 1.0
     -- Whether the game's preview is the readied spell at a point (a ground-only action aimed
-    -- where the cursor rests): a Spell task for it whose target lies within WALK_NEAR. zone: a
-    -- cone or square aimed at a creature's place, whose target the game pulls in along the line
-    -- from the caster, counts that way too (zoneTurn).
+    -- where the cursor rests): a Spell task for it whose target lies within WALK_NEAR, and no
+    -- more than POINT_RISE above or below it. zone: a cone or square aimed at a creature's place,
+    -- whose target the game pulls in along the line from the caster, counts that way too
+    -- (zoneTurn); only a cone or a square is to pass it, since any point on that line would
+    -- count. A second value says why not, for the trace; a third is where the preview's target
+    -- stands, to tell a preview that has not moved since the aim (a11y-combat, c.pointAim.was).
+    -- POINT_RISE is the game's high ground (HighGroundThreshold, 2.3 m), the height the cursor's
+    -- up and down tone and the field's groups (a11y-world-field CLIMB) take as another level: a
+    -- preview for the floor counted for the same spot 5 m up, and Enter refused a jump there
+    -- the game allows (blindadventurer, review of #6, 2026-12-19). A pulled-in zone target lies
+    -- elsewhere on the ground, so its height is not compared.
+    local POINT_RISE = 2.3
     function h.pointPreviewMatches(point, spell, zone)
         local _, _, me = selected()
         local controller = me and soft(function() return me.ClientCharacter.InputController end)
         if not controller or type(point) ~= "table" then return nil end
         local task = soft(function() return controller.PreviewTask end)
-        if not task then return false end
-        if soft(function() return tostring(task.TaskType) end) ~= "Spell" then return false end
-        if sameSpell(soft(function() return task.Spell.Prototype end), spell) ~= true then return false end
+        if not task then return false, "no preview task" end
+        local kind = soft(function() return tostring(task.TaskType) end)
+        if kind ~= "Spell" then return false, "preview task " .. tostring(kind) end
+        local previewed = soft(function() return task.Spell.Prototype end)
+        if sameSpell(previewed, spell) ~= true then return false, "previews " .. tostring(previewed) end
         local at = soft(function() local p = task.Target.Position; return { p[1], p[2], p[3] } end)
-        if at == nil then return false end
-        if math.sqrt((at[1] - point[1]) ^ 2 + (at[3] - point[3]) ^ 2) <= WALK_NEAR then return true end
-        return zone == true and zoneTurn(_G.Nav.positionOf(me), at, point) ~= nil
+        if at == nil then return false, "preview target has no position" end
+        local level = not (tonumber(at[2]) and tonumber(point[2])) or math.abs(at[2] - point[2]) <= POINT_RISE
+        if level and math.sqrt((at[1] - point[1]) ^ 2 + (at[3] - point[3]) ^ 2) <= WALK_NEAR then return true, nil, at end
+        if zone == true and zoneTurn(_G.Nav.positionOf(me), at, point) ~= nil then return true, nil, at end
+        return false, string.format("preview target at %.1f/%.1f/%.1f", at[1], at[2], at[3]), at
     end
     function h.walkPreviewMatches(point)
         local _, _, me = selected()
@@ -1076,6 +1122,13 @@ function M.new()
         end
         local p = { task = task ~= nil, canExecute = prop(task, "CanExecute"), lethal = prop(task, "LethalOutcome") == true,
             aoo = prop(task, "AoOWarning") == true, info = info }
+        -- Which action the game refuses, for the reason it does not name (h.lacking).
+        if p.canExecute == false and #info == 0 then
+            p.spell = soft(function()
+                local spell = select(3, selected()).ClientCharacter.InputController.PreviewTask.Spell.Prototype
+                return spell and tostring(spell) ~= "" and tostring(spell) or nil
+            end)
+        end
         if prop(hit, "ShowDescription") == true then
             p.hit = tonumber(prop(hit, "TotalHitChance"))
             p.advantages, p.disadvantages = strings(hit, "Advantages"), strings(hit, "Disadvantages")
@@ -1083,6 +1136,12 @@ function M.new()
             p.modifiers = strings(hit, "Modifiers")
         end
         return p
+    end
+
+    -- What the selected character lacks for an action, said ("needs action"), or nil (a11y-reasons).
+    function h.lacking(spell)
+        local _, _, me = selected()
+        return spell and me and _G.Reasons and _G.Reasons.needs(me, spell, h.format) or nil
     end
 
     -- The hover override. The game rebuilds the hover from the physical pointer in the

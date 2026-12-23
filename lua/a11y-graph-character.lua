@@ -166,31 +166,8 @@ local PAD_REPLACE = { outSpell = "OutSpellReplacement", inSpell = "InSpellReplac
 function M.new(host)
     local guardian, abilities, completion
     local read, text, walk, class = host.read, host.text, host.walk, host.class
-    -- A context string (ls.VMContextTransString, a feature's NameCTS) keeps its words on Text
-    -- with gaps the game fills as it draws them: "Zauberplätze der Stufe [4] freigeschaltet",
-    -- drawn "Stufe 1". The binary names the gaps "[%i]" and the values Params, a collection of
-    -- ls.VMContextTransStringParam; gap n is the nth, its words on Text (logged in game
-    -- 2026-12-12: four parameters, the fourth "1"). A gap it cannot fill stays as it is.
-    local function fillGaps(value, words)
-        if not words:find("%[%d+%]") then return words end
-        local params = read(value, "Params")
-        return (words:gsub("%[(%d+)%]", function(n)
-            local okItem, param = pcall(function() return params[tonumber(n)] end)
-            return okItem and param and text(read(param, "Text")) or nil
-        end))
-    end
-    local function display(value)
-        local s = text(value)
-        if s then return s end
-        if type(value) == "userdata" or type(value) == "table" then
-            local ok, str = pcall(read, value, "Str")
-            if ok and text(str) then return text(str) end
-            -- A translated string object (a feature's NameCTS) keeps its words on Text.
-            local okText, words = pcall(read, value, "Text")
-            words = okText and text(words)
-            if words then return fillGaps(value, words) end
-        end
-    end
+    -- A game string object as the game draws it, gaps filled (a11y-graph-host contextText).
+    local display = host.contextText
     local function words(object, wanted)
         local out = {}
         walk(object, function(child)
@@ -659,10 +636,46 @@ function M.new(host)
         return padSnapshot(root, model, (PAD_SCREENS[rootName] or "CharacterCreation") .. "/" .. tabKey .. "/" .. subpage
             .. (picker and "/picker" or ""), picker and picker.title or table.concat(parts, ", "), rows)
     end
+    local function inspectMirror(root)
+        local close, panel
+        walk(root, function(object, _, parent)
+            if read(object, "Name") == "appearancePanel" then
+                panel = object
+                return true
+            end
+            if class(object) == "ls.LSButton" and parent and read(parent, "Name") == "widgetBase" then
+                -- CharacterChangeAppearance.xaml puts its unnamed X directly in widgetBase.
+                -- Confirm is inside its own StackPanel.
+                close = close == nil and object or false
+                return true
+            end
+        end, 4096, 48)
+        if not close then return nil, "magic mirror close button unavailable" end
+
+        local pickerConfirm
+        local confirmLabel = text("h5ec59419gbcbag4572gbf24g259ad7f261f2")
+        if panel and confirmLabel then
+            walk(panel, function(object)
+                if class(object) == "ls.LSToggleButton" and words(object)[1] == confirmLabel then
+                    pickerConfirm = object
+                    return true
+                end
+            end, 8000, 64)
+        end
+        local control = pickerConfirm or close
+        local key = pickerConfirm and "button/PickerConfirm" or "button/Close"
+        local label = pickerConfirm and confirmLabel or host.translate(ACTION_LABELS.CloseLevelUpButton, "Close")
+        local screen = pickerConfirm and "CharacterChangeAppearance/picker" or "CharacterChangeAppearance"
+        return { key = screen, context = screen .. ":" .. tostring(root), back = key,
+            entries = { { key = key, label = label, activate = true, stop = "actions" } } },
+            { [key] = { control = control } }
+    end
     local function inspect(widget)
         local root, model = widget.object, read(widget.object, "DataContext")
         -- A controller twin shares the keyboard page's ContextName; only its x:Name tells it apart.
-        if M.CONTROLLER[tostring(read(root, "Name") or "")] then return padInspect(widget) end
+        local rootName = tostring(read(root, "Name") or "")
+        if M.CONTROLLER[rootName] then return padInspect(widget) end
+        if rootName == "CharacterChangeAppearance" then return inspectMirror(root) end
         -- CharacterLevelUp_c shares the ContextName; the keyboard page has x:Name CharacterLevelUp.
         local levelUp = widget.name == "CharacterLevelUp" and read(root, "Name") == "CharacterLevelUp"
         if widget.name ~= "CharacterCreation" and not levelUp then return nil, "character creation controller template" end

@@ -81,6 +81,10 @@ Main menu: Tab moves between the main buttons, the Larian account panel and the 
 Text fields (the character's name, a save's name, the key you press while rebinding in the
 game's own key settings) take all keys. Type normally; Tab leaves the field.
 
+Changing a key in the game's own key settings: Enter on the key, press the new key or
+combination and let go. The new key is said with Apply, Clear and Cancel: Enter on Apply takes
+it, Escape cancels.
+
 ## Reading tooltips
 
 Space on almost anything opens its tooltip as a small page you can read line by line.
@@ -275,8 +279,12 @@ other side's turns and every line of the combat log are read by themselves.
 
 Questions you can ask:
 
-- R: your character's status: health, action, bonus action, reaction, movement.
-- Shift+R: turn order (in a fight).
+- R: your character's status: health, action, bonus action, reaction, movement. When several
+  of your characters share a turn, the others follow with what each has left, or "turn ended"
+  ("turn ended, can be taken back" while the game still offers that).
+- Shift+R: turn order (in a fight). It marks the selected character, who is acting now, and
+  one of yours whose turn has ended while that can still be taken back: select that character
+  and press Space, the game's own key.
 - U: who is around, in groups: how many, whether the party is together, and where each group
   stands (in a fight or out of one). Shift+U: the same as a list, one line each.
 - L and Shift+L: combat log, one line older or newer.
@@ -318,14 +326,15 @@ Moving and attacking:
   this turn allows, and the rest of the way is kept for the next turns.
 - I on an enemy with nothing readied: attack it with the main weapon.
 - I on an object that can be broken, with nothing readied, in a fight or out of one: attack it once.
-- Space: end turn (the game's own key).
+- Space: end turn (the game's own key); on a character whose turn has ended, take the ending
+  back.
 
 Reaction prompts (for example "use Shield?") open as a screen: arrows to choose, Enter to
 confirm or decline.
 
 ## Game keys you will still use
 
-- Space: end turn in a fight.
+- Space: end turn in a fight, or take an ended turn back.
 - F1 to F4, [ and ]: switch party members. The mod says who you now control.
 - Escape: the game menu.
 - Ctrl+M: the map; travel to a waypoint from it.
@@ -377,6 +386,14 @@ On menus and game screens:
 - LT + RT together: name the keys that matter here, as Ctrl+F1 does. B + LT + RT:
   name every B and Back chord.
 - Back + Y: the game's own Back.
+- The party line (LT): d-pad up and down walk the characters, summons and familiars among
+  them. Left and right walk the character's row: its resources and spell slots, then its
+  effects with turns left (Back reads an effect's text). Anywhere on a character's row the
+  page's buttons act on that character, as they act on the portrait a sighted player points
+  at: A takes control of it, X chooses it for grouping (a summon: links it), Y splits it off
+  (with characters chosen: confirms the grouping), the right bumper starts its level up,
+  the left stick pressed opens its reactions. Held X and Y and the right stick's card work on
+  the character the game's own cursor is on.
 
 In the world, out of a fight the left stick walks your character. In a fight, on your turn,
 the left stick moves the game's ground selector (the mod says the path and movement left) and

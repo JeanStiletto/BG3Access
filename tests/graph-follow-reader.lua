@@ -265,6 +265,62 @@ do
     host.perform = performed
 end
 
+-- The party line (padBrowse with padPoint and padRows): up and down walk the characters, left
+-- and right one character's row (entry.row, a kernel row). The game's cursor stays where it is; A on a row of another character is
+-- the layer's and runs the game's select with that character (its portrait's "use"), A on the
+-- game's own character stays the game's. Nothing is pressed for the game.
+do
+    pad.taps = {}
+    local performed, uses, refuse = host.perform, {}, false
+    host.perform = function(_, key, action, button)
+        uses[#uses + 1] = key .. " " .. action .. " " .. tostring(button)
+        return not refuse
+    end
+    local line = Nav.new(host, K, T, P)
+    local function partyScreen(focusKey)
+        return { key = "Party", context = "party", follow = true, focusKey = focusKey, title = "Party",
+            padBrowse = "party", padPoint = true, padRows = true, padUseButtons = { "A", "X", "RIGHTSHOULDER" }, entries = {
+                { key = "m/gale", label = "Gale", stop = "party", pointKey = "m/gale", row = "m/gale" },
+                { key = "r/gale/1", label = "Action", stop = "party", pointKey = "m/gale", row = "m/gale" },
+                { key = "s/gale/1", label = "Bless", stop = "party", pointKey = "m/gale", row = "m/gale" },
+                { key = "m/cat", label = "Cat, summon", stop = "party", pointKey = "m/cat", row = "m/cat" },
+                { key = "m/wyll", label = "Wyll", stop = "party", pointKey = "m/wyll", row = "m/wyll" },
+                { key = "s/wyll/1", label = "Poisoned", stop = "party", pointKey = "m/wyll", row = "m/wyll" },
+            } }
+    end
+    current = partyScreen("m/gale")
+    now = now + 100; line.tick()
+    check(pad.published.chords[DOWN] and pad.published.chords[RIGHT] and not pad.published.chords[A],
+        "the party line claims the d-pad, not A")
+    press(RIGHT); now = now + 100; line.tick()
+    check(line.status().focus == "r/gale/1" and has(last(), "Action") and not pad.published.chords[A],
+        "right walks the game's own character's row: said, A stays the game's")
+    press(RIGHT); now = now + 100; line.tick()
+    check(line.status().focus == "s/gale/1" and has(last(), "Bless"), "then its effects")
+    press(DOWN); now = now + 100; line.tick()
+    check(line.status().focus == "m/cat" and pad.published.chords[A], "down goes to the next character, the summon too; A is the layer's")
+    press(A); now = now + 100; line.tick()
+    check(uses[#uses] == "m/cat use A" and #pad.taps == 0, "A runs that character's select, nothing pressed for the game")
+    local X, RB = P.padChord("X"), P.padChord("RIGHTSHOULDER")
+    check(pad.published.chords[X] and pad.published.chords[RB] and not pad.published.chords[B],
+        "the screen's other buttons are the layer's there too, B stays the game's")
+    press(X); now = now + 100; line.tick()
+    check(uses[#uses] == "m/cat use X", "X runs that character's own action, its button named")
+    press(DOWN); press(RIGHT); now = now + 100; line.tick()
+    check(line.status().focus == "s/wyll/1" and pad.published.chords[A], "an effect beside another character: A is still the layer's")
+    refuse = true
+    press(A); now = now + 100; line.tick()
+    check(uses[#uses] == "m/wyll use A" and has(last(), "unavailable"), "an effect's A selects its character; refused, it says so: " .. last())
+    press(UP); now = now + 100; line.tick()
+    check(line.status().focus == "m/cat", "up from an effect goes to the character above, not into its row")
+    current = partyScreen("m/wyll"); now = now + 100; line.tick()
+    check(line.status().focus == "m/wyll" and not pad.published.chords[A] and not pad.published.chords[P.padChord("X")],
+        "the game's cursor moved by something else takes the cursor along, and the buttons back")
+    check(#pad.taps == 0, "no press was ever sent to the game")
+    line.stop()
+    host.perform = performed
+end
+
 -- Without the pad keys (an older extender) nothing is published at all.
 local plain = Nav.new(host, K, T)
 pad.published = nil

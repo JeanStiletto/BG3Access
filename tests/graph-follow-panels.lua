@@ -11,6 +11,7 @@ TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
 LootGraph = assert(loadfile(root .. "/lua/a11y-graph-loot.lua"))()
 InventoryGraph = assert(loadfile(root .. "/lua/a11y-graph-inventory.lua"))()
 PanelsGraph = assert(loadfile(root .. "/lua/a11y-graph-panels.lua"))()
+CombatGraph = assert(loadfile(root .. "/lua/a11y-graph-combat.lua"))()
 local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
 local Nav = assert(loadfile(root .. "/lua/a11y-graph-nav.lua"))()
 local checks, serial = 0, 0
@@ -328,17 +329,59 @@ Ext.Entity = { Get = function(uuid) return uuid == "gale-uuid" and { name = "Gal
 local lae = member("Lae'zel", 0, 15, { DownedInfo = node("ls.Downed", { Active = true }),
     StatusEffects = { node("ls.VMStatus", { Name = "Downed" }) } })
 local cat = member("Summoned Cat", 2, 2, { CharacterType = "Summon" })
+-- Every other character's resources are its own (Stats.ActionResources, the resources themselves).
+cat.props.Stats.props.ActionResources = { node("ls.VMActionResource", { Name = "Action", Value = 0, MaxValue = 1 }) }
 -- Its effects come after its health, as the portrait shows their icons (StatusEffects).
 local wyll = member("Wyll", 9, 12, { ConcentrationSpell = node("ls.Spell", { Name = "Hex" }),
-    StatusEffects = { node("ls.VMStatus", { Name = "Bless" }), node("ls.VMStatus", { Name = "Poisoned" }) } })
+    -- A status's text is a context string: words with gaps the game fills from its Params.
+    StatusEffects = { node("ls.VMStatus", { Name = "Bless", Duration = 3, Description = node("ls.VMContextTransString",
+            { Text = "Adds [1] to attack rolls.", Params = { node("ls.VMContextTransStringParam", { Text = "1d4" }) } }) }),
+        -- Values the interface leaves empty (Armour of Agathys's damage, 2026-12-21): filled from
+        -- the status's stats entry; one that cannot be worded is drawn as nothing.
+        node("ls.VMStatus", { Name = "Poisoned", Duration = 0, StatusId = "TEST_AGATHYS", Description = node("ls.VMContextTransString",
+            { Text = "The attacker takes [1], and this ends[2].", Params = {
+                node("ls.VMContextTransStringParam", { Text = "", Type = "Damage" }),
+                node("ls.VMContextTransStringParam", { Text = "" }) } }) }) } })
+Ext.Stats = { Get = function(id) return id == "TEST_AGATHYS" and { DescriptionParams = "DealDamage(10,Cold);LevelMapValue(X)" } or nil end }
+Pad.paramWord = function(p) return p == "DealDamage(10,Cold)" and "10 cold damage" or nil end
 local function core(who) return node("ls.LSEntityObject", { Name = "CharacterCore", DataContext = who }) end
 local galeCore, laeCore, catCore, wyllCore = core(gale), core(lae), core(cat), core(wyll)
-local lineModel = node("ls.DCPartyLine", { CurrentPlayer = node("ls.Player", { SelectedCharacter = gale }),
+-- The resource bar of the one in control, as the keyboard's action bar reads it.
+local uiData = node("ls.UIData", { ActionResourcesCostPreview = {
+    node("ls.VMActionResourceCostPreview", { ActionResource = node("ls.VMActionResource", { Name = "Action", Value = 1, MaxValue = 1 }) }),
+    node("ls.VMActionResourceCostPreview", { ActionResource = node("ls.VMActionResource", { TypeId = "SpellSlot", Level = 1, Value = 2, MaxValue = 3 }) }) } })
+-- A's command on the party line (ButtonSelect): the game takes the character it is given.
+local selected = {}
+local selectCommand = { Execute = function(_, who) selected[#selected + 1] = who end }
+local partyRan = {}
+-- A game collection: counted and indexed by number, and raises on a name, as the game's does
+-- (2026-12-21: reading its Type took the line down).
+local function collection(items)
+    return setmetatable(items, { __index = function(_, k)
+        if type(k) ~= "number" then error("bad argument #2 to '__index' (number expected, got string)") end
+    end })
+end
+-- As the game's: an object or nothing, a string raises.
+local function partyCommand(name) return { Execute = function(_, who)
+    if type(who) == "string" then error("Param 2: expected a light C++ object, got string") end
+    partyRan[#partyRan + 1] = { name, who }
+end } end
+function Ext.Graph.RunCustomEvent(owner, name)
+    if not owner.props.CustomEvent then return false end
+    partyRan[#partyRan + 1] = { "event", name }
+    return true
+end
+local lineModel = node("ls.DCPartyLine", { HideCharacterSelectCommand = selectCommand,
+    CharacterToGroupSelectionCommand = partyCommand("group"), LinkFollowerCommand = partyCommand("link"),
+    SeparateCharacterCommand = partyCommand("split"), UnlinkFollowerCommand = partyCommand("unlink"),
+    GroupCharactersCommand = partyCommand("confirm"), StartLevelUp = partyCommand("levelUp"),
+    CustomEvent = partyCommand("event"), CurrentPlayer = node("ls.Player", { SelectedCharacter = gale, UIData = uiData }),
     Data = node("ls.Data", { Players = { node("ls.Owner", { PartyGroups = {
         node("ls.VMCharacterGroup", { Characters = { gale, lae } }), node("ls.VMCharacterGroup", { Characters = { wyll } }) } }) } }) })
 local resting = node("ls.UIWidget", { Name = "PartyLine_c", ContextName = "PartyLine", DataContext = lineModel },
     { node("ls.LSEntityObject", { Name = "CharacterCore", DataContext = gale }) })
 local activeLine = node("ls.UIWidget", { Name = "PartyLineActive_c", ContextName = "PartyLine", DataContext = lineModel }, {
+    node("Grid", { Name = "PlayerPortraitsRoot", Tag = true }),
     node("ScrollViewer", { Name = "PartyLineHolder" }, { galeCore, laeCore, catCore, wyllCore }),
     node("ls.LSWrapPanel", { Name = "ButtonHintsLeft" }, { prompt("ButtonSelect", "Select", "UIAccept"),
         prompt("GroupingButton", "Group", "GroupingSelect"),
@@ -351,21 +394,163 @@ canvas.children = { hotbar, resting, activeLine }
 none, reason = Host.snapshot()
 check(none == nil, "an open party line with no portrait under the cursor is not claimed: " .. tostring(reason))
 activeLine.props.FocusedElement = galeCore
-snapshot = assert(Host.snapshot())
+do local s, why = Host.snapshot(); snapshot = assert(s, tostring(why)) end
 check(snapshot.follow and snapshot.key == "PartyLine" and snapshot.title == "Party", "the open party line is followed")
-check(snapshot.focusKey == find(snapshot, "Gale, 14 of 14 health").key and find(snapshot, "Gale, 14 of 14 health").selected,
-    "the cursor is the portrait the game focuses, and the one in control is selected")
+local galeRow = find(snapshot, "linked group 1, Gale, 14 of 14 health")
+check(galeRow and snapshot.focusKey == galeRow.key and galeRow.selected,
+    "the cursor is the portrait the game focuses, and the one in control is selected; a linked group is named on its first")
 check(find(snapshot, "Lae'zel, Downed") and find(snapshot, "Summoned Cat, 2 of 2 health, summon")
-    and find(snapshot, "Wyll, 9 of 12 health, Bless, Poisoned, concentration, Hex"), "each portrait says its state")
-check(find(snapshot, "Summoned Cat, 2 of 2 health, summon").stop == find(snapshot, "Lae'zel, Downed").stop
-    and find(snapshot, "Wyll, 9 of 12 health, Bless, Poisoned, concentration, Hex").stop ~= find(snapshot, "Gale, 14 of 14 health").stop,
-    "a summon goes with the group before it; another linked group is a stop of its own")
+    and find(snapshot, "linked group 2, Wyll, 9 of 12 health, concentration, Hex"), "each portrait says its state, its effects not in it")
+-- Each character a row (2026-12-21): up and down walk the characters, the summon among them;
+-- left and right its resources, then its effects. The one in control has the action bar's.
+local order, rows = {}, {}
+for _, e in ipairs(snapshot.entries) do
+    if e.stop == "party" then
+        if not rows[#rows] or rows[#rows].key ~= e.row then rows[#rows + 1] = { key = e.row, labels = {} } end
+        rows[#rows].labels[#rows[#rows].labels + 1] = e.label
+    end
+end
+for _, r in ipairs(rows) do order[#order + 1] = table.concat(r.labels, " > ") end
+check(table.concat(order, " | ") == "linked group 1, Gale, 14 of 14 health > Action, 1 of 1 left > Spell Slots, level 1, 2 of 3 left"
+    .. " | Lae'zel, Downed > Downed | Summoned Cat, 2 of 2 health, summon > Action, 0 of 1 left"
+    .. " | linked group 2, Wyll, 9 of 12 health, concentration, Hex > Bless, turns: 3 > Poisoned",
+    "one row per character, its resources and effects beside it: " .. table.concat(order, " | "))
+check(snapshot.padBrowse == "party" and snapshot.padPoint and snapshot.padRows, "the d-pad walks it, rows on left and right")
+do
+    local cat, bless = find(snapshot, "Summoned Cat, 2 of 2 health, summon"), find(snapshot, "Bless, turns: 3")
+    check(cat.position and cat.position.index == 3 and cat.position.count == 4 and not bless.position,
+        "a character says its place among the characters, its row's items theirs in the row")
+    check(bless.key:find("/Bless$"), "an effect is keyed by its name, not its place: " .. bless.key)
+end
+local bless = find(snapshot, "Bless, turns: 3")
+check(bless.pointKey == find(snapshot, "linked group 2, Wyll, 9 of 12 health, concentration, Hex").key,
+    "an effect's row carries its character's portrait")
+-- A on another character than the game's (a11y-graph-nav padUseKey) runs the game's select
+-- with it, where ButtonSelect would be the game's A.
+do
+    local catKey, laeKey = find(snapshot, "Summoned Cat, 2 of 2 health, summon").key, find(snapshot, "Lae'zel, Downed").key
+    check(Host.perform(snapshot.context, catKey, "use", "A") and selected[#selected] == cat,
+        "A on a summon selects it with the game's own command")
+    check(Host.perform(snapshot.context, laeKey, "use", "A") and selected[#selected] == lae, "and a party member")
+    local groups = lineModel.props.Data
+    lineModel.props.Data = node("ls.Data", { Players = { node("ls.Owner", { PartyGroups = {
+        node("ls.VMCharacterGroup", { Characters = { gale } }), node("ls.VMCharacterGroup", { Characters = { wyll } }) } }) } })
+    local count = #selected
+    check(not Host.perform(snapshot.context, laeKey, "use", "A") and #selected == count,
+        "a camp member outside the party is shown by the game, not taken: refused")
+    lineModel.props.Data = groups
+    local portraits = activeLine.children[1]
+    portraits.props.Tag = false
+    check(not Host.perform(snapshot.context, laeKey, "use", "A") and #selected == count, "select switched off by the game: refused")
+    portraits.props.Tag = true
+    -- The game hides its Select prompt by the portrait its own cursor is on (a camp member
+    -- outside the party shows instead): the one reached is still taken.
+    local hints = activeLine.children[3]
+    local select = table.remove(hints.children, 1)
+    check(Host.perform(snapshot.context, catKey, "use", "A") and selected[#selected] == cat,
+        "Select hidden for the game's own portrait: the character reached is still taken")
+    table.insert(hints.children, 1, select)
+    -- The page's other buttons, run with the character reached by the game's own rules for it.
+    local player = lineModel.props.CurrentPlayer
+    player.props.AssignedCharacters = collection({ gale, lae, wyll })
+    local function ran() return partyRan[#partyRan] and partyRan[#partyRan][1] end
+    check(Host.perform(snapshot.context, laeKey, "use", "X") and ran() == "group" and partyRan[#partyRan][2] == lae,
+        "X chooses the character reached for grouping")
+    check(Host.perform(snapshot.context, catKey, "use", "X") and ran() == "link", "X on a summon links it, as the game does")
+    check(Host.perform(snapshot.context, catKey, "use", "Y") and ran() == "unlink", "Y on a summon unlinks it")
+    check(Host.perform(snapshot.context, laeKey, "use", "Y") and ran() == "split", "Y splits a character off")
+    lineModel.props.GroupingSelection = collection({ gale })
+    check(Host.perform(snapshot.context, laeKey, "use", "Y") and ran() == "confirm", "with characters chosen, Y confirms the grouping")
+    lineModel.props.GroupingSelection = nil
+    lae.props.CharacterMode = "InCombat"
+    local before = #partyRan
+    check(not Host.perform(snapshot.context, laeKey, "use", "X") and #partyRan == before, "grouping in a fight: refused, as the game hides it")
+    lae.props.CharacterMode = nil
+    player.props.AssignedCharacters = collection({ gale })
+    check(not Host.perform(snapshot.context, laeKey, "use", "X") and #partyRan == before, "one character assigned: no grouping")
+    player.props.AssignedCharacters = nil
+    check(not Host.perform(snapshot.context, laeKey, "use", "RIGHTSHOULDER") and #partyRan == before,
+        "no level to take: the bumper refuses")
+    lae.props.Stats.props.Level.props.LevelUpAvailable = true
+    check(not Host.perform(snapshot.context, laeKey, "use", "RIGHTSHOULDER") and #partyRan == before,
+        "level up for one downed: refused, as the game switches its binding off")
+    lae.props.DownedInfo.props.Active = false
+    check(Host.perform(snapshot.context, laeKey, "use", "RIGHTSHOULDER") and partyRan[before + 1][1] == "levelUp"
+        and partyRan[before + 1][2] == lae and selected[#selected] == lae,
+        "the bumper levels the character reached and selects it, as the game's binding does")
+    lae.props.DownedInfo.props.Active = true
+    before = #partyRan
+    lae.props.DownedInfo.props.Active = false
+    lae.props.Stats.props.Level.props.LevelUpAvailable = true
+    lae.props.CharacterMode = "InCombat"
+    check(not Host.perform(snapshot.context, laeKey, "use", "RIGHTSHOULDER") and #partyRan == before,
+        "level up in a fight: refused, as the game switches its binding off")
+    lae.props.CharacterMode = nil
+    lae.props.Stats.props.IsAlive = false
+    check(not Host.perform(snapshot.context, laeKey, "use", "RIGHTSHOULDER") and #partyRan == before, "and for the dead")
+    lae.props.Stats.props.IsAlive = true
+    lae.props.Stats.props.Level.props.LevelUpAvailable = false
+    lae.props.DownedInfo.props.Active = true
+    -- A camp member outside the party: the game hides grouping for it too.
+    player.props.AssignedCharacters = collection({ gale, lae, wyll })
+    local saved = lineModel.props.Data
+    lineModel.props.Data = node("ls.Data", { Players = { node("ls.Owner", { PartyGroups = {
+        node("ls.VMCharacterGroup", { Characters = { gale } }), node("ls.VMCharacterGroup", { Characters = { wyll } }) } }) } })
+    check(not Host.perform(snapshot.context, laeKey, "use", "X") and #partyRan == before,
+        "grouping a camp member outside the party: refused")
+    lineModel.props.Data = saved
+    player.props.AssignedCharacters = nil
+    -- The reactions page (left stick) opens for the character reached and selects it; one without
+    -- reactions, or a summon, has none to show.
+    before = #partyRan
+    check(not Host.perform(snapshot.context, laeKey, "use", "LEFTSTICK") and #partyRan == before, "no reactions: refused")
+    lae.props.PlayerCharacterProperties = node("ls.Properties", { Interrupts = collection({ {} }) })
+    lae.props.CharacterType = "Companion"
+    check(Host.perform(snapshot.context, laeKey, "use", "LEFTSTICK") and partyRan[before + 1][1] == "event"
+        and partyRan[before + 1][2] == "ShowInterrupts" and selected[#selected] == lae, "the left stick opens the reactions of the one reached")
+    lae.props.PlayerCharacterProperties, lae.props.CharacterType = nil, nil
+    check(not Host.perform(snapshot.context, laeKey, "use", "RIGHTSTICK"), "the stick presses stay the game's portrait's: refused")
+    check(snapshot.padUseButtons and #snapshot.padUseButtons == 6, "the page names the buttons it takes")
+end
+do
+    local page = Host.tooltip(snapshot.context, bless.key)
+    local lines = {}
+    for _, l in ipairs(page and page.lines or {}) do lines[#lines + 1] = l.text end
+    check(table.concat(lines, " "):find("Adds 1d4 to attack rolls.", 1, true) and not table.concat(lines, " "):find("[1]", 1, true),
+        "Back on an effect reads its text, the game's gaps filled: " .. table.concat(lines, " "))
+    local poisoned = Host.tooltip(snapshot.context, find(snapshot, "Poisoned").key)
+    local said = {}
+    for _, l in ipairs(poisoned and poisoned.lines or {}) do said[#said + 1] = l.text end
+    check(table.concat(said, " "):find("The attacker takes 10 cold damage, and this ends.", 1, true),
+        "an empty value is filled from the status's stats entry, one it cannot word drawn as nothing: " .. table.concat(said, " "))
+    -- The same with no values in the interface at all (heard as "[2]", 2026-12-23).
+    local d = wyll.props.StatusEffects[2].props.Description.props
+    local kept = d.Params
+    d.Params = nil
+    poisoned, said = Host.tooltip(snapshot.context, find(snapshot, "Poisoned").key), {}
+    for _, l in ipairs(poisoned and poisoned.lines or {}) do said[#said + 1] = l.text end
+    d.Params = kept
+    check(table.concat(said, " "):find("The attacker takes 10 cold damage, and this ends.", 1, true),
+        "without values the stats entry fills the gaps too: " .. table.concat(said, " "))
+end
+-- With no press and no move the line is read whole once a second, not on every scan.
+do
+    local clockWas, at = Host.time, 1000000
+    function Host.time() return at end
+    Host.snapshot(); at = at + 1500
+    local whole = Host.snapshot()
+    at = at + 500
+    check(Host.snapshot() == whole, "unpressed, the line's last read stands")
+    at = at + 600
+    check(Host.snapshot() ~= whole, "and is read again after a second")
+    Host.time = clockWas
+end
 check(find(snapshot, "Select").value == "A" and find(snapshot, "Back").value == "B" and find(snapshot, "Group")
     and not find(snapshot, "Listen"), "the prompts the game shows are listed with their buttons, hidden ones are not")
 fresh(); Nav.start(); tick()
 check(has(last(), "Party") and has(last(), "Gale, 14 of 14 health"), "opening says the line and the portrait: " .. last())
 activeLine.props.FocusedElement = laeCore; tick()
-check(has(last(), "Lae'zel, Downed") and not has(last(), "Party."), "moving says the next portrait only: " .. last())
+check(has(last(), "Lae'zel") and not has(last(), "Party."), "moving says the next portrait only: " .. last())
 -- A d-pad press the game answers without moving (the line's end; the game still clicks) says the
 -- portrait again, on the frame after the press; one that moves is said once.
 local padSerial = 0
@@ -375,7 +560,7 @@ local count = #spoken
 padSerial = padSerial + 1; tick()
 check(#spoken == count, "not on the press's own frame")
 tick()
-check(#spoken == count + 1 and has(last(), "Lae'zel, Downed"), "a press that leaves the focus says it again: " .. last())
+check(#spoken == count + 1 and has(last(), "Lae'zel"), "a press that leaves the focus says it again: " .. last())
 padSerial = padSerial + 1; tick(); activeLine.props.FocusedElement = galeCore; tick(); tick()
 check(#spoken == count + 2 and has(last(), "Gale"), "a press the game answers a frame late is said once: " .. last())
 activeLine.props.FocusedElement = laeCore; tick()
