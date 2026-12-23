@@ -190,7 +190,14 @@ popup.props.IsOpen=true
 check(not h.context() and h.reason=="context menu open","open context popup blocks world navigation")
 popup.props.IsOpen=false
 check(not h.surface({0,0,0}),"terrain is unavailable before the game sight snapshot")
+-- Someone in the camera's picture alone is listed, but not kept as seen for good (review of #20).
+local noted={}
+local noteSeen=h.noteSeen
+h.noteSeen=function(list) for id in pairs(list) do noted[id]=true end; return noteSeen(list) end
+h.cameraPeople={scene=h.scene,at=h.time(),ids={onlyPicture="neutrals"}}
 check(h.accept(snapshot),"matching sight snapshot accepted")
+check(h.visible.onlyPicture=="neutrals" and not noted.onlyPicture and next(noted),"the picture's people are listed, the party's sight alone is remembered")
+h.noteSeen,h.cameraPeople,h.visible.onlyPicture,h.cameraOnly=noteSeen,nil,nil,{}
 local scan=h.scan({0,0,0},10,actor)
 local seen={}; for _,entry in ipairs(scan) do seen[entry.id]=true end
 check(seen.item and seen.upper and not seen.hidden,"scan includes visible items and upper floor only")
@@ -962,6 +969,19 @@ do
     check(tints==1 and #asked==1 and asked[1]==below,
         "the turn order is read once a picture and the fight asked only for one the server has not sided: "..tints.." "..#asked)
     check(low.entities.camIn=="allies","one the server sided keeps the side of its last answer")
+    -- One in the answer by the picture alone has no side to keep: neutral at first, an enemy as
+    -- soon as the turn order says so (review of #20, 2026-12-22).
+    local visibleAll=h.visible
+    local side="Neutral"
+    _G.WorldUI.combatHost.turnSides=function() return {camBelow=side} end
+    local function scan()
+        h.cameraPeople=nil; h.readCameraPeople(h.time())
+        local s={entities={}}; h.visible=s.entities; h.addCameraPeople(s); return s.entities.camBelow
+    end
+    check(scan()=="neutrals" and h.cameraOnly.camBelow,"first seen by the camera, neutral")
+    side="Enemy"
+    check(scan()=="enemies","a fight begun makes them the enemy at the next reading")
+    h.visible=visibleAll; h.cameraOnly={}
     _G.WorldUI,h.visible.camIn=worldUI,visibleShown
     entities.camBelow=nil
     for _,e in ipairs({shown,beyond,farAway,farEdge,mate,body,nameless,undrawn,sneaking}) do entities[e.Uuid.EntityUuid]=nil end

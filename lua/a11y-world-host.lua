@@ -396,8 +396,10 @@ function M.new()
         local cut=type(snapshot.cut)=="table" and snapshot.cut or nil
         if (cut~=nil)~=(h.sightCut~=nil) then h.sightCut=cut; h.diagnostic("sight-list-cut",{cut=cut}) end
         h.addMinimapPeople(snapshot)
-        h.addCameraPeople(snapshot)
+        -- Only what the party saw is kept for good (the quest helper names it later): someone in
+        -- the camera's picture alone is not (review of #20, 2026-12-22).
         if h.noteSeen then h.noteSeen(snapshot.entities) end
+        h.addCameraPeople(snapshot)
         h.states=type(snapshot.states)=="table" and snapshot.states or {}
         if type(snapshot.storyItems)=="table" then h.storyItems={level=h.level,list=snapshot.storyItems} end
         if type(snapshot.questSteps)=="table" then
@@ -1811,6 +1813,7 @@ function M.new()
     -- sides: h.accept runs on a net message, outside the client update, and uses the last reading
     -- while it is fresh (PEOPLE_FRESH), as the minimap's people.
     local CAMERA_PEOPLE_EVERY=0.25
+    h.cameraOnly={}
     -- Flags as names joined by "|", whichever form the extender hands them in.
     local function flagsOf(v)
         if v==nil then return nil end
@@ -1844,16 +1847,20 @@ function M.new()
             local p=vec(soft(function() return e.Transform.Transform.Translate end))
             if p and flat(me,p)<=reach and frameTest(view,p)=="in" and cameraShows(e) then
                 local id=uuid(e)
-                if id then ids[id]=h.visible[id] or sided(e,"neutrals",sides) end
+                if id then ids[id]=not h.cameraOnly[id] and h.visible[id] or sided(e,"neutrals",sides) end
             end
         end
         h.cameraPeople={scene=h.scene,at=now,ids=ids}
     end
     function h.addCameraPeople(snapshot)
+        -- Who is in the answer by the picture alone: their side is ours, no answer of the
+        -- server's, and is worked out anew each time. Taken for the server's, someone first seen as
+        -- neutral stayed neutral into a fight (review of #20, 2026-12-22).
+        h.cameraOnly={}
         local kept=h.cameraPeople
         if not kept or kept.scene~=h.scene or h.time()-kept.at>PEOPLE_FRESH then return end
         for id,kind in pairs(kept.ids) do
-            if snapshot.entities[id]==nil then snapshot.entities[id]=kind end
+            if snapshot.entities[id]==nil then snapshot.entities[id]=kind; h.cameraOnly[id]=true end
         end
     end
     function h.targetItem(entity)

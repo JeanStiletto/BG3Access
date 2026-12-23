@@ -216,7 +216,9 @@ function M.new()
         local side = gameSide(e, sides)
         if side then return side end
         local world = _G.WorldUI and _G.WorldUI.host
-        local scanned = world and world.visible and world.visible[uuidOf(e) or ""]
+        local id = uuidOf(e) or ""
+        -- One in the scan by the camera's picture alone has no side from the server there.
+        local scanned = world and world.visible and not (world.cameraOnly and world.cameraOnly[id]) and world.visible[id]
         if SCANNED[scanned] then return scanned end
         local theirs = team(e)
         return mine and theirs and theirs ~= mine and "enemies" or "neutrals"
