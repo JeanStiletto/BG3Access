@@ -754,9 +754,10 @@ party in a team other than ours, and the grove fight of 2026-12-07 showed why th
 Wyll, Zevlor, Aradin, Barth and Remira fight beside the party in a team of their own, each turn
 of theirs was "enemy", the reach sounds tested them as targets and the safe tock as threats, and
 an area spell would have counted them among the others instead of warning about them as allies.
-For a creature the overlay does not show, the server's own relation from the world's last scan
-decides (`Osi.IsEnemy`, the same word the scanner's categories come from), so the scanner and the
-fight cannot disagree about it; the team decides only when neither is there. A relation the layer
+For a creature the overlay does not show, the server's own relation decides (`Osi.IsEnemy`, the
+same word the scanner's categories come from; the world's `h.side`), so the scanner and the fight
+cannot disagree about it. One the server has not answered for yet is asked about and is neutral
+until then; the combat team, which decided here until 2026-12-23, is no hostility. A relation the layer
 does not know is logged once as a warning, as is whether the value reaches Lua as that word at all.
 
 ## Order

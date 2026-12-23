@@ -990,8 +990,19 @@ do
     _G.Ext = { UI = { GetRoot = function() return root end }, Entity = { Get = function(uuid) return entities[uuid] end } }
     _G.Nav = { nameOf = function(e) return e.Uuid.EntityUuid end }
     -- The world's last scan: the server called the tiefling an ally.
-    _G.WorldUI = { host = { visible = { tiefling = "allies" } } }
-    local order = module("a11y-combat-host").new().order()
+    -- The world's side (the server's relation): the bandit's is not answered yet.
+    local relations = { tiefling = "allies" }
+    _G.WorldUI = { host = { side = function(id) return relations[id] end } }
+    _G.Shown = module("a11y-shown")
+    -- The game hides these two: the one its overlay lists stays in the order, the other is out.
+    entities.goblin.StatusContainer = { Statuses = { [{}] = "SNEAKING" } }
+    fighter("lurker", 30, "6").Ambushing = true
+    local combatHost = module("a11y-combat-host").new()
+    local order = combatHost.order()
+    relations.bandit = "enemies"
+    local enemies = {}
+    for _, who in ipairs(combatHost.enemies()) do enemies[#enemies + 1] = who.name end
+    _G.Shown = nil
     _G.Ext, _G.Nav, _G.WorldUI = saved.Ext, saved.Nav, nil
     check(#order == 6 and order[1].name == "late" and order[1].order == 1,
         "the turn order comes from the overlay found by its ContextName, not from initiative")
@@ -999,8 +1010,11 @@ do
     for _, who in ipairs(order) do enemy[who.name] = who.enemy end
     check(enemy.wyll == false and enemy.goblin == true,
         "the side is the game's portrait tint, not the combat team: an ally in a team of its own is no enemy")
-    check(enemy.tiefling == false, "with no tint the server's relation from the last scan decides before the team")
-    check(enemy.bandit == true and enemy.late == false, "with neither, the combat team decides")
+    check(enemy.tiefling == false, "with no tint the server's relation decides")
+    check(enemy.bandit == false and enemy.late == false, "with neither yet, nobody is called an enemy for a team of their own")
+    check(enemy.lurker == nil, "one the game hides and its overlay does not list is not in the order")
+    check(table.concat(enemies, ",") == "bandit",
+        "the enemies asked for reach are those the game shows, by the server's answer once it is there: " .. table.concat(enemies, ","))
 end
 
 -- The readings an aim's answer is built from (h.aimReadings): the tooltip says whether it is the

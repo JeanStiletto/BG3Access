@@ -120,7 +120,20 @@ function M.switchOf(id)
     if script==nil and cnst==nil then M.noSwitch[id]=true end
     return nil,reading
 end
-function M.snapshot(actor,user,sequence,story,quests,regions)
+-- Which side a character is on for this one, by the game's own relation, as the story asks it.
+function M.side(actorId,id)
+    return soft(function() return Osi.IsEnemy(actorId,id)==1 end) and "enemies"
+        or soft(function() return Osi.IsAlly(actorId,id)==1 end) and "allies" or "neutrals"
+end
+-- The same for characters the client asks about, whom the party does not see (h.side).
+function M.sides(actorId,ids)
+    local out={}
+    for i=1,math.min(#ids,256) do
+        if type(ids[i])=="string" then out[ids[i]]=M.side(actorId,ids[i]) end
+    end
+    return out
+end
+function M.snapshot(actor,user,sequence,story,quests,regions,sides)
     if not actor then return nil end
     local owner=soft(function() return actor.ServerCharacter.UserID end)
     local partyUser=soft(function() return actor.PartyMember.UserId end)
@@ -227,17 +240,10 @@ function M.snapshot(actor,user,sequence,story,quests,regions)
             if isCharacter then
                 -- A corpse is neither enemy nor ally, so check death first;
                 -- otherwise every body would be listed as a neutral character.
-                kind=dead and "corpses"
-                    or soft(function() return Osi.IsEnemy(actorId,id)==1 end) and "enemies"
-                    or soft(function() return Osi.IsAlly(actorId,id)==1 end) and "allies" or "neutrals"
-                -- Someone not on our side who sneaks or is invisible is not seen by a sighted
-                -- player either: the game's own story checks use the SNEAKING status and
-                -- IsInvisible (Act1_DEN_Apprentice, Act1_HAG_HagLair_Combat goals). Listing
-                -- them would give an ambush away (no-spoilers rule, 2026-11-30).
-                if kind=="enemies" or kind=="neutrals" then
-                    hidden=soft(function() return Osi.HasActiveStatus(id,"SNEAKING")==1 end)==true
-                        or soft(function() return Osi.IsInvisible(id)==1 end)==true
-                end
+                kind=dead and "corpses" or M.side(actorId,id)
+                -- Whom the game never shows is not listed: it would give an ambush away (the
+                -- no-spoilers rule, 2026-11-30; a11y-shown).
+                hidden=not dead and _G.Shown~=nil and _G.Shown.hidden(entity)~=nil
             end
             if hidden then out.states[id]=nil
             else out.entities[id]=kind or "visible"; count=count+1 end
@@ -253,6 +259,7 @@ function M.snapshot(actor,user,sequence,story,quests,regions)
     if story then out.storyItems=M.storyItems(actor) end
     if quests then out.questSteps=M.questSteps(actor,quests) end
     if regions then out.regions=M.regions(regions) end
+    if sides then out.sides=M.sides(uuid(actor),sides) end
     out.sightRange=soft(function() return actor.SightData.Sight end)
         or soft(function() return actor.Sight.Sight end)
     if viewshed then
@@ -582,7 +589,8 @@ function M.listen()
         end
         if type(request)~="table" or type(request.actor)~="string" or type(request.sequence)~="number" then return end
         local ok,snapshot=pcall(M.snapshot,Ext.Entity.Get(request.actor),event.UserID,request.sequence,request.story==true,
-            type(request.quests)=="table" and request.quests or nil,type(request.regions)=="table" and request.regions or nil)
+            type(request.quests)=="table" and request.quests or nil,type(request.regions)=="table" and request.regions or nil,
+            type(request.sides)=="table" and request.sides or nil)
         if not ok then
             M.error=tostring(snapshot)
             if M.error~=M.reportedError then Ext.Utils.PrintError("[a11y] world sight: "..M.error); M.reportedError=M.error end

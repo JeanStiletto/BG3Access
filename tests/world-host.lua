@@ -137,16 +137,16 @@ local Server=module("a11y-world-server")
 local snapshot=Server.snapshot(player,65536,1)
 check(snapshot and snapshot.entities.upper=="enemies" and snapshot.entities.item=="visible","server maps observer sight GUIDs to actual visible entities and relations")
 check(not snapshot.entities.hidden and #snapshot.tiles==2,"server sends visible entities and tiles only")
--- An enemy who sneaks (the SNEAKING status) or is invisible is not seen by a sighted player:
--- the scanner must not give an ambush away (2026-11-30).
-Osi.HasActiveStatus=function(id,status) return id=="upper" and status=="SNEAKING" and 1 or 0 end
-local sneaky=Server.snapshot(player,65536,1)
-check(sneaky and not sneaky.entities.upper and sneaky.entities.item=="visible","a sneaking enemy is left out of sight")
-Osi.HasActiveStatus=nil
-Osi.IsInvisible=function(id) return id=="upper" and 1 or 0 end
-local unseen=Server.snapshot(player,65536,1)
-check(unseen and not unseen.entities.upper,"an invisible enemy is left out of sight")
-Osi.IsInvisible=nil
+-- Whom the game never shows (a11y-shown) the server does not send: the scanner must not give an
+-- ambush away (2026-11-30).
+_G.Shown=module("a11y-shown")
+for state,value in pairs({StatusContainer={Statuses={SNEAKING_HANDLE="SNEAKING"}},Invisibility={},Ambushing=true,OffStage=true}) do
+    upper[state]=value
+    local without=Server.snapshot(player,65536,1)
+    check(without and not without.entities.upper and without.entities.item=="visible","an enemy the game hides ("..state..") is left out of sight")
+    upper[state]=nil
+end
+check(Server.snapshot(player,65536,1).entities.upper=="enemies","and is back once the game shows them")
 -- What the party sees, not only the controlled character (2026-12-08): a companion's viewshed on
 -- the same level adds to the snapshot, one on another level does not, and the hiding rules hold
 -- for it all.
@@ -195,9 +195,30 @@ local noted={}
 local noteSeen=h.noteSeen
 h.noteSeen=function(list) for id in pairs(list) do noted[id]=true end; return noteSeen(list) end
 h.cameraPeople={scene=h.scene,at=h.time(),ids={onlyPicture="neutrals"}}
+-- The room the party has not uncovered is known on the client alone, which drops whoever stands in it.
+upper.SightHelper={InShroudedRoom=true}
+snapshot.entities.upper="enemies"; snapshot.entities.lootBody=snapshot.entities.lootBody or "corpses"
 check(h.accept(snapshot),"matching sight snapshot accepted")
+check(h.visible.upper==nil and h.visible.lootBody,"someone in a room not yet uncovered is not listed, a body is")
 check(h.visible.onlyPicture=="neutrals" and not noted.onlyPicture and next(noted),"the picture's people are listed, the party's sight alone is remembered")
 h.noteSeen,h.cameraPeople,h.visible.onlyPicture,h.cameraOnly=noteSeen,nil,nil,{}
+upper.SightHelper={InShroudedRoom=false}; h.visible.upper="enemies"
+-- A side is the server's answer: for one the party sees, the last scan's; for anyone else asked
+-- with the next request, and nobody's guess until then.
+do
+    check(h.side("upper")=="enemies","one the party sees has the side of the last answer")
+    check(h.side("item")==nil and h.side("stranger")==nil,"an object, or one not answered for yet, has none")
+    local ids=h.takeSideAsk(); table.sort(ids)
+    check(table.concat(ids,",")=="item,stranger" and h.takeSideAsk()==nil,"those without one are asked about once")
+    local isEnemy=Osi.IsEnemy
+    Osi.IsEnemy=function(_,id) return id=="stranger" and 1 or 0 end
+    local answer=Server.snapshot(player,65536,1,nil,nil,nil,{"stranger","friendless"})
+    Osi.IsEnemy=isEnemy
+    check(answer.sides.stranger=="enemies" and answer.sides.friendless=="neutrals","the server answers by the game's own relation")
+    h.sides=answer.sides
+    check(h.side("stranger")=="enemies" and h.takeSideAsk()[1]=="stranger","the answer stands, and is asked for again while it is used")
+    h.sides={}
+end
 local scan=h.scan({0,0,0},10,actor)
 local seen={}; for _,entry in ipairs(scan) do seen[entry.id]=true end
 check(seen.item and seen.upper and not seen.hidden,"scan includes visible items and upper floor only")
@@ -911,10 +932,12 @@ do
     local body=person("camBody",{2,0,2},{Death={}})
     local nameless=person("camNameless",{3,0,3})
     local undrawn=person("camUndrawn",{4,0,4}); undrawn.Visual=nil
-    local sneaking=person("camSneak",{6,0,6},{Darkness={ActuallySneaking=true}})
+    local sneaking=person("camSneak",{6,0,6},{StatusContainer={Statuses={[{}]="SNEAKING"}}})
+    local unseen=person("camUnseen",{6,0,5},{Invisibility={}})
+    local shroudedRoom=person("camShrouded",{7,0,5},{SightHelper={InShroudedRoom=true}})
     _G.Nav.nameOf=function(e) if e==nameless then return nil end return nameOf(e) end
     Ext.Entity.GetAllEntitiesWithComponent=function(kind)
-        if kind=="ClientCharacter" then return {shown,beyond,farAway,farEdge,mate,body,nameless,undrawn,sneaking} end
+        if kind=="ClientCharacter" then return {shown,beyond,farAway,farEdge,mate,body,nameless,undrawn,sneaking,unseen,shroudedRoom} end
         return query(kind)
     end
     h.actor={entity=player,id="player",position={0,0,0}}
@@ -926,8 +949,9 @@ do
         "a creature in the camera's picture joins the sight answer, one outside the picture does not")
     check(answer.entities.camEdge=="enemies","what the server sided keeps its side")
     check(not answer.entities.camMate and not answer.entities.camBody and not answer.entities.camNameless
-        and not answer.entities.camUndrawn and not answer.entities.camSneak,
-        "the party, a body, the nameless, one the client draws nothing for and the sneaking are not added")
+        and not answer.entities.camUndrawn and not answer.entities.camSneak
+        and not answer.entities.camUnseen and not answer.entities.camShrouded,
+        "the party, a body, the nameless, one the client draws nothing for and whoever the game hides are not added")
     h.cameraReach=10; h.cameraPeople=nil
     h.readCameraPeople(h.time())
     local near={entities={}}
@@ -984,7 +1008,7 @@ do
     h.visible=visibleAll; h.cameraOnly={}
     _G.WorldUI,h.visible.camIn=worldUI,visibleShown
     entities.camBelow=nil
-    for _,e in ipairs({shown,beyond,farAway,farEdge,mate,body,nameless,undrawn,sneaking}) do entities[e.Uuid.EntityUuid]=nil end
+    for _,e in ipairs({shown,beyond,farAway,farEdge,mate,body,nameless,undrawn,sneaking,unseen,shroudedRoom}) do entities[e.Uuid.EntityUuid]=nil end
     h.cameraView,h.actor,_G.Nav.nameOf=cameraView,actorBefore,nameOf
     Ext.Entity.GetAllEntitiesWithComponent=query
 end

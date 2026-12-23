@@ -347,6 +347,26 @@ function M.new()
             if noRange>0 then h.diagnostic("minimap-traders-without-range",{count=noRange}) end
         end
     end
+    -- Which side a character is on, by the server's relation (Osi.IsEnemy): the last answer's for
+    -- those the party sees; anyone else is asked about with the next request, each time their side
+    -- is wanted, so what was answered before stands only until the next answer. nil until the
+    -- first one.
+    local SIDES={enemies=true,allies=true,neutrals=true}
+    h.sides={}
+    local sideAsk={}
+    function h.side(id)
+        -- One listed by the camera's picture alone has no side from the server there.
+        local seen=not (h.cameraOnly and h.cameraOnly[id]) and h.visible[id]
+        if SIDES[seen] then return seen end
+        if type(id)=="string" and id~="" then sideAsk[id]=true end
+        return h.sides[id]
+    end
+    function h.takeSideAsk()
+        local ids={}
+        for id in pairs(sideAsk) do ids[#ids+1]=id end
+        sideAsk={}
+        return #ids>0 and ids or nil
+    end
     function h.accept(snapshot)
         if type(snapshot)=="table" and snapshot.hotkeyResult then
             local request=tonumber(snapshot.request)
@@ -392,6 +412,13 @@ function M.new()
         if type(snapshot.entities)~="table" or type(snapshot.tiles)~="table" then return false end
         local request=h.pending[snapshot.sequence]
         if not request or request.scene~=h.scene or h.time()-request.at>1.2 then return false end
+        -- The room's flag is the client's alone, so the server's people are asked here once more.
+        if _G.Shown then
+            for id,kind in pairs(snapshot.entities) do
+                if (kind=="enemies" or kind=="neutrals" or kind=="allies")
+                    and _G.Shown.hidden(soft(function() return Ext.Entity.Get(id) end)) then snapshot.entities[id]=nil end
+            end
+        end
         h.visible=snapshot.entities; h.lastSequence=snapshot.sequence; h.sightAt=h.time()
         local cut=type(snapshot.cut)=="table" and snapshot.cut or nil
         if (cut~=nil)~=(h.sightCut~=nil) then h.sightCut=cut; h.diagnostic("sight-list-cut",{cut=cut}) end
@@ -407,6 +434,7 @@ function M.new()
             for _,key in ipairs(snapshot.questSteps) do if type(key)=="string" then set[key]=true end end
             h.questSteps=set
         end
+        for sided,side in pairs(type(snapshot.sides)=="table" and snapshot.sides or {}) do h.sides[sided]=side end
         if type(snapshot.regions)=="table" then
             h.regions=h.regions or {}
             for id,level in pairs(snapshot.regions) do
@@ -771,7 +799,7 @@ function M.new()
         local scene=level.."/"..id
         if h.scene~=scene then
             local sameLevel=(h.level or h.scene and h.scene:match("^(.*)/[^/]*$"))==level
-            h.scene=scene; h.level=level; h.visible={}; h.states={}; h.known={}; h.knownCount=0; h.sightAt=-math.huge
+            h.scene=scene; h.level=level; h.visible={}; h.sides={}; h.states={}; h.known={}; h.knownCount=0; h.sightAt=-math.huge
             if not sameLevel then
                 h.playtest("level",{level=level})
                 if h.noteLevel then h.noteLevel(level) end
@@ -870,7 +898,7 @@ function M.new()
             local regions=due and h.regionAsk and #h.regionAsk>0 and h.regionAsk or nil
             if story or quests or regions then h.storyRequestedAt=now end
             Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=id,sequence=h.sequence,story=story or nil,
-                quests=quests,regions=regions}))
+                quests=quests,regions=regions,sides=h.takeSideAsk()}))
         end
         if now-h.sightAt>1.2 then h.visible={} end
         part("sight request")
@@ -1806,9 +1834,8 @@ function M.new()
     -- (h.cameraReach, set by h.scan while the cursor is the camera, CAMERA_REACH in a11y-world):
     -- with the game's own camera there is no feed. Left out: the party (the client's IsPlayer;
     -- the minimap has them), bodies (they follow the object rule), the nameless (run 3: 7
-    -- technical characters with nothing on screen), what the client holds no visual for, and a
-    -- sneaking character (the client's Darkness; the server leaves the sneaking and invisible out
-    -- of party sight the same way). The side is the fight's rule (sided), neutral when unknown.
+    -- technical characters with nothing on screen), what the client holds no visual for, and
+    -- whoever the game hides (a11y-shown). The side is the fight's rule (sided), neutral when unknown.
     -- Read in the world tick by h.scan, at most every CAMERA_PEOPLE_EVERY s, and kept as uuids and
     -- sides: h.accept runs on a net message, outside the client update, and uses the last reading
     -- while it is fresh (PEOPLE_FRESH), as the minimap's people.
@@ -1827,8 +1854,7 @@ function M.new()
         local client=flagsOf(soft(function() return e.ClientCharacter.Flags end))
         if client and tostring(client):find("IsPlayer",1,true) then return false end
         if component(e,"Death") or not component(e,"Visual") or not h.entityName(e) then return false end
-        local dark=component(e,"Darkness")
-        return not (dark and soft(function() return dark.ActuallySneaking or dark.CharacterSneaking end)==true)
+        return not (_G.Shown and _G.Shown.hidden(e))
     end
     function h.readCameraPeople(now)
         local reach,me=h.cameraReach,h.actor and h.actor.position
