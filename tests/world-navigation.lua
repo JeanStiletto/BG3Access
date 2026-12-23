@@ -2346,13 +2346,14 @@ do
     local at=m.nav.status().cursor
     m.key("W",1)
     check(near(m.nav.status().cursor[3]-at[3],5),"Shift with a cursor key steps 5 m on the map")
-    -- Enter far from the character puts the world cursor there too, at any distance.
+    -- Enter beyond the camera's reach refuses with the way to get there, while the camera
+    -- follows the cursor.
     m.key("C")
     for _=1,250 do m.hold("D") end
     m.unhold()
     m.key("RETURN")
-    check((m.spoken[#m.spoken] or ""):find("World cursor on Riverside",1,true) and closes==1,
-        "Enter far off puts the world cursor there and closes the map: "..tostring(m.spoken[#m.spoken]))
+    check((m.spoken[#m.spoken] or ""):find("beyond the camera's reach; Backspace walks there",1,true) and closes==0,
+        "Enter beyond the camera's reach says so and does nothing: "..tostring(m.spoken[#m.spoken]))
     -- The key list on the map names the map's keys.
     m.key("F1",2)
     check((m.spoken[#m.spoken] or ""):find("^Map cursor%. Tab leaves the map, Escape closes it%. ") and (m.spoken[#m.spoken] or ""):find("walk there",1,true),
@@ -2370,7 +2371,7 @@ do
     check(#m.acted==acted+1 and m.acted[#m.acted].move,"Backspace walks toward the map cursor: "..tostring(m.spoken[#m.spoken]))
     -- Enter near by puts the world cursor there and closes the map.
     m.key("C"); m.key("N"); m.key("HOME"); m.key("RETURN")
-    check(closes==2 and (m.spoken[#m.spoken] or ""):find("World cursor on Grat",1,true),"Enter near by puts the world cursor there: "..tostring(m.spoken[#m.spoken]))
+    check(closes==1 and (m.spoken[#m.spoken] or ""):find("World cursor on Grat",1,true),"Enter within reach puts the world cursor there: "..tostring(m.spoken[#m.spoken]))
     -- The journal closes: the world comes back, the world cursor where Enter put it.
     m.actor(nil); m.tick()
     check(not m.nav.status().map,"leaving the map stop ends the map cursor")

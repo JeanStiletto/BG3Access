@@ -1106,6 +1106,7 @@
   <content contentuid="BG3AccessMapWorldCursorThere" version="1">Weltcursor auf [1]</content>
   <content contentuid="BG3AccessMapWorldCursorAway" version="1">Weltcursor dort, [1] von der Figur</content>
   <content contentuid="BG3AccessMapNoGround" version="1">Dort ist kein begehbarer Boden</content>
+  <content contentuid="BG3AccessMapBeyondReach" version="1">[1] von der Figur, außerhalb der Kamerareichweite; Rücktaste geht dorthin</content>
   <content contentuid="BG3AccessMapCursorAtCentre" version="1">in der Mitte der Karte</content>
   <content contentuid="BG3AccessMapEdge" version="1">Rand der Karte</content>
   <content contentuid="BG3AccessMapCloseFailed" version="1">die Karte hat sich nicht geschlossen; Escape schließt sie</content>

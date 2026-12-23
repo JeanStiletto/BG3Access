@@ -377,6 +377,8 @@ Ctrl+M ouvre la carte sur son arrêt Curseur de carte. Tab va aux points de pass
   sur V, les marchands avec les neutres (N), les lieux nommés et les secrets sur B.
 - Entrée : sur un point de passage, y voyager. Ailleurs, y placer le curseur du monde et fermer
   la carte.
+  Avec « La caméra suit le curseur », un endroit à plus de 50 m du personnage est refusé :
+  Retour arrière y va à pied.
 - Retour arrière : y marcher ; la carte reste ouverte. En combat, le déplacement du combat.
 - Origine ou barre oblique : le curseur de carte sur ce que vous venez d'entendre. C : retour au
   personnage.

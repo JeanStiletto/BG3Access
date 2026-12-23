@@ -349,6 +349,8 @@ Escape zamyka mapę.
   Punkty podróży są przy rzeczach do użycia (M), wyjścia na V, handlarze przy neutralnych (N),
   nazwane miejsca i sekrety na B.
 - Enter: na punkcie podróży podróż tam. Gdzie indziej ustawia tam kursor świata i zamyka mapę.
+  Gdy włączone jest „Kamera podąża za kursorem”, miejsce dalej niż 50 m od postaci jest
+  odrzucane: Backspace tam idzie.
 - Backspace: idź tam; mapa zostaje otwarta. W walce ruch walki.
 - Home lub ukośnik: kursor mapy na to, co ostatnio usłyszane. C: z powrotem do postaci.
 - K: pozycja kursora mapy. Z: gdzie jest. X: opis. End: jak daleko.

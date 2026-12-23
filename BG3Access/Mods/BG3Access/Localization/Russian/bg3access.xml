@@ -1106,6 +1106,7 @@
   <content contentuid="BG3AccessMapWorldCursorThere" version="1">Курсор мира на: [1]</content>
   <content contentuid="BG3AccessMapWorldCursorAway" version="1">Курсор мира там, в [1] от персонажа</content>
   <content contentuid="BG3AccessMapNoGround" version="1">Там нет проходимой земли</content>
+  <content contentuid="BG3AccessMapBeyondReach" version="1">[1] от персонажа, за пределами досягаемости камеры; Backspace идёт туда</content>
   <content contentuid="BG3AccessMapCursorAtCentre" version="1">в центре карты</content>
   <content contentuid="BG3AccessMapEdge" version="1">Край карты</content>
   <content contentuid="BG3AccessMapCloseFailed" version="1">карта не закрылась; Escape закрывает её</content>

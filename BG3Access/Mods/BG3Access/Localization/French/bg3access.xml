@@ -1096,6 +1096,7 @@
   <content contentuid="BG3AccessMapWorldCursorThere" version="1">Curseur du monde sur [1]</content>
   <content contentuid="BG3AccessMapWorldCursorAway" version="1">Curseur du monde là, à [1] du personnage</content>
   <content contentuid="BG3AccessMapNoGround" version="1">Pas de sol praticable ici</content>
+  <content contentuid="BG3AccessMapBeyondReach" version="1">À [1] du personnage, hors de portée de la caméra ; Retour arrière y marche</content>
   <content contentuid="BG3AccessMapCursorAtCentre" version="1">au centre de la carte</content>
   <content contentuid="BG3AccessMapEdge" version="1">Bord de la carte</content>
   <content contentuid="BG3AccessMapCloseFailed" version="1">la carte ne s'est pas fermée ; Échap la ferme</content>

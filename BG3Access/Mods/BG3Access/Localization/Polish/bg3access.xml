@@ -1106,6 +1106,7 @@
   <content contentuid="BG3AccessMapWorldCursorThere" version="1">Kursor świata na: [1]</content>
   <content contentuid="BG3AccessMapWorldCursorAway" version="1">Kursor świata tam, [1] od postaci</content>
   <content contentuid="BG3AccessMapNoGround" version="1">Brak tam podłoża do chodzenia</content>
+  <content contentuid="BG3AccessMapBeyondReach" version="1">[1] od postaci, poza zasięgiem kamery; Backspace idzie tam</content>
   <content contentuid="BG3AccessMapCursorAtCentre" version="1">na środku mapy</content>
   <content contentuid="BG3AccessMapEdge" version="1">Krawędź mapy</content>
   <content contentuid="BG3AccessMapCloseFailed" version="1">mapa się nie zamknęła; Escape ją zamyka</content>

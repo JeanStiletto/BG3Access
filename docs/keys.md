@@ -333,6 +333,8 @@ the map.
   shows. Waypoints are with the things to use (M), ways out on V, traders with the neutrals (N),
   named places and secrets on B.
 - Enter: on a waypoint, travel there. Elsewhere, put the world cursor there and close the map.
+  With "Camera follows the cursor" on, a spot more than 50 m from the character is refused:
+  Backspace walks there.
 - Backspace: walk there; the map stays open. In a fight, the fight's own move.
 - Home or Slash: the map cursor to what you last heard. C: back to the character.
 - K: the map cursor's position. Z: where it is. X: describe. End: how far.
