@@ -35,7 +35,6 @@ M.SEND_MS = 1000         -- a client's batch goes at most this often
 M.HELLO_MS = 5000        -- the whole store is asked again while it has not come
 M.HELLO_TRIES = 12       -- after a minute of asking, ask only every HELLO_SLOW_MS, and say so once
 M.HELLO_SLOW_MS = 60000
-M.WRITE_MS = 1000        -- the server writes the variable at most this often
 M.PIECE = 400000         -- bytes per piece of the whole store and per batch, far below the limit
 M.LIMIT = 1000000        -- the extender drops a message of 0xff000 bytes or more (ExtenderNet.h)
 
@@ -517,28 +516,25 @@ function M.write()
     if not v then return false end
     return soft(function() v[M.VAR] = M.saved; return true end) == true
 end
---- Write the variable if a batch changed the store, at most once in WRITE_MS unless forced.
+--- Write the variable if a batch changed the store since the last write: only as the server's
+--- game state turns to Save, or the session goes.
 ---
---- The first version assigned the variable after every batch. The extender writes nothing then:
---- an assigned table marks the cached variable changed, and on the next tick
---- (CachedModVariableManager::Flush from State::OnUpdate) the whole table is turned into JSON
---- once - again for every assignment, since a table always counts as changed (LikelyChanged).
---- With four players each sending a batch a second, that was the whole store four times a
---- second (review of the multiplayer branch, 2026-12-20). Now a batch marks the store and the
---- write follows within WRITE_MS, from the server's tick; and before a save, as the server's
---- game state turns to Save, it is written at once, so a save never misses the last second. The
---- extender turns a changed variable into JSON before it writes the save (SavegameVisit flushes
---- the cache first).
-function M.writeDue(force)
-    if not M.dirty then return true end
-    local now = clock()
-    if not force and M.writtenAt and now - M.writtenAt < M.WRITE_MS then return true end
+--- An assigned table is turned into JSON whole on the next tick (CachedModVariableManager::Flush
+--- from State::OnUpdate; a table always counts as changed, LikelyChanged). The first version
+--- assigned it after every batch, the second once a second, and with a store of 775 kB
+--- (2026-12-21) that was all of it, every second something was learnt, for a value nothing reads
+--- before the save: it reaches the disk with the save file alone, and after a crash the game is
+--- back at that save too. The extender turns a changed variable into JSON before it writes the
+--- save (SavegameVisit flushes the cache first). The size is logged here and as the save is read
+--- (sessionLoaded): the two differ if the state came too late for the save.
+function M.writeDue(why)
+    if not M.dirty then return end
     if not M.write() then
         if not M.writeWarned then M.writeWarned = true; warn("the save's store could not be written") end
-        return false
+        return
     end
-    M.dirty, M.writtenAt = false, now
-    return true
+    M.dirty = false
+    say("the save's store written as the game turned to " .. why .. " (" .. #(stringify(M.saved) or "") .. " bytes)")
 end
 
 -- Sends one message to one player, unless it cannot be written or is too large to go: the
@@ -666,8 +662,8 @@ function M.serve(user, payload)
         end
         if #kept == 0 then return end
         M.dirty = true
-        if M.writeDue() and not M.wroteOnce and not M.dirty then
-            M.wroteOnce = true
+        if not M.filedOnce then
+            M.filedOnce = true
             local bytes = #(stringify(store) or "")
             say("first batch from player " .. tostring(user) .. " filed (" .. #kept
                 .. " entries), the save's store is " .. bytes .. " bytes")
@@ -677,16 +673,9 @@ function M.serve(user, payload)
     end
 end
 
---- The server's tick: a write that waited for WRITE_MS is done.
-function M.serverTick() M.writeDue() end
---- The server's game state changed: before a save, and before the session goes, write at once.
+--- The server's game state changed: before a save, and before the session goes, write.
 function M.stateChanged(to)
-    if to ~= "Save" and to ~= "UnloadSession" then return end
-    local due = M.dirty
-    if M.writeDue(true) and due and not M.toldSave then
-        M.toldSave = true
-        say("the save's store written as the game turned to " .. to)
-    end
+    if to == "Save" or to == "UnloadSession" then M.writeDue(to) end
 end
 
 function M.listen()
@@ -694,8 +683,6 @@ function M.listen()
     _G.A11Y_KNOWLEDGE_LOADED = soft(function() return Ext.Events.SessionLoaded:Subscribe(function() M.sessionLoaded() end) end)
     -- Loaded again into a running game (a Lua push): the session is there already.
     if running() then M.loaded = true end
-    if _G.A11Y_KNOWLEDGE_SERVER_TICK then soft(function() Ext.Events.Tick:Unsubscribe(_G.A11Y_KNOWLEDGE_SERVER_TICK) end) end
-    _G.A11Y_KNOWLEDGE_SERVER_TICK = soft(function() return Ext.Events.Tick:Subscribe(function() soft(M.serverTick) end) end)
     if _G.A11Y_KNOWLEDGE_SERVER_STATE then
         soft(function() Ext.Events.GameStateChanged:Unsubscribe(_G.A11Y_KNOWLEDGE_SERVER_STATE) end)
     end

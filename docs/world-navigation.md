@@ -1388,8 +1388,8 @@ The extender writes mod variables into a save on the server only, so the server 
 store (one mod variable, `A11yKnowledge`) and is its only writer. A client asks for the whole
 store after every load (it comes in pieces of at most 400 kB, far below the message limit), keeps
 its own copy, and sends what it learns in batches at most once a second, each message below 400
-kB; the server files each batch, writes the variable within a second (and at once as its game
-state turns to `Save`), and passes the batch on to the other players. In a multiplayer game only
+kB; the server files each batch, writes the variable as its game state turns to `Save` (the save
+file is the only thing that reads it), and passes the batch on to the other players. In a multiplayer game only
 the host has the save, and the party's memory is the host's save's, as the game's own map is.
 What a player learns before the store arrives after a load is kept and laid over it.
 

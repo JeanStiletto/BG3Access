@@ -57,6 +57,8 @@ local function connect(client)
     Ext.Net.PostMessageToServer = function(_, body) server.serve(client.user, body) end
     Ext.Utils.MonotonicTime = function() return clock end
 end
+-- The game saves, and what the save then holds.
+local function inSave() server.stateChanged("Save"); return save.A11yKnowledge end
 local function talk(client, fn) connect(client); fn(); deliver() end
 local function loadSave(var)
     save = { A11yKnowledge = var }
@@ -74,8 +76,8 @@ talk(me, function()
     me.set({ "objects", "WLD_A", "rows", "door-1" }, { name = "Door", kind = "doors" })
     me.flush(true)
 end)
-check(save.A11yKnowledge and save.A11yKnowledge.seen["door-1"] == true, "what the player learns is written into the save")
-local early = decode(encode(save.A11yKnowledge))
+check(inSave() and inSave().seen["door-1"] == true, "what the player learns is written into the save")
+local early = decode(encode(inSave()))
 
 -- Later in the same game: a way out found, a quest heard.
 talk(me, function()
@@ -83,8 +85,8 @@ talk(me, function()
     me.set({ "quests", "last" }, "ORI_Gale")
     clock = clock + 2000; me.flush()
 end)
-check(save.A11yKnowledge.wayBack.WLD_A.row == 7 and save.A11yKnowledge.quests.last == "ORI_Gale", "later knowledge is in the later save")
-local late = decode(encode(save.A11yKnowledge))
+check(inSave().wayBack.WLD_A.row == 7 and inSave().quests.last == "ORI_Gale", "later knowledge is in the later save")
+local late = decode(encode(inSave()))
 
 -- The earlier save is loaded: the client's state starts fresh, and so does the server's.
 loadSave(early)
@@ -118,7 +120,7 @@ me.flush(true)
 deliver()
 check(me.ready and me.get("seen")["chest-9"] and me.get("seen")["door-1"] and me.get("quests").last == "TUT_Escape",
     "what was learnt before the store came stays, beside what the save held")
-check(save.A11yKnowledge.quests.last == "TUT_Escape", "and reaches the save")
+check(inSave().quests.last == "TUT_Escape", "and reaches the save")
 
 -- Multiplayer: what one player learns, the other knows; each keeps its own copy.
 loadSave(nil)
@@ -126,7 +128,7 @@ local host, guest = newClient(65536), newClient(131072)
 talk(host, function() host.hello() end)
 talk(guest, function() guest.hello() end)
 talk(guest, function() guest.set({ "seen", "trader" }, true); guest.flush(true) end)
-check(host.get("seen").trader and guest.get("seen").trader and save.A11yKnowledge.seen.trader,
+check(host.get("seen").trader and guest.get("seen").trader and inSave().seen.trader,
     "a guest's sight joins the party's memory and reaches the host")
 
 -- A store larger than one message goes in pieces and arrives whole.
@@ -137,7 +139,7 @@ connect(me)
 for i = 1, 300 do me.set({ "seen", "thing-" .. i }, true) end
 for i = 1, 40 do me.set({ "objects", "WLD_B", "rows", "obj-" .. i }, { name = string.rep("x", 40) }) end
 me.flush(true); deliver()
-local whole = decode(encode(save.A11yKnowledge))
+local whole = decode(encode(inSave()))
 loadSave(whole)
 server.PIECE = 600
 me = newClient(65536)
@@ -163,7 +165,7 @@ deliver()
 check(me.ready and me.get("wayBack").WLD_A and me.get("wayBack").WLD_A.row == 7,
     "once loaded, the save's store is read and the waiting question answered with it")
 talk(me, function() me.set({ "seen", "new-thing" }, true); me.flush(true) end)
-check(save.A11yKnowledge.wayBack.WLD_A.row == 7 and save.A11yKnowledge.seen["new-thing"],
+check(inSave().wayBack.WLD_A.row == 7 and inSave().seen["new-thing"],
     "a batch after loading adds to the save's store, it does not replace it")
 
 -- Only the layer's own stores, and short paths, are written.
@@ -188,8 +190,8 @@ inbox = {}  -- the store is still on its way
 me.set({ "marks", "WLD_A", "rows", "mark/2-x" }, { id = "mark/2-x", name = "Mark 2" })
 me.set({ "quests", "quests", "ORI_Gale" }, { title = "Gale", tasks = { { handle = "h2" } } })
 me.flush(true)
-check(save.A11yKnowledge.marks.WLD_A.rows["mark/1"] and save.A11yKnowledge.marks.WLD_A.rows["mark/2-x"]
-    and save.A11yKnowledge.quests.quests.TUT_Escape and save.A11yKnowledge.quests.quests.ORI_Gale,
+check(inSave().marks.WLD_A.rows["mark/1"] and inSave().marks.WLD_A.rows["mark/2-x"]
+    and inSave().quests.quests.TUT_Escape and inSave().quests.quests.ORI_Gale,
     "entries filed before the store came join the save's, they do not replace its lists")
 
 -- A batch from before a load is not filed into the newly loaded save; a batch from a player the
@@ -199,20 +201,20 @@ me = newClient(65536)
 talk(me, function() me.hello() end)
 inbox = {}
 server.serve(65536, encode({ cmd = "set", token = "client-before-the-load", list = { { path = { "seen", "stale" }, value = true } } }))
-check(save.A11yKnowledge.seen.stale == nil, "a batch under a token this session has not heard is not filed")
+check(inSave().seen.stale == nil, "a batch under a token this session has not heard is not filed")
 check(sentTo(65536, "again") == 1, "and goes back to its sender")
 deliver()
 check(me.ready and #me.unsent() == 0, "a client under another token ignores it")
 server = newServer()  -- only the server's Lua began again (a push)
 talk(me, function() me.set({ "seen", "after-push" }, true); me.flush(true) end)
-check(save.A11yKnowledge.seen["after-push"] == nil and #me.unsent() == 1 and me.unsent()[1].path[2] == "after-push",
+check(inSave().seen["after-push"] == nil and #me.unsent() == 1 and me.unsent()[1].path[2] == "after-push",
     "the client still holding the token says hello again and keeps the refused batch to send")
 talk(me, function() me.flush(true) end)
-check(me.ready and save.A11yKnowledge.seen["after-push"] == true and me.get("seen")["after-push"],
+check(me.ready and inSave().seen["after-push"] == true and me.get("seen")["after-push"],
     "after the new hello the refused batch is filed")
 
--- The variable is written at most once in WRITE_MS, never losing the last batch, and at once
--- before a save.
+-- The variable is written only as the game saves (or the session goes), whole and with the last
+-- batch in it, never while the player learns.
 loadSave(nil)
 local writes = 0
 local write = server.write
@@ -220,20 +222,18 @@ server.write = function() writes = writes + 1; return write() end
 me = newClient(65536)
 talk(me, function() me.hello() end)
 talk(me, function() me.set({ "seen", "a" }, true); me.flush(true) end)
+clock = clock + 5000
 talk(me, function() me.set({ "seen", "b" }, true); me.flush(true) end)
+check(writes == 0 and server.dirty and server.store().seen.b == true, "learning writes nothing, the store holds it")
+server.stateChanged("Running")
+check(writes == 0, "nor does any other game state")
+server.stateChanged("Save")
+check(writes == 1 and not server.dirty and save.A11yKnowledge.seen.a and save.A11yKnowledge.seen.b, "the save takes all of it")
+server.stateChanged("Save")
+check(writes == 1, "nothing is written again when nothing changed")
 talk(me, function() me.set({ "seen", "c" }, true); me.flush(true) end)
-check(writes == 1 and server.dirty, "three batches within a second are one write, the rest waits")
-server.serverTick()
-check(writes == 1, "the tick waits out the second")
-clock = clock + 1000
-server.serverTick()
-check(writes == 2 and not server.dirty, "and then writes what waited")
-talk(me, function() me.set({ "seen", "d" }, true); me.flush(true) end)
-check(writes == 2 and server.dirty, "a batch right after a write waits")
-server.stateChanged("Save")
-check(writes == 3 and not server.dirty, "and is written at once as the game turns to Save")
-server.stateChanged("Save")
-check(writes == 3, "nothing is written again when nothing changed")
+server.stateChanged("UnloadSession")
+check(writes == 2, "the session's end writes what is left")
 
 -- A question asked again while the save loads is answered once.
 loadSave(decode(encode(late)))
@@ -264,7 +264,7 @@ me.flush(true); deliver()
 local biggest = 0
 for _, n in ipairs(posts) do biggest = math.max(biggest, n) end
 check(#posts > 1 and biggest < 600, "a large batch goes in several messages, each below the piece size")
-check(count(save.A11yKnowledge.seen) == 30 and save.A11yKnowledge.seen.bad == nil and #me.unsent() == 0,
+check(count(inSave().seen) == 30 and inSave().seen.bad == nil and #me.unsent() == 0,
     "every entry arrives but the one JSON cannot take, and nothing is left waiting")
 check(warned[1] and warned[1]:find("seen/bad", 1, true), "the dropped entry is named with its path")
 Ext.Utils.PrintWarning = function() end
@@ -321,9 +321,9 @@ do
     me.set({ "seen", "x" }, true); me.flush(true)
     me.set({ "seen", "y" }, true)
     me.flush()
-    check(save.A11yKnowledge.seen.y == nil, "a batch within the second waits")
+    check(inSave().seen.y == nil, "a batch within the second waits")
     handlers.state({ FromState = "Running", ToState = "Save" })
-    check(save.A11yKnowledge.seen.y == true, "and goes as the game state changes")
+    check(inSave().seen.y == true, "and goes as the game state changes")
     Ext.Events = nil
 end
 
@@ -390,7 +390,7 @@ check(next(me.get("marks")) == nil and next(me.get("imported")) == nil, "with no
 party = { avatar, "ffffffff-0000-0000-0000-000000000000" }
 clock = clock + 2000
 talk(me, function() me.tick() end)
-local held = save.A11yKnowledge
+local held = inSave()
 check(held.marks and held.marks.WLD_A.rows["mark/1-old"] and held.marks.WLD_A.rows["mark/2-old"].name == "Mark 2, chest"
     and held.marks.WLD_A.rows["mark/2-old"].number == 2, "once the avatar is known, old marks are copied into the save, each its own row")
 check(held.objects.WLD_A.rows["door-9"].name == "Door" and held.seen.trader == true and held.levels.WLD_A
@@ -422,7 +422,7 @@ loadSave(nil)
 installIO()
 me = newClient(65536)
 talk(me, function() me.hello() end)
-check(me.get("seen").trader and me.get("marks", "WLD_A", "rows")["mark/1-old"] and save.A11yKnowledge.imported[avatar] and #said == 2,
+check(me.get("seen").trader and me.get("marks", "WLD_A", "rows")["mark/1-old"] and inSave().imported[avatar] and #said == 2,
     "a save that never kept them is offered them again")
 -- The other playthrough's first save takes its own files, and the ones every save showed.
 loadSave(nil)
@@ -430,7 +430,7 @@ installIO()
 party = { other }
 me = newClient(65536)
 talk(me, function() me.hello() end)
-held = save.A11yKnowledge
+held = inSave()
 check(held.seen["mind-flayer-colony"] and held.levels.WLD_Colony and held.wayBack.WLD_Colony["5"].row == 1
     and held.quests.last == "ORI_Colony" and held.marks.WLD_A.rows["mark/1-old"], "another playthrough takes its own files later, and the shared ones")
 check(held.seen.trader == nil and held.wayBack.WLD_A == nil and held.quests.quests.TUT_Escape == nil and held.quests.quests.ORI_Old == nil,
@@ -442,7 +442,7 @@ loadSave(nil)
 installIO()
 me = newClient(65536)
 talk(me, function() me.hello() end)
-check(#said == 3 and save.A11yKnowledge.imported[other], "with no old files nothing is said, and the save is marked done")
+check(#said == 3 and inSave().imported[other], "with no old files nothing is said, and the save is marked done")
 Ext.IO, Ext.Entity, _G.A11y = nil, nil, nil
 
 print("Knowledge: " .. checks .. " save store checks passed")
