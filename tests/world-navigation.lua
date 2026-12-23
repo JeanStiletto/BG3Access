@@ -1980,4 +1980,15 @@ do
     local alone=fixture(); alone.host.plural=plural; for i=#alone.items,1,-1 do if alone.items[i].kind=="enemies" then table.remove(alone.items,i) end end
     alone.key("U"); check(alone.spoken[#alone.spoken]=="Nobody around","alone: "..alone.spoken[#alone.spoken])
 end
+-- C moves the cursor, so Enter after it means the character's own ground, not the scanner's
+-- object of before; Home goes to that object, so Enter uses it (review of #17, 2026-12-22).
+do
+    local g=fixture()
+    g.key("PAGEDOWN"); check(g.nav.touched=="scanner" and g.nav.selected=="door","the door is selected")
+    g.key("C"); g.key("RETURN")
+    check(g.nav.touched=="spot" and g.acted[1] and g.acted[1].target==nil,"Enter after C leaves the door alone")
+    g=fixture()
+    g.key("PAGEDOWN"); g.key("C"); g.key("HOME"); g.key("RETURN")
+    check(g.nav.touched=="scanner" and g.acted[1] and g.acted[1].target=="door","Enter after Home uses the object")
+end
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")

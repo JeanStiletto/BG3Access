@@ -1247,7 +1247,10 @@ function M.new(host,keys,audio,combat,field)
     local function touchedItem()
         if n.touched=="scanner" then return selected() end
         refresh(host.time(),true)
-        return cursorItem()
+        local item=cursorItem()
+        -- The character itself is nothing to use: the ground it stands on is meant (C).
+        if item and item.id==n.actor.id then return nil end
+        return item
     end
     -- The use at the end of Enter's walk. Its refusals first: the target gone, out of sight
     -- where the walk ended (said so, nothing done), a fight begun (the fight's keys take over,
@@ -1796,7 +1799,10 @@ function M.new(host,keys,audio,combat,field)
             n.selected=nil
             switch("subcategory",#subs,id=="subcategoryNext" and 1 or -1)
             browse(1,nil,E(subs[n.subcategory]),true)
-        elseif id=="recenter" then recenter(); speak(T("CursorAtCharacter", "Cursor at character")..", "..spatial(n.cursor,n.actor.position))
+        elseif id=="recenter" then
+            -- The cursor's own move: Enter and Backspace act at the character now, not on the
+            -- scanner's object of before (review of #17, 2026-12-22).
+            recenter(); touch("spot"); speak(T("CursorAtCharacter", "Cursor at character")..", "..spatial(n.cursor,n.actor.position))
         elseif id=="position" then
             local room=host.roomAt and host.roomAt(n.cursor)
             speak(T("Cursor", "Cursor")..", "..spatial(n.cursor,n.actor.position)..(room and ", "..host.roomDescription(room) or ""))
@@ -1804,6 +1810,9 @@ function M.new(host,keys,audio,combat,field)
         elseif id=="reviewToCursor" then
             local item=activeTarget(selected())
             if item then
+                -- The cursor goes to the scanner's object, and that is what Enter uses, also
+                -- where the ground at it lies outside its reach.
+                touch("scanner")
                 -- An object's transform can sit inside a wall or above the floor (a door's
                 -- centre); browsing from there was refused at the first step. Stand the cursor
                 -- on the walkable ground at the object when there is some.
