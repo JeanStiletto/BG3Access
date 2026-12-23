@@ -2054,6 +2054,23 @@ do
         if s:find("Path length, 15.0", 1, true) then cost = i elseif s == "provokes attacks of opportunity" then warned = i end
     end
     check(cost and warned and warned > cost, "too far, the resting cursor warns too: " .. table.concat(w.j.spoken, " / "))
+    -- A surface (a web) under the cursor is the ground it lies on: asked with its cost, then the
+    -- game's click there; picked in the scanner it is gone to (heard 2026-12-23: the second press
+    -- said "Target no longer available").
+    local web = { id = "surface/Web", name = "Web", kind = "hazards", surfaceType = "Web", position = { 0, 0, 3 }, visible = true, radius = 2 }
+    for _, fight in ipairs({ true, false }) do
+        w = both({}, { web }); w.fight(fight)
+        w.nav.cursor = { 0, 0, 3 }; w.nav.touched = "spot"; w.key("RETURN")
+        if fight then
+            check(#w.acted == 0 and w.j.last():find("Cursor, Path length, 3.0", 1, true), "Enter on a web asks as for the ground: " .. w.j.last())
+            w.tick(); w.nav.touched = "spot"; w.key("RETURN")
+        end
+        check(#w.acted == 1 and w.acted[1].target == nil and w.acted[1].position[3] == 3, "and goes there: " .. w.j.last())
+        w = both({}, { web }); w.fight(fight)
+        w.nav.selected = "surface/Web"; w.nav.touched = "scanner"; w.key("RETURN")
+        if fight then w.tick(); w.key("RETURN") end
+        check(#w.acted == 1 and w.acted[1].position[3] == 3, "a web picked in the scanner is gone to: " .. w.j.last())
+    end
     -- The chest on arrival, and a spell on the way.
     for _, cast in ipairs({ true, false }) do
         local chest = { id = "chest", entity = "chest", name = "Chest", kind = "containers", position = { 0, 0, 30 }, visible = true, remembered = true }

@@ -1302,6 +1302,9 @@ function M.new(host,keys,audio,combat,field)
         local item=cursorItem()
         -- The character itself is nothing to use: the ground it stands on is meant (C).
         if item and item.id==n.actor.id then return nil end
+        -- Nor is a surface (a web, fire): the ground it lies on is meant. Taken for a thing, Enter
+        -- asked, and the second press said "Target no longer available" (heard 2026-12-23).
+        if item and item.surfaceType then return nil end
         return item
     end
     -- The use at the end of Enter's walk. Its refusals first: the target gone, out of sight
@@ -1334,6 +1337,8 @@ function M.new(host,keys,audio,combat,field)
         if item.travel then speak(T("QuestFastTravelHow", "Open the map with Ctrl+M and travel to this waypoint")); return end
         n.useOnArrival=nil
         if not fightAsk(item.name,tostring(item.id),item.passageFrom or item.position,not item.marker and item.entity or nil,item.near) then return end
+        -- A surface picked in the scanner is gone to: there is nothing on it to use.
+        if item.surfaceType then return walk(item,true) end
         if item.marker or n.actor.combat then return interact(item) end
         local fresh=host.resolve(item.id,n.actor)
         local inSight=fresh and fresh.visible==true and fresh.entity~=nil and fresh.position
