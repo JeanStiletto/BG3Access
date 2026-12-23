@@ -36,7 +36,13 @@ local model = {
             Equipment = { MeleeMainHand = { Item = { Name = "Mace" } } } },
         UIData = { InputEvents = events, MovementResourceCostPreview = { Value = 9 },
             ActionResourcesCostPreview = { { ActionResource = { Name = "Action point" }, Value = 1, MaxValue = 1 },
-                { ActionResource = { Name = "Channel Divinity", Value = 1.0, MaxValue = 2.0 }, Value = 1.0 } } },
+                { ActionResource = { Name = "Channel Divinity", Value = 1.0, MaxValue = 2.0 }, Value = 1.0 },
+                -- Spell slot boxes carry no name, only their level (HotBar.xaml's Roman numeral).
+                { ActionResource = { TypeId = "SpellSlot", Level = 2, Value = 1.0, MaxValue = 2.0 } },
+                { ActionResource = { TypeId = "SpellSlot", Level = 1, Value = 0.0, MaxValue = 4.0 } },
+                { ActionResource = { TypeId = "WarlockSpellSlot", Level = 1, Value = 1.0, MaxValue = 1.0 } },
+                -- A level the character has none of: listed by the game with a maximum of 0.
+                { ActionResource = { TypeId = "SpellSlot", Level = 8, Value = 0.0, MaxValue = 0.0 } } } },
     },
     CurrentShownDeck = { HotBarType = "InvalidHotBar" }, IsShowingCustomDeck = false,
     UseSlotCommand = cmd("UseSlotCommand"), EndTurn = cmd("EndTurn"), SetCurrentShownDeckCommand = cmd("SetCurrentShownDeckCommand"),
@@ -162,6 +168,16 @@ check(G.perform(bindings["reactions/1/Opportunity Attack"], "activate") and ran[
     and byKey["reactions/1/Opportunity Attack"].role == "Button",
     "a reaction row opens the reactions page through the bar's reactions line")
 check(byKey["resources/1/Action point"].label == "Action point, 1 of 1 left", "resource left of max, in words")
+check(byKey["resources/slots/SpellSlot"] and byKey["resources/slots/SpellSlot"].label
+        == "Spell Slots, level 1, 0 of 4 left, level 2, 1 of 2 left",
+    "every spell slot level in one row, lowest first: " .. tostring(byKey["resources/slots/SpellSlot"] and byKey["resources/slots/SpellSlot"].label))
+check(byKey["resources/slots/WarlockSpellSlot"] and byKey["resources/slots/WarlockSpellSlot"].label == "Warlock Spell Slots, level 1, 1 of 1 left",
+    "a warlock's pact slots in a row of their own")
+do
+    local counters = 0
+    for key in pairs(byKey) do if key:find("^resources/") then counters = counters + 1 end end
+    check(counters == 4, "two counters and two slot rows, no row per level box: " .. counters)
+end
 check(byKey["resources/2/Channel Divinity"].label == "Channel Divinity, 1 of 2 left",
     "the maximum from the resource itself, whole counts without a decimal: " .. byKey["resources/2/Channel Divinity"].label)
 -- The filtering resource says so, as the game marks its button: the bar's filter is its Name.
@@ -293,14 +309,17 @@ do
     bolt.Content.CostSummary = { { Name = "Action point", Value = 0, MaxValue = 1 } }
     local potion = slot("Potion", { type = "Item" }); potion.Content.Count = 3
     local empty = { CanUse = false, SlotType = "None" }
-    local page = { ItemsSource = { rage, bolt, potion, empty } }
-    local hotBarList = { Name = "HotBarList", Tag = page, SelectedIndex = 1,
+    -- The page (an ls.PageView) has its bar as DataContext and starts at its StartIndex; the bar
+    -- list's SelectedIndex is never set in the game (live 2026-12-21), so it is left out here.
+    local page = { ItemsSource = { rage, bolt, potion, empty }, StartIndex = 12,
+        DataContext = { HotBarType = "ClassHotBar", NumberOfBars = 2 } }
+    local hotBarList = { Name = "HotBarList", Tag = page,
         ItemsSource = { { HotBarType = "ClassHotBar" }, { HotBarType = "CommonHotBar" }, { HotBarType = "ItemHotBar" } } }
     local radialRoot = { Name = "ActionRadials", DataContext = model, Tag = bolt, controls = { hotBarList } }
     check(CombatGraph.CONTROLLER.ActionRadials == true, "the radial is a followed controller screen")
     local radial, radialBindings = G.inspect({ object = radialRoot, name = "HotBar" })
     check(radial and radial.key == "CombatRadial" and #radial.entries == 4, "the radial lists the page's slots")
-    check(radial.title and not radial.title:find("Radial menu", 1, true) and radial.title:find("page 2 of 3$"),
+    check(radial.title == "Cleric, page 2 of 2",
         "the title names the page the shoulder buttons turn to, not the wheel: " .. tostring(radial and radial.title))
     check(radial.entries[1].label == "Rage, bonus action, self", "a slot is said as on the bar: " .. radial.entries[1].label)
     check(radial.entries[2].label:find("^unavailable, Fire Bolt, needs Action point, action"), "an unavailable slot says why: " .. radial.entries[2].label)
@@ -318,6 +337,50 @@ do
     hotBarList.Tag = nil; radialRoot.Tag = rage
     radial = G.inspect({ object = radialRoot, name = "HotBar" })
     check(#radial.entries == 1 and radial.focusKey == "radial/1", "without the page, the slot under the stick alone")
+    check(radial.title == false, "and no page to name: no title, never the graph's \"Main menu\"")
+end
+-- A on a spell with variants (Befehlen) or levels: the game draws SingleBar in the pages' place,
+-- its slots the model's SingleHotBar, titled by RadialTypeText (2026-12-21: read as one unnamed
+-- slot, the d-pad dead). The d-pad walks it and A uses the variant reached.
+do
+    local halt = slot("Command: Halt", { cost = "Action", target = "Target" })
+    local flee = slot("Command: Flee", { cost = "Action", target = "Target" })
+    local blank = { CanUse = false, SlotType = "None" }
+    local hidden = { Name = "HotBarList", Tag = { ItemsSource = { slot("Rage") } } }
+    local wheelModel = setmetatable({ SingleHotBar = { SlotList = { halt, flee, blank } }, IsShowingAContainerWithVariants = true },
+        { __index = model })
+    local items = {}
+    for _, s in ipairs({ halt, flee, blank }) do items[#items + 1] = { Type = "ls.LSRadialListItem", DataContext = s } end
+    local root = { Name = "ActionRadials", DataContext = wheelModel, Tag = halt, controls = {
+        { Name = "SingleBar", controls = items }, { Name = "RadialTypeText", Text = "Select Variant" }, hidden } }
+    local K = CombatGraph.new(ui)
+    local wheel, wheelBindings = K.inspect({ object = root, name = "HotBar" })
+    check(wheel and wheel.title == "Select Variant", "the variants wheel says the game's own title: " .. tostring(wheel and wheel.title))
+    check(#wheel.entries == 2 and wheel.entries[1].label:find("^Command: Halt") and wheel.entries[2].label:find("^Command: Flee"),
+        "its variants are listed, the empty slot left out, not the page behind it")
+    check(wheel.padBrowse == "slots" and wheel.padUse, "the d-pad walks the variants")
+    ran = {}
+    check(wheelBindings["radial/2"].use() == true and ran[1] and ran[1][1] == "UseSlotCommand" and ran[1][2] == flee,
+        "A uses the variant the d-pad reached, through the game's own UseSlotCommand")
+    -- The variant taken, the game shows its levels in the same SingleHotBar, as many slots, the
+    -- stick let go: another screen, never the variants held over, even before its title is drawn.
+    root.Tag = nil
+    wheelModel.IsShowingAContainerWithVariants, wheelModel.IsSelectingUpcastedSpell = false, true
+    root.controls[2].Text = nil
+    local levels = K.inspect({ object = root, name = "HotBar" })
+    check(levels.context ~= wheel.context, "the levels wheel after the variants is a screen of its own")
+    root.controls[2].Text = "Select Spell Slot Level"
+    local titled = K.inspect({ object = root, name = "HotBar" })
+    check(titled.title == "Select Spell Slot Level" and titled.context == levels.context,
+        "its title drawn a frame later keeps it the same screen")
+    root.Tag = halt
+    wheelModel.IsShowingAContainerWithVariants, wheelModel.IsSelectingUpcastedSpell = true, nil
+    -- Back on the pages (the wheel closed): the variants' reading is not held for the pages.
+    root.Tag = nil
+    wheelModel.SingleHotBar = { SlotList = {} }
+    root.controls = { hidden }
+    local pages = K.inspect({ object = root, name = "HotBar" })
+    check(pages and pages.entries[1].label:find("^Rage"), "the pages come back at once, not the variants held over")
 end
 -- No game object is kept between reads: the extender ends its lifetime with the tick that
 -- fetched it (2026-12-09, every read of the bar failed on a kept control). Every whole read

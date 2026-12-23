@@ -103,13 +103,14 @@ les autres écrans que le mod lit.
 - Échap : fermer l'écran avec son propre bouton Fermer.
 - Lettres : chercher dans le groupe où vous êtes. Tapez le début d'un nom, ou de n'importe quel
   mot de ce nom, et le curseur va à la première entrée qui correspond ; d'autres lettres
-  affinent la recherche. La même lettre à nouveau va à l'entrée suivante qui correspond. Juste
-  après une lettre, flèche haut et flèche bas passent d'une entrée trouvée à l'autre, Espace
-  fait partie de ce que vous tapez, Retour arrière efface la dernière lettre et Échap termine la
-  recherche (un second Échap ferme l'écran). Une seconde et demie après la dernière lettre ou le dernier Haut ou Bas, la
-  recherche se termine d'elle-même : le curseur reste où il est, tout le groupe revient et
-  Espace ouvre de nouveau l'infobulle. Toute autre touche termine la recherche aussitôt et fait
-  ce qu'elle fait toujours. Une lettre qui ne trouve rien dit « Aucun résultat » et n'est pas
+  affinent la recherche. La même lettre à nouveau va à l'entrée suivante qui correspond, aussi
+  longtemps que vous écoutiez chacune. Tant que la recherche dure, flèche haut et flèche bas
+  passent d'une entrée trouvée à l'autre, et Échap termine la recherche et le dit (un second
+  Échap ferme l'écran). Juste après une lettre, Espace fait partie de ce que vous tapez quand
+  l'entrée trouvée correspond encore avec lui, et Retour arrière efface la dernière lettre. Sinon, Espace
+  ouvre l'infobulle de l'entrée trouvée et la recherche reste, si bien qu'Espace, Bas, Espace
+  lit une entrée après l'autre ; et Retour arrière termine la recherche et fait son travail
+  habituel. Toute autre touche termine la recherche aussitôt et fait ce qu'elle fait toujours. Une lettre qui ne trouve rien dit « Aucun résultat » et n'est pas
   gardée. Les lettres sont celles que tape votre disposition de clavier, et les accents ne
   comptent pas. Avec une disposition latine, les noms en cyrillique sont introuvables, et avec
   une disposition russe, les noms en lettres latines : changez d'abord de disposition. Pas dans les champs de texte, le lecteur d'infobulles, les conversations, les
@@ -141,6 +142,11 @@ sauvegarde.
 Les champs de texte (le nom du personnage, le nom d'une sauvegarde, la touche sur laquelle vous
 appuyez quand vous réattribuez une touche dans les réglages de touches du jeu lui-même) prennent
 toutes les touches. Tapez normalement ; Tab quitte le champ.
+
+Changer une touche dans les réglages du jeu lui-même : Entrée sur la touche, puis appuyez sur la
+nouvelle touche ou combinaison et relâchez. Le mod annonce la nouvelle touche et les trois boutons
+du jeu : Entrée sur le premier, où se trouve le curseur, l'applique, le deuxième retire la touche,
+Échap annule.
 
 ## Lire les infobulles
 
@@ -241,6 +247,10 @@ autour de lui.
 Le scanner liste ce que votre personnage voit autour de vous, du plus proche au plus lointain,
 avec la direction et la distance. Ses catégories : Tout, Cibles de quête, Repères,
 Personnages, Éléments interactifs, Sorties, Objets, Dangers, Points d'intérêt et Inexploré.
+
+Avec « Mémoriser les objets vus » activé, une personne déjà vue reste dans la liste, « vu plus
+tôt », tant qu'elle reste à l'endroit où elle a été vue ; celle qui s'en va ou meurt disparaît
+jusqu'à ce qu'on la revoie. Votre groupe n'est jamais gardé ainsi.
 
 - Page suivante et Page précédente : objet suivant ou précédent.
 - Ctrl+Page suivante et Ctrl+Page précédente : catégorie suivante ou précédente.
@@ -380,8 +390,8 @@ La barre d'actions :
   numérique : placer l'action sur cette touche (1 à 0, puis Moins et Égal). Une action déjà
   placée sur une autre touche numérique passe sur la nouvelle. Les touches numériques
   l'utilisent ensuite, dans le monde comme dans le jeu. Barre oblique inverse, puis
-  Retour arrière : l'enlever de ses touches numériques. Échap annule, de même que cinq
-  secondes sans touche numérique. Une action placée sur une touche numérique dit sa touche.
+  Retour arrière : l'enlever de ses touches numériques. Échap annule, de même que dix
+  secondes sans touche numérique, ce qui est annoncé. Une action placée sur une touche numérique dit sa touche.
 - Espace : l'infobulle de l'action.
 
 Avec une action préparée (en visée) :
@@ -466,6 +476,15 @@ Dans les menus et les écrans du jeu :
 - LT + RT ensemble (gâchette gauche et gâchette droite) : annoncer les touches utiles ici, comme
   Ctrl+F1. B + LT + RT : annoncer toutes les combinaisons avec B et avec Retour.
 - Retour + Y : le Retour du jeu lui-même.
+- La ligne du groupe (LT) : la croix haut et bas passe d'un personnage à l'autre, invocations
+  et familiers compris. Gauche et droite parcourent la ligne du personnage : ses ressources et
+  emplacements de sorts, puis ses effets avec les tours restants (Retour lit le texte d'un
+  effet). Partout sur la ligne d'un personnage, les boutons de la page agissent sur lui, comme
+  sur le portrait que vise un joueur voyant : A en prend le contrôle, X le choisit pour le
+  groupe (une invocation : la lie), Y le sépare (avec des personnages choisis : confirme le
+  groupe), la gâchette haute droite lance sa montée de niveau, le stick gauche enfoncé ouvre ses
+  réactions. X et Y maintenus et la fiche du stick droit agissent sur le personnage sous le
+  curseur du jeu.
 
 Dans le monde, hors combat, le stick gauche fait marcher votre personnage. En combat, pendant
 votre tour, le stick gauche déplace le sélecteur au sol du jeu (le mod annonce le chemin et le

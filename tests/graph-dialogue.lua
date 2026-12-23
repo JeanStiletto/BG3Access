@@ -281,6 +281,35 @@ do
     check(nav.status().focus == "result" and contains(heard, "Success") and not contains(heard, "unavailable")
         and not contains(heard, "Continue"), "a success says its result and nothing over it: " .. heard)
 end
+-- Roll again: the game waits for the roll once more (WaitForReRoll) on the same check, and the
+-- cursor lands on Roll Dice again; it stayed on the difficulty class (review of #3).
+do
+    local reModel = node("ls.DCActiveRoll", { RollState = "WaitForStart", TargetNumber = 14,
+        FinalResult = 3, Success = false, CanRespondToCommands = true })
+    local reDie = node("Grid", { Name = "DieHolder" })
+    reDie.action = function() reModel.props.RollState = "StartRoll" end
+    local again = button("RollAgainButton", "Roll again")
+    local re = node("ls.UIWidget", { Name = "ActiveRoll", DataContext = reModel }, {
+        node("StackPanel", { Name = "headerSection" }, { text("Stealth"), text("Ability Check") }), reDie })
+    canvas.children = { widget, re }; tick(nav)
+    check(nav.status().focus == "roll", "the check opens on Roll Dice")
+    key(nav, "RETURN"); tick(nav)
+    reModel.props.RollState = "ResultReady"
+    re.children[#re.children + 1] = again
+    re.children[#re.children + 1] = button("ContinueBtn", "Continue")
+    tick(nav); tick(nav)
+    check(nav.status().focus == "result", "the failure lands on its result")
+    key(nav, "DOWN")
+    check(nav.status().focus == "action/RollAgainButton", "and Roll again is under it")
+    again.action = function() reModel.props.RollState = "WaitForReRoll" end
+    key(nav, "RETURN"); tick(nav)
+    re.children = { re.children[1], reDie }
+    tick(nav); tick(nav)
+    check(nav.status().focus == "roll", "after Roll again the cursor is on Roll Dice: " .. tostring(nav.status().focus))
+    local beforeRoll = #actions
+    key(nav, "RETURN"); tick(nav)
+    check(#actions == beforeRoll + 1 and actions[#actions] == reDie, "and Enter rolls again")
+end
 canvas.children = { widget, roll, node("ls.UIWidget", { Name = "LoadingScreen" }) }; tick(nav)
 check(not nav.active and not published, "loading cancels dialogue and dice input")
 -- The bonus area's three kinds of row, and a bonus added from the keyboard: the cursor stays on

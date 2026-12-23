@@ -267,20 +267,26 @@ local function factsOf(cache,entity,id)
     -- 2026-11-27). Living characters are left out: the party carries story items too.
     if not isCharacter and soft(function() return Osi.IsStoryItem(id)==1 end) then state.story=true end
     if hasInventory and (dead or not isCharacter) and M.holdsStoryItem(entity) then state.storyInside=true end
-    facts={isCharacter=isCharacter,dead=dead,state=state,readingKey=readingKey,reading=reading}
+    -- Whom the game never shows (a11y-shown) is not listed: it would give an ambush away
+    -- (no-spoilers rule, 2026-11-30). One answer for every asker, asked here, where the entity
+    -- is at hand also for an asker answered from another's sight.
+    local hidden=isCharacter and not dead and _G.Shown~=nil and _G.Shown.hidden(entity)~=nil
+    facts={isCharacter=isCharacter,dead=dead,hidden=hidden,state=state,readingKey=readingKey,reading=reading}
     cache.facts[id]=facts
     return facts
 end
--- Someone not on our side who sneaks or is invisible is not seen by a sighted player either:
--- the game's own story checks use the SNEAKING status and IsInvisible (Act1_DEN_Apprentice,
--- Act1_HAG_HagLair_Combat goals). Listing them would give an ambush away (no-spoilers rule,
--- 2026-11-30). Asked only of someone who is not on the asker's side, then kept with the facts.
-local function hiddenOf(facts,id)
-    if facts.hidden==nil then
-        facts.hidden=soft(function() return Osi.HasActiveStatus(id,"SNEAKING")==1 end)==true
-            or soft(function() return Osi.IsInvisible(id)==1 end)==true
+-- Which side a character is on for this one, by the game's own relation, as the story asks it.
+function M.side(actorId,id)
+    return soft(function() return Osi.IsEnemy(actorId,id)==1 end) and "enemies"
+        or soft(function() return Osi.IsAlly(actorId,id)==1 end) and "allies" or "neutrals"
+end
+-- The same for characters the client asks about, whom the party does not see (h.side).
+function M.sides(actorId,ids)
+    local out={}
+    for i=1,math.min(#ids,256) do
+        if type(ids[i])=="string" then out[ids[i]]=M.side(actorId,ids[i]) end
     end
-    return facts.hidden
+    return out
 end
 local function storyFor(actor)
     local level=levelOf(actor)
@@ -294,7 +300,7 @@ local function storyFor(actor)
 end
 -- The answer, or nil and why there is none. The listener sends the why with the question's
 -- sequence, so the asker hears that it was answered even when there is nothing to give.
-function M.snapshot(actor,user,sequence,story,quests,regions)
+function M.snapshot(actor,user,sequence,story,quests,regions,sides)
     if not M.sendersCharacter(actor,user) then return nil,"not the sender's character" end
     local actorId=uuid(actor)
     local own=soft(function() return actor.SightEntityViewshed.Viewshed end)
@@ -348,16 +354,13 @@ function M.snapshot(actor,user,sequence,story,quests,regions)
             sent[id]=facts.readingKey
             state=state or {}; state.reading=facts.reading
         end
-        local kind,hidden
+        local kind
         if facts.isCharacter then
             -- A corpse is neither enemy nor ally, so check death first;
             -- otherwise every body would be listed as a neutral character.
-            kind=facts.dead and "corpses"
-                or soft(function() return Osi.IsEnemy(actorId,id)==1 end) and "enemies"
-                or soft(function() return Osi.IsAlly(actorId,id)==1 end) and "allies" or "neutrals"
-            hidden=(kind=="enemies" or kind=="neutrals") and hiddenOf(facts,id)
+            kind=facts.dead and "corpses" or M.side(actorId,id)
         end
-        if not hidden then
+        if not facts.hidden then
             if state then out.states[id]=state end
             out.entities[id]=kind or "visible"; count=count+1
         end
@@ -368,6 +371,7 @@ function M.snapshot(actor,user,sequence,story,quests,regions)
     if story then out.storyItems=storyFor(actor) end
     if quests then out.questSteps=M.questSteps(actor,quests) end
     if regions then out.regions=M.regions(regions) end
+    if sides then out.sides=M.sides(actorId,sides) end
     out.sightRange=soft(function() return actor.SightData.Sight end)
         or soft(function() return actor.Sight.Sight end)
     return out
@@ -498,6 +502,11 @@ local function whole(v) return type(v)=="number" and v==math.floor(v) end
 -- How long the answer waits for the game to show the change: a look every LOOK_TICKS, for at
 -- most LOOK_LIMIT ticks (about two seconds); a heavy frame or a load can delay the queue.
 local LOOK_TICKS,LOOK_LIMIT=10,120
+-- The watch still running for each character (uuid), ended by that character's next request: the
+-- first request's removals would otherwise take the action off the key the second one placed it
+-- on (blindadventurer, review of #5, 2026-12-20: on 3, then at once on 4, ended on 3). The
+-- earlier request goes unanswered; the later one's answer is what the player hears.
+local hotkeyWatch={}
 function M.hotkey(actor,user,request,reply)
     if not actor then return reply(false,"no character") end
     -- The one ownership rule of this bridge (M.sendersCharacter); this key kept its own copy
@@ -553,6 +562,10 @@ function M.hotkey(actor,user,request,reply)
         if not target then return answer(false,"no slot for that key") end
     end
     local actorId=soft(function() return actor.Uuid.EntityUuid end)
+    if actorId and hotkeyWatch[actorId] then
+        Ext.Events.Tick:Unsubscribe(hotkeyWatch[actorId])
+        hotkeyWatch[actorId]=nil
+    end
     -- The keyboard's Custom bar as the game holds it at this moment, read afresh each time: a game
     -- object kept across ticks is dead.
     local function customNow()
@@ -611,6 +624,7 @@ function M.hotkey(actor,user,request,reply)
     local ticks,sub=0,nil
     local function finish(done,why)
         Ext.Events.Tick:Unsubscribe(sub)
+        if actorId and hotkeyWatch[actorId]==sub then hotkeyWatch[actorId]=nil end
         answer(done,not done and why or nil)
     end
     sub=Ext.Events.Tick:Subscribe(function()
@@ -638,6 +652,7 @@ function M.hotkey(actor,user,request,reply)
             finish(false,number==0 and "still on a key" or (held and "still on another key" or "not on the key"))
         end
     end)
+    if actorId then hotkeyWatch[actorId]=sub end
 end
 -- How long the answers take, in the log: they run on the host's computer, for every player.
 -- An answer of SLOW_MS or more is counted; the first of a quiet spell is said at once, the rest
@@ -704,7 +719,8 @@ function M.listen()
         local user=event.UserID
         local ok,snapshot,why=pcall(M.snapshot,soft(function() return Ext.Entity.Get(request.actor) end),user,request.sequence,
             request.story==true,type(request.quests)=="table" and request.quests or nil,
-            type(request.regions)=="table" and request.regions or nil)
+            type(request.regions)=="table" and request.regions or nil,
+            type(request.sides)=="table" and request.sides or nil)
         M.timing((micro()-started)/1000,ok and type(snapshot)=="table" and snapshot)
         if not ok then
             M.error=tostring(snapshot)

@@ -147,7 +147,10 @@ function M.new(ui)
                 missing[#missing + 1] = plain(read(cost, "Name")) or enum(read(cost, "TypeId")) or "?"
             end
         end
-        return #missing > 0 and F("CombatNeeds", "needs %s", table.concat(missing, ", ")) or nil
+        if #missing > 0 then return F("CombatNeeds", "needs %s", table.concat(missing, ", ")) end
+        -- The list is wrong about movement (9 of 3 with 2.4 m left): the shared answer (a11y-reasons).
+        local id = read(content, "PrototypeID")
+        return _G.Reasons and id and _G.Reasons.needs(_G.Nav.me(), tostring(id), F) or nil
     end
 
     -- One slot phrase for the bar, the radial and the fly-out. The radial once said a shorter
@@ -198,6 +201,66 @@ function M.new(ui)
         return table.concat(out, ", "), usable
     end
 
+    -- The resource bar as rows, as the game's bar draws it (HotBar.xaml ActionResourcesList over
+    -- CurrentPlayer.UIData.ActionResourcesCostPreview): one row per named counter, its preview
+    -- kept for the filter, and one row per kind of spell slot.
+    -- The bar's own counter binds MaxValue on the ActionResource: the entry itself has none, and
+    -- the row said "Channel Divinity, 1.0" (2026-12-09). The game keeps the counts as floats;
+    -- whole ones are said without ".0". Said in words, not "1/1": a German voice read that as a
+    -- date and the full count went unheard, where "0/1" was said as numbers (2026-12-09).
+    -- Spell slots: the bar draws a box per spell level, marked only by its Roman numeral
+    -- (ActionResource.TypeId SpellSlot or WarlockSpellSlot, Level). None was ever heard in the
+    -- Resources part (logs to 2026-12-21), as a box was listed by its name. One row holds every
+    -- level, as the player asked (2026-12-21); the game pools a multiclass character's slots in
+    -- one set, and only a warlock's pact slots are their own, so those get a row of their own.
+    -- Named as the game names them (the pad's resource bar, ActionResourceTemplates_c.xaml).
+    local SLOT_KINDS = { SpellSlot = { "hbdeb8e2fg50e9g424fgbe6dg248268275452", "Spell Slots" },
+        WarlockSpellSlot = { "hae8be2f3ge703g4de9gb6a5gec812104e828", "Warlock Spell Slots" } }
+    local function count(v) v = tonumber(v); return v and (v == math.floor(v) and string.format("%d", v) or tostring(v)) end
+    local function resourceLines(previews)
+        local lines, slotLine = {}, {}
+        for i, r in ipairs(previews) do
+            -- A cost preview (the action bar's) holds its resource; a character's own list
+            -- (Stats.ActionResources) is the resources themselves.
+            local res = read(r, "ActionResource") or r
+            local kind = enum(read(res, "TypeId"))
+            local have = count(read(r, "Value") or read(res, "Value"))
+            local max = count(read(r, "MaxValue") or read(res, "MaxValue"))
+            local level = tonumber((read(res, "Level")))
+            if SLOT_KINDS[kind] and level then
+                -- The kind's row stands where its first box stands; each level adds to it. A level
+                -- the character has no slot of is left out: the game lists every level up to the
+                -- highest with a maximum of 0 (heard 2026-12-21: "level 8, 0 of 0" with only levels
+                -- 1 and 2).
+                if have and max and tonumber(max) > 0 then
+                    local line = slotLine[kind]
+                    if not line then
+                        line = { key = "resources/slots/" .. kind, levels = {} }
+                        slotLine[kind] = line
+                        lines[#lines + 1] = line
+                    end
+                    line.levels[#line.levels + 1] = { level = level,
+                        text = F("CombatSlotLevel", "level %s, %s of %s left", level, have, max) }
+                end
+            else
+                local name = plain(read(res, "Name")) or plain(read(r, "Name"))
+                if name then
+                    local label = name
+                    if have and max then label = label .. ", " .. F("CombatResourceLeft", "%s of %s left", have, max)
+                    elseif have then label = label .. ", " .. F("CombatQuantity", "%s left", have) end
+                    lines[#lines + 1] = { key = "resources/" .. i .. "/" .. name, label = label, name = name, preview = r }
+                end
+            end
+        end
+        for kind, line in pairs(slotLine) do
+            table.sort(line.levels, function(a, b) return a.level < b.level end)
+            local parts = { T(SLOT_KINDS[kind][1], SLOT_KINDS[kind][2]) }
+            for _, one in ipairs(line.levels) do parts[#parts + 1] = one.text end
+            line.label, line.levels = table.concat(parts, ", "), nil
+        end
+        return lines
+    end
+
     local function description(content)
         return plain(read(content, "Description")) or plain(read(content, "ShortDescription"))
     end
@@ -207,19 +270,41 @@ function M.new(ui)
     -- ActionRadials.Tag is the slot under the stick (LocalFocus.DataContext), nil at rest.
     -- ActionButton is the panel beside the wheel that describes what the stick points at (name,
     -- description, why it cannot be used): the radial's tooltip, which the reader opens.
+    -- SingleBar is the wheel the game draws in the pages' place while SingleHotBar.SlotList holds
+    -- anything (singleBarHolder): a spell's variants, the spell slot levels to cast it at, the
+    -- items to throw. RadialTypeText above it names which ("Select Variant", "Select Spell Slot
+    -- Level", "Select Item"); the walk sees only what is visible, so a name found is the one shown.
     local RADIAL_STOP = { HotBarRadial = true, SingleBar = true }
     local function radialParts(root)
-        local found, panel
+        local found, panel, single, typeText
         if ui.walk then
             pcall(ui.walk, root, function(object)
-                if found and panel then return true end
+                -- Done once the panel and the wheel shown are known: the pages, or the single
+                -- wheel with its name (the pages are collapsed under it, never found then).
+                if panel and (found or (single and typeText)) then return true end
                 local name = read(object, "Name")
                 if name == "HotBarList" then found = found or object; return true end
                 if name == "ActionButton" then panel = panel or object; return true end
+                if name == "SingleBar" then single = single or object end
+                if name == "RadialTypeText" then typeText = typeText or plain(read(object, "Text")) end
                 if RADIAL_STOP[name] then return true end
             end, 3000, 24)
         end
-        return found, panel
+        return found, panel, single, typeText
+    end
+    -- The wheel's own LSRadialListItems in its order, each one's DataContext the slot.
+    local function wheelSlots(wheel)
+        local out, seenItem = {}, {}
+        pcall(ui.walk, wheel, function(object)
+            if object ~= wheel and tostring(object.Type or ""):find("RadialListItem", 1, true) then
+                if not seenItem[tostring(object)] then
+                    seenItem[tostring(object)] = true
+                    out[#out + 1] = read(object, "DataContext") or false
+                end
+                return true
+            end
+        end, 2000, 12)
+        return out
     end
     -- The stick passes between slots through a moment with nothing under it (Tag nil); the radial
     -- is still open, so the last slot stands until the next one, rather than the screen closing
@@ -236,12 +321,28 @@ function M.new(ui)
         local root = widget.object
         local model = read(root, "DataContext")
         local pointed = read(root, "Tag")
-        if not pointed and lastReading.root == tostring(root) and clock() - lastReading.at <= HOLD_LAST then
+        -- Not across a change of wheel: A on a spell with variants or levels swaps the page for
+        -- the single wheel, and the stick lets go of a slot as it does; the old page's slots
+        -- held then would take the d-pad and A for that moment.
+        local singleCount = #list(read(model, "SingleHotBar"), "SlotList")
+        -- Which single wheel, by the model's own state (HotBar.xaml): the variants wheel gives
+        -- way to the levels wheel in the same SingleHotBar, maybe with as many slots, and its
+        -- title line may be drawn a frame later than the slots.
+        local singleKind = (read(model, "IsShowingAContainerWithVariants") == true and "variants" or "")
+            .. (read(model, "IsSelectingUpcastedSpell") == true and "levels" or "")
+        if not pointed and lastReading.root == tostring(root) and lastReading.single == singleCount
+            and lastReading.kind == singleKind and clock() - lastReading.at <= HOLD_LAST then
             return lastReading.snapshot, lastReading.bindings
         end
-        local hotBarList, panel = radialParts(root)
+        local hotBarList, panel, singleBar, typeText = radialParts(root)
+        -- The variants, levels or items wheel, when the game shows it (heard 2026-12-21: A on
+        -- Command opened its five commands, and the reader found one unnamed slot, so the d-pad
+        -- did nothing there). Its slots are the game's SingleHotBar, as the keyboard bar reads them.
+        local single = read(model, "SingleHotBar")
+        local singleSlots = singleBar and single and list(single, "SlotList") or {}
+        if #singleSlots > 0 then hotBarList = nil end
         local page = hotBarList and read(hotBarList, "Tag")
-        local slots = page and list(page, "ItemsSource") or {}
+        local slots = #singleSlots > 0 and singleSlots or page and list(page, "ItemsSource") or {}
         -- The page's own wheel (HotBarRadial in the ls.PageView), its twelve LSRadialListItems in
         -- the wheel's order, each one's DataContext the slot. Live 2026-12-12 the page's
         -- ItemsSource read as no list, and only the slot under the stick was known; the wheel's
@@ -253,20 +354,16 @@ function M.new(ui)
                 if read(object, "Name") == "HotBarRadial" then wheel = object; return true end
             end, 600, 30)
         end
-        if wheel then
-            local seenItem = {}
-            pcall(ui.walk, wheel, function(object)
-                if object ~= wheel and tostring(object.Type or ""):find("RadialListItem", 1, true) then
-                    if not seenItem[tostring(object)] then
-                        seenItem[tostring(object)] = true
-                        wheelItems[#wheelItems + 1] = read(object, "DataContext") or false
-                    end
-                    return true
-                end
-            end, 2000, 12)
-        end
+        if wheel then wheelItems = wheelSlots(wheel) end
         local fromWheel = #slots <= 1 and #wheelItems > 1
         if fromWheel then slots = wheelItems end
+        -- The single wheel's slots come from its model; its own items stand in only if that list
+        -- did not read, and empty slots are left out either way.
+        if singleBar and #singleSlots == 0 then
+            local items = wheelSlots(singleBar)
+            if #items > 0 then singleSlots, slots = items, items end
+        end
+        if #singleSlots > 0 then wheel, fromWheel = singleBar, true end
         -- Else the page the list has selected, as the keyboard bar reads a bar (SlotList).
         local selected = #slots == 0 and hotBarList and read(hotBarList, "SelectedItem") or nil
         if selected then slots = list(selected, "SlotList") end
@@ -279,26 +376,40 @@ function M.new(ui)
         end
         -- Which of these the live radial has: the page is not found yet (one slot, no "of 12").
         local seen = tostring(hotBarList ~= nil) .. "/" .. tostring(page ~= nil) .. "/" .. #slots .. "/" .. tostring(panel ~= nil)
+            .. "/" .. #singleSlots
         if seen ~= radialTrace and ui.trace then
             radialTrace = seen
-            ui.trace("radial list=" .. tostring(hotBarList ~= nil) .. " page=" .. tostring(page ~= nil)
+            ui.trace("radial single=" .. #singleSlots .. " type=" .. tostring(typeText)
+                .. " list=" .. tostring(hotBarList ~= nil) .. " page=" .. tostring(page ~= nil)
                 .. " selectedItem=" .. tostring(hotBarList and read(hotBarList, "SelectedItem") ~= nil)
                 .. " slots=" .. #slots .. " panel=" .. tostring(panel ~= nil)
                 .. " selected=" .. tostring(hotBarList and read(hotBarList, "SelectedIndex")))
         end
         -- Titled by its page, the bar the shoulder buttons turn to ("Common", the class's name,
-        -- "Items"), with its place among them. Not "Radial menu": the game plays its own sound
-        -- on opening, and the words came before every slot of a fight (115 times, 2026-12-05).
-        local bars = hotBarList and list(hotBarList, "ItemsSource") or {}
-        local index = tonumber(hotBarList and read(hotBarList, "SelectedIndex"))
-        local bar = index and bars[index + 1]
-        local character = read(read(model, "CurrentPlayer"), "SelectedCharacter")
-        local parts = { bar and barName(enum(read(bar, "HotBarType")), character) or nil }
-        if index and index >= 0 and #bars > 1 and index < #bars then
-            parts[#parts + 1] = F("CombatRadialPage", "page %s of %s", index + 1, #bars)
+        -- "Items"), with its place among that bar's pages. Not "Radial menu": the game plays its
+        -- own sound on opening, and the words came before every slot of a fight (115 times,
+        -- 2026-12-05). The page's DataContext is its bar (the page's assign command hands it on as
+        -- the bar, PreloadedActionRadials_c.xaml); the bar list's SelectedIndex, read before, was
+        -- never set, so every wheel fell back to the graph's "Main menu" (heard 2026-12-21). Each
+        -- page holds twelve slots from its StartIndex (the PagedList's GroupAmount).
+        local parts = {}
+        if #singleSlots > 0 then
+            parts[1] = typeText
+        else
+            local bar = page and read(page, "DataContext")
+            local character = read(read(model, "CurrentPlayer"), "SelectedCharacter")
+            parts[1] = bar and barName(enum(read(bar, "HotBarType")), character) or nil
+            local pages, start = tonumber((bar and read(bar, "NumberOfBars"))), tonumber((page and read(page, "StartIndex")))
+            if parts[1] and pages and pages > 1 and start and start >= 0 and start < pages * 12 then
+                parts[2] = F("CombatRadialPage", "page %s of %s", math.floor(start / 12) + 1, pages)
+            end
         end
-        local snapshot = { key = "CombatRadial", title = #parts > 0 and table.concat(parts, ", ") or nil, entries = {},
-            back = "close", context = "CombatRadial:" .. tostring(root) .. ":" .. tostring(page), noGameFocus = true }
+        -- No title read: none is said, rather than the graph's own fallback for a menu.
+        local snapshot = { key = "CombatRadial", title = #parts > 0 and table.concat(parts, ", ") or false, entries = {},
+            back = "close", context = "CombatRadial:" .. tostring(root) .. ":" .. tostring(page or single)
+                -- The variants wheel and the levels wheel after it are two screens: the new one
+                -- is said and its cursor starts afresh.
+                .. ":" .. (singleBar and singleKind or ""), noGameFocus = true }
         local bindings = {}
         -- The d-pad walks the page's slots with the graph's own cursor (the wheel lets go of a
         -- slot set while the stick is centred: SelectedIndex set by the reader was back at -1
@@ -318,6 +429,19 @@ function M.new(ui)
                 binding.use = function()
                     local command = read(model, "UseSlotCommand")
                     if not command then return false end
+                    -- The game opens its levels wheel only with more than one level castable;
+                    -- with one it aims at once at that level (logged 2026-12-21: Arms of Hadar,
+                    -- levels=1 castable=1, aimed as Shout_ArmsOfHadar_2; Guiding Bolt with two
+                    -- opened "Select Spell Slot Level"). A passes through either way.
+                    local content = read(slot, "Content")
+                    local levels, castable = list(content, "SpellUpcast"), 0
+                    for _, upcast in ipairs(levels) do
+                        if read(upcast, "CanUse") == true then castable = castable + 1 end
+                    end
+                    if ui.trace then
+                        ui.trace("radial use " .. tostring(plain(read(content, "Name"))) .. " levels=" .. #levels
+                            .. " castable=" .. castable .. " single=" .. tostring(#singleSlots > 0))
+                    end
                     local ok = pcall(function() command:Execute(slot) end)
                     if not ok and ui.trace then ui.trace("radial use failed: " .. tostring(slot)) end
                     return ok
@@ -364,7 +488,8 @@ function M.new(ui)
         if #snapshot.entries == 0 then return nil, "radial empty" end
         snapshot.focusSource = "ActionRadials.Tag"
         if pointed then
-            lastReading = { root = tostring(root), at = clock(), snapshot = snapshot, bindings = bindings }
+            lastReading = { root = tostring(root), at = clock(), snapshot = snapshot, bindings = bindings, single = singleCount,
+                kind = singleKind }
         end
         return snapshot, bindings
     end
@@ -847,23 +972,14 @@ function M.new(ui)
                 end
             end, 600, 24)
         end
-        for i, r in ipairs(list(uiData, "ActionResourcesCostPreview")) do
-            local res = read(r, "ActionResource")
-            local name = plain(read(res, "Name")) or plain(read(r, "Name"))
-            -- The bar's own counter (HotBar.xaml) binds MaxValue on the ActionResource: the entry
-            -- itself has none, and the row said "Channel Divinity, 1.0" (2026-12-09). The game
-            -- keeps the counts as floats; whole ones are said without ".0".
-            local function count(v) v = tonumber(v); return v and (v == math.floor(v) and string.format("%d", v) or tostring(v)) end
-            local have = count(read(r, "Value") or read(res, "Value"))
-            local max = count(read(r, "MaxValue") or read(res, "MaxValue"))
-            -- Said in words, not "1/1": a German voice read that as a date and the full count went
-            -- unheard, where "0/1" was said as numbers (2026-12-09).
-            if name then
-                local label = name
-                if have and max then label = label .. ", " .. F("CombatResourceLeft", "%s of %s left", have, max)
-                elseif have then label = label .. ", " .. F("CombatQuantity", "%s left", have) end
-                if filterName == name then label = label .. ", " .. T("CombatFilterOn", "filter on") end
-                add({ key = "resources/" .. i .. "/" .. name, label = label, stop = "resources" }, clickBinding(resourceButtons[tostring(r)], command("FilterActionResourceCommand", r)))
+        for _, line in ipairs(resourceLines(list(uiData, "ActionResourcesCostPreview"))) do
+            if line.preview then
+                local label = line.label
+                if filterName == line.name then label = label .. ", " .. T("CombatFilterOn", "filter on") end
+                add({ key = line.key, label = label, stop = "resources" },
+                    clickBinding(resourceButtons[tostring(line.preview)], command("FilterActionResourceCommand", line.preview)))
+            else
+                add({ key = line.key, label = line.label, stop = "resources", role = "Text" }, { passive = true })
             end
         end
         -- The filtering row says so, as the game marks its button (HotBar.xaml: the bar's
@@ -1053,6 +1169,7 @@ function M.new(ui)
         end
         return ok
     end
+    G.resourceLines = resourceLines
     return G
 end
 

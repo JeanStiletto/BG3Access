@@ -251,7 +251,8 @@ local msgModel = node("ls.DCMessageBox", { Context = "ConfirmNewGame" })
 local accept = button("Btn", "Yes", nil, { BoundEvent = "UIAccept" })
 local reject = button("Btn", "No", nil, { BoundEvent = "UICancel" })
 local message = node("ls.UIWidget", { Name = "Dialog_box", ContextName = "MessageBox", DataContext = msgModel }, {
-    node("TextBlock", { Text = "Confirm" }), node("TextBlock", { Text = "Start with these rules?" }), accept, reject })
+    node("TextBlock", { Name = "Title", Text = "Confirm" }), node("TextBlock", { Name = "Message", Text = "Start with these rules?" }),
+    accept, reject })
 local formattedMessage = message.children[2]
 formattedMessage.props.Text = "[ForceUpdate]"
 formattedMessage.props.Inlines = { node("Run", { Text = "Start with " }),
@@ -260,8 +261,9 @@ canvas.children = { dm, message }
 snapshot = Host.snapshot()
 check(snapshot.back == "button/2" and #snapshot.entries == 4, "repeated message-box button names have distinct actions")
 check(entry(snapshot, "text/2").label == "Start with these rules?", "popup reads formatted runs instead of ForceUpdate sentinel")
-check(snapshot.title == "Confirm. Start with these rules?" and snapshot.initialKey == "text/1",
-    "a question says all its text and opens on its text, not on an answer: " .. tostring(snapshot.title))
+check(snapshot.title == "Confirm. Start with these rules?" and snapshot.initialKey == "text/2",
+    "a question says all its text and opens on its message, not on its title or an answer: "
+    .. tostring(snapshot.title) .. " " .. tostring(snapshot.initialKey))
 check(entry(snapshot, "text/1").stop == "actions" and entry(snapshot, "button/2").stop == "actions",
     "its lines sit above the answers in one stop, with no Tab between them")
 local tutorialModel = node("ls.DCMessageBox", { CheckBoxLabelProperty = "Enable tutorials", CheckBoxValueProperty = true })
@@ -277,21 +279,21 @@ check(entry(tutorialSnapshot, tutorialKey).role == "TickBox" and entry(tutorialS
 do
     local order = {}
     for i, row in ipairs(tutorialSnapshot.entries) do order[i] = row.key end
-    check(table.concat(order, ",") == "text/1,text/2,button/1,button/2,button/3" and tutorialSnapshot.initialKey == "text/1",
-        "the new game box: its text, then the tutorials choice, then Yes and No, opening on the text: " .. table.concat(order, ","))
+    check(table.concat(order, ",") == "text/1,text/2,button/1,button/2,button/3" and tutorialSnapshot.initialKey == "text/2",
+        "the new game box: its text, then the tutorials choice, then Yes and No, opening on the message: " .. table.concat(order, ","))
     -- Walked as the player walks it: the text said whole, Down to the choice said with its
-    -- state, Down to Yes. Enter on the text presses nothing.
+    -- state, Down to Yes. Enter on the message presses nothing.
     local boxNav = Navigator.new(Host, K); boxNav.start(); now = now + 100; boxNav.tick()
-    check(spoken[#spoken] == "Confirm. Start with these rules?" and boxNav.status().focus == "text/1",
-        "the box opens on its text, said whole and once: " .. tostring(spoken[#spoken]))
+    check(spoken[#spoken] == "Confirm. Start with these rules?" and boxNav.status().focus == "text/2",
+        "the box opens on its message, said whole and once: " .. tostring(spoken[#spoken]))
     local function press(k)
         queue[#queue + 1] = { context = published.context, key = k }
         now = now + 100; boxNav.tick()
     end
     local before = clicks
     press("RETURN"); press("RETURN")
-    check(clicks == before and boxNav.status().focus == "text/1", "Enter on the text, even twice quickly, presses nothing")
-    press("DOWN"); press("DOWN")
+    check(clicks == before and boxNav.status().focus == "text/2", "Enter on the message, even twice quickly, presses nothing")
+    press("DOWN")
     check(boxNav.status().focus == "button/1" and spoken[#spoken]:find("Enable tutorials", 1, true)
         and spoken[#spoken]:find("Enable tutorials, on", 1, true),
         "Down reaches the tutorials choice, said with its state: " .. tostring(spoken[#spoken]))
@@ -736,7 +738,7 @@ check(quitSnapshot.modal and quitSnapshot.key:find("MessageBox", 1, true) == 1,
 local dialogNav = Navigator.new(Host, K); dialogNav.start(); now = now + 100; dialogNav.tick()
 check(not spoken[#spoken]:find("Confirm. Confirm", 1, true), "dialog title is not repeated on its first text line")
 check(spoken[#spoken] == quitSnapshot.title and #quitSnapshot.title > #"Confirm" and not spoken[#spoken]:find("Yes", 1, true)
-    and dialogNav.status().focus == "text/1", "the question is heard whole, and the cursor opens on its text: " .. tostring(spoken[#spoken]))
+    and dialogNav.status().focus == "text/2", "the question is heard whole, and the cursor opens on its message: " .. tostring(spoken[#spoken]))
 local beforeDismiss = #spoken
 canvas.children = { cc }; now = now + 100; dialogNav.tick()
 check(not dialogNav.active and not published and #spoken == beforeDismiss,
@@ -803,12 +805,14 @@ check(padSnapshot ~= nil and (padSnapshot.follow and not padSnapshot.key:find("c
 
 -- Guardian shares the appearance editor, but its tabs and unnamed race list
 -- must never resolve to the hidden player-character controls.
+local guardianTabs, guardianPanel, generalBase
+local function checkGuardianAppearance()
 cc.props.Name = "CharacterCreation"
 ccModel.props.CharacterCreationStep = "Companion"
 function Ext.Graph.ScrollItemIntoView() return true end
 local guardianRace = ccTab("raceTab", "Race", true)
 local guardianGeneral = ccTab("generalTab", "General", false)
-local guardianTabs = node("ListBox", { Name = "appearanceTabs" }, { guardianRace, guardianGeneral })
+guardianTabs = node("ListBox", { Name = "appearanceTabs" }, { guardianRace, guardianGeneral })
 local guardianElf, guardianHuman = node("ls.VMRace", { Name = "Elf", Guid = "elf", Description = "Elven guardian." }),
     node("ls.VMRace", { Name = "Human", Guid = "human" })
 ccModel.props.SelectableRaces = { guardianElf, guardianHuman }; ccModel.props.SelectedRace = guardianElf
@@ -816,7 +820,7 @@ ccModel.props.BodyTypeAndShape = "Female"
 local elfGuardianItem, humanGuardianItem = ccChoice(guardianElf, true), ccChoice(guardianHuman, false)
 humanGuardianItem.onSelected = function() elfGuardianItem.props.IsSelected = false; ccModel.props.SelectedRace = guardianHuman end
 local guardianRaceList = node("ListBox", {}, { elfGuardianItem, humanGuardianItem })
-local guardianPanel = node("Control", { Name = "appearancePanel" }, {
+guardianPanel = node("Control", { Name = "appearancePanel" }, {
     node("TextBlock", { Text = "Race" }), guardianRaceList, node("TextBlock", { Text = "Elven guardian." }) })
 local guardianBack = button("avatarGameplay", "Back", function() ccModel.props.CharacterCreationStep = "Origin" end)
 local guardianFinish = button("ventureForth", "Venture forth", function() ccModel.props.CharacterCreationStep = "Finish" end)
@@ -873,7 +877,7 @@ local looks = { frecklesModel = node("ls.VMScalar", { Value = 0 }) }
 looks.frecklesSlider = node("Slider", { DataContext = looks.frecklesModel, Value = 0, Minimum = 0, Maximum = 1, SmallChange = 0, LargeChange = 0 })
 -- The beard greying picker's colours (ColorSwatchStyle): buttons named btn, the colour only in the model.
 looks.greyButton = node("ls.LSButton", { Name = "btn", DataContext = node("ls.VMColour", { Name = "Grey 1", Id = "grey1" }) })
-local generalBase = node("StackPanel", { Name = "basePanel" }, { generalHeader, guardianCarousel,
+generalBase = node("StackPanel", { Name = "basePanel" }, { generalHeader, guardianCarousel,
     node("StackPanel", { Name = "Age" }, { node("ContentControl", {}, { node("TextBlock", { Text = "Maturity" }) }), ageSlider }),
     node("StackPanel", { Name = "Freckles" }, { node("ContentControl", {}, { node("TextBlock", { Text = "Freckle Quantity" }) }), looks.frecklesSlider }),
     node("ContentControl", {}, { node("TextBlock", { Text = "Greying" }) }), node("ItemsControl", {}, { looks.greyButton }),
@@ -996,6 +1000,8 @@ check(not Host.perform(snapshot.context, "button/ventureForth", "activate"), "in
 guardianFinish.props.IsEnabled = true
 check(Host.perform(snapshot.context, "button/ventureForth", "activate") and ccModel.props.CharacterCreationStep == "Finish",
     "Venture forth invokes real completion only on explicit activation")
+end
+checkGuardianAppearance()
 -- Ability point buy and bonuses dispatch only their authored buttons.
 local function checkRemainingCreation()
 ccModel.props.CharacterCreationStep = "Origin"
@@ -1404,5 +1410,148 @@ local function checkLevelUp()
     canvas.children = { cc }
 end
 checkLevelUp()
+
+local function checkRespec()
+    local function text(value, name)
+        return node("TextBlock", { Name = name, Text = value })
+    end
+    local oldTranslate = Ext.Loca.GetTranslatedString
+    local handles = {
+        h50b79597gbe64g4accgb4dfg531edf56b0f2 = "Cancel",
+        h7a174735g0099g4ca9ga1f7ga53ad66b1aa4 = "Confirm",
+        h0bb0adf7g2b3ag4094gba80gf78d6a5337df = "Clear",
+        h44d84d6fg14d8g4606gb563gf458f155defa = "Use Recommended",
+    }
+    Ext.Loca.GetTranslatedString = function(handle) return handles[handle] or oldTranslate(handle) end
+    local exited, confirmed = false, false
+    local exit = button(nil, nil, function() exited = true; canvas.children = {} end, { ToolTip = "Cancel" })
+    local confirm = button("proceedButton", "CONFIRM", function() confirmed = true end, { IsEnabled = false })
+    local points = text("1", "AssignAbilityPointsValue")
+    local score = text("10", "value")
+    local minus = button(nil, nil, function() score.props.Text = "10"; points.props.Text = "1" end)
+    local plus = button(nil, nil, function() score.props.Text = "11"; points.props.Text = "0" end)
+    local clear = button(nil, "Clear", function() score.props.Text = "8" end)
+    local recommend = button(nil, "Use Recommended", function() score.props.Text = "12" end)
+    local editSkills = node("ls.LSToggleButton", { Name = "editSkillsButton" }, { text("Change") })
+    local skillsClose = node("ls.LSToggleButton", {}, { text("Confirm") })
+    local skills = node("Grid", { Name = "skillsOverPanel", IsVisible = false },
+        { text("Skills", "skillsTitle"), skillsClose })
+    editSkills.click = function() skills.props.IsVisible = true end
+    skillsClose.click = function() skills.props.IsVisible = false end
+    local ability = node("ls.VMAbility", { Ability = "Strength" })
+    local row = node("Grid", { Name = "AbilityRoot", DataContext = ability }, {
+        node("Control", { Name = "AbilityName" }, { text("Strength") }),
+        node("Grid", {}, { minus, node("Grid", {}, { score }), plus }),
+    })
+    local bonus = node("ls.VMAbility", { Ability = "Strength", Improvement = 0 })
+    local bonusPanel = node("StackPanel", { Name = "abilityBonusSelector" }, {
+        node("StackPanel", { Name = "BonusColumn" }, {
+            text("+2", "AbilityBonusTitle"),
+            button("button", nil, function() bonus.props.Improvement = 2 end, { DataContext = bonus }),
+        }),
+    })
+    local tab = node("ListBoxItem", { Name = "abilityTab", IsSelected = true }, { text("Abilities", "label") })
+    local classTab = node("ListBoxItem", { Name = "classTab", IsSelected = false }, { text("Class", "label") })
+    local selector = node("ContentControl", { Name = "gameplaySubPanel" })
+    local content = node("Control", { Name = "gamePlayPage" }, {
+        classTab, tab, selector, confirm, node("Grid", { Name = "summary" }, { text("Forest Gnome") }),
+        node("Control", { Name = "gameplayPanel" }, {
+            row, bonusPanel, text("Ability Points", "AssignAbilityPointsTitle"), points, clear, recommend, editSkills, skills,
+        }),
+    })
+    local detailsClose = button("OpenClassDetailsButton", "Close details")
+    local details = node("ContentPresenter", { Name = "DetailsSection", IsVisible = false }, { detailsClose })
+    detailsClose.click = function() details.props.IsVisible = false end
+    content.children[#content.children + 1] = details
+    local outer = node("Grid", {}, { content, exit })
+    local respec = node("ls.UIWidget", {
+        Name = "CharacterRespec", ContextName = "CharacterCreation", DataContext = ccModel,
+    }, { outer })
+    canvas.children = { respec }
+    local s = assert(Host.snapshot())
+    check(s.key == "CharacterRespec/abilityTab/" and s.back == "button/ExitRespec",
+        "keyboard respec has its own screen and Escape target despite sharing the context")
+    check(entry(s, "text/summary/1").stop == "sheet", "the respec summary has its own keyboard stop")
+    check(not entry(s, "button/proceedButton").enabled
+        and not Host.perform(s.context, "button/proceedButton", "activate") and not confirmed,
+        "Confirm respects the game's completion check")
+    check(Host.perform(s.context, "ability/Strength", "adjust", 1) and score.props.Text == "11"
+        and entry(Host.snapshot(), "ability/Strength").value == "11, ability points available, 0", "respec right arrow uses the unnamed plus button")
+    check(Host.perform(s.context, "ability/Strength", "adjust", -1) and score.props.Text == "10",
+        "respec left arrow uses the unnamed minus button")
+    check(Host.perform(s.context, "bonus/1/+2", "adjust", 1)
+        and entry(Host.snapshot(), "bonus/1/+2").value == "Strength", "respec ability bonus uses the native button")
+    check(Host.perform(s.context, "ability/Reset", "activate") and score.props.Text == "8",
+        "respec clear activates the game's unnamed button")
+    check(Host.perform(s.context, "ability/Recommend", "activate") and score.props.Text == "12",
+        "respec recommended scores activate the game's unnamed button")
+    local respecNav = Navigator.new(Host, K); respecNav.start()
+    local function step(key)
+        if key then queue[#queue + 1] = { context = assert(published).context, key = key } end
+        now = now + 100; respecNav.tick()
+    end
+    step()
+    check(spoken[#spoken]:find("Respec", 1, true) == 1, "opening respec announces its screen title")
+    local function expectTab(name)
+        local line = spoken[#spoken]
+        check(line:find(name, 1, true) and not line:find("Respec", 1, true),
+            "a respec page announces its tab without repeating the screen title: " .. line)
+    end
+    tab.props.IsSelected, classTab.props.IsSelected = false, true
+    step()
+    expectTab("Class")
+    tab.props.IsSelected, classTab.props.IsSelected = true, false
+    step()
+    expectTab("Abilities")
+    selector.props.DataContext = node("ls.VMSpellSelector", {})
+    step()
+    check(not spoken[#spoken]:find("Respec", 1, true), "rebuilding the same respec tab does not repeat the title")
+    s = assert(Host.snapshot())
+    skills.children[2] = nil
+    check(Host.perform(s.context, "ability/editSkillsButton", "activate"), "respec Change opens the shared skill editor")
+    step()
+    check(spoken[#spoken]:find("Skills", 1, true) == 1, "the skills panel announces its own title")
+    step("ESCAPE")
+    check(skills.props.IsVisible and not exited and spoken[#spoken] == "unavailable"
+        and table.remove(errors) == "Action unavailable: skills/close-pending",
+        "Escape stays in Skills and reports unavailable while its Close control is missing")
+    skills.children[2] = skillsClose
+    skills.children[3] = node("Grid", { Name = "selectableClassCheckboxes" }, { node("Grid", { Name = "checkBox" }) })
+    step()
+    step("ESCAPE")
+    check(not skills.props.IsVisible and not exited, "Escape closes only Skills once Close is ready, even if a row is pending")
+    details.props.IsVisible = true
+    check(Host.snapshot().back == "button/OpenClassDetailsButton", "class details take priority over respec exit")
+    step()
+    now = now + 250
+    step()
+    expectTab("Abilities")
+    step("ESCAPE")
+    check(not details.props.IsVisible and not exited, "Escape closes class details before respec")
+    confirm.props.IsEnabled = true
+    check(Host.perform(s.context, "button/proceedButton", "activate") and confirmed, "respec Confirm activates its native button")
+    confirmed = false
+    step()
+    step("ESCAPE")
+    check(exited and not confirmed, "Escape activates the game's X and never applies respec")
+    step()
+    canvas.children = { respec }
+    step()
+    check(spoken[#spoken]:find("Respec", 1, true) == 1, "reopening the same respec announces its title again")
+    respecNav.stop()
+    row.children[2].children[3] = nil
+    check(Host.snapshot().back == "button/ExitRespec", "a missing ability control leaves respec Escape available")
+    row.children[2].children[3] = plus
+    outer.children[3] = button(nil, nil, function() error("Ambiguous sibling must never run") end)
+    check(not Host.snapshot().back, "ambiguous exit siblings are not wired to Escape")
+    outer.children[3] = nil
+    respec.props.Name = "CharacterCreation"
+    s = assert(Host.snapshot())
+    check(not s.shortTitleScope and not s.back and not entry(s, "button/proceedButton") and not entry(s, "ability/Strength"),
+        "respec-specific controls never leak into the creation reader")
+    canvas.children = { cc }
+    Ext.Loca.GetTranslatedString = oldTranslate
+end
+checkRespec()
 check(#errors == 0, table.concat(errors, "\n"))
 print(string.format("%d new game graph checks passed", checks))

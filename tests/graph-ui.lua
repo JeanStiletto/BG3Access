@@ -205,7 +205,8 @@ do
     local knives = node("ls.LSButton", { Name = "KnivesButton", Content = "Ножи", IsEnabled = true })
     local potion = node("ls.LSButton", { Name = "PotionButton", Content = "Зелье лечения", IsEnabled = true })
     local book = node("ls.LSButton", { Name = "BookButton", Content = "Книга «Жрецы»", IsEnabled = true })
-    main.children = { newGame, options, profile, help, ueber, tree, snake, street, knives, potion, book, broken }
+    local eye = node("ls.LSButton", { Name = "EyeButton", Content = "Глаз бехолдера", IsEnabled = true })
+    main.children = { newGame, options, profile, help, ueber, tree, snake, street, knives, potion, book, eye, broken }
     main.VisualChildrenCount = #main.children
     step(); step()
     typed("п")
@@ -272,33 +273,75 @@ do
     typed("ж")
     check(focus() == "button/BookButton", "a word after an opening quote is a word start: " .. tostring(focus()))
     step("ESCAPE"); step()
-    -- The search ends by itself after a pause (review of #2, 2026-12-19): the list is whole
-    -- again, and Space, Backspace and Escape are no longer the search's.
-    local function pause() tick = tick + 1600; n.tick() end
-    typed("п"); typed("п"); typed("п")
-    check(focus() == "button/HelpButton", "the third entry with the letter")
-    pause()
-    check(not owns("ESCAPE") and not owns("BACKSPACE"), "after a pause the search is over and Escape and Backspace are the game's")
-    step("DOWN")
-    check(focus() == "button/AboutButton", "after a pause Down walks the whole list again, from where the cursor stayed: " .. tostring(focus()))
-    -- Space right after a letter is typed; after a pause it does its own job again.
+    -- The search has no time limit (review of #2, 2026-12-20): the same letter pressed again
+    -- after listening to a name walks on to the next entry; it started anew on the first.
+    local function pause() tick = tick + 5000; n.tick() end
     typed("п")
-    local count = #spoken
+    check(focus() == "button/OptionsButton", "the first entry with the letter")
     pause()
+    typed("п")
+    check(focus() == "button/ProfileButton", "after a long pause the same letter walks on to the next: " .. tostring(focus()))
+    pause()
+    check(owns("ESCAPE") and owns("BACKSPACE"), "and the search still stands after a pause")
+    step("ESCAPE"); step()
+    -- After Up or Down, Space opens the hit's tooltip and the search stays: Space, Down, Space
+    -- reads hit after hit.
+    typed("п"); step("DOWN")
+    check(focus() == "button/ProfileButton", "Down walks to the next hit")
+    -- (The menu's buttons have none: the tooltip's own answer is "No tooltip".)
+    step("SPACE"); step()
+    check(spoken[#spoken] == localized.t("NoTooltip", "No tooltip") and owns("ESCAPE") and focus() == "button/ProfileButton",
+        "after Down, Space goes to the tooltip, and the search still stands on its hit: " .. tostring(spoken[#spoken]))
+    step("DOWN")
+    check(focus() == "button/HelpButton", "Down then walks on among the hits: " .. tostring(focus()))
+    step("ESCAPE"); step()
+    -- Right after a letter, Space is a letter only while what was typed and a space find
+    -- something; otherwise it opens the tooltip.
+    typed("п")
     step("SPACE")
-    check(spoken[#spoken] ~= localized.f("TypeAheadNoMatch", "No match: %s", "п ") and #spoken > count
-        and focus() == "button/OptionsButton" and not owns("ESCAPE"),
-        "after a pause Space is no letter: " .. tostring(spoken[#spoken]))
-    if n.status().tooltipDepth > 0 then step("ESCAPE") end
+    check(spoken[#spoken] == localized.t("NoTooltip", "No tooltip"), "Space after a letter that finds nothing with a space goes to the tooltip: "
+        .. tostring(spoken[#spoken]))
+    step("ESCAPE"); step()
+    typed("ь"); typed("е"); step("SPACE")
+    check(spoken[#spoken] ~= localized.t("NoTooltip", "No tooltip") and focus() == "button/PotionButton",
+        "Space after letters the entry under the cursor still fits with a space is typed, and the cursor stays")
+    typed("л")
+    check(focus() == "button/PotionButton", "and the search goes on with it (ье, space, л: Зелье лечения): " .. tostring(focus()))
+    step("ESCAPE"); step()
+    -- Another entry that fits with the space does not take the cursor (review of #2,
+    -- 2026-12-21): "з" lands on "Зелье лечения", and "Глаз бехолдера" ends a word in "з ".
+    typed("з")
+    check(focus() == "button/PotionButton", "з lands on the entry that begins with it")
+    step("SPACE"); step()
+    check(focus() == "button/PotionButton" and spoken[#spoken] == localized.t("NoTooltip", "No tooltip"),
+        "Space where only another entry fits with it opens the tooltip and stays: " .. tostring(focus()))
+    step("ESCAPE"); step()
+    -- The same letter reads its hits again (review of #2, 2026-12-21): an entry built while
+    -- the search stands is reached; the hits kept from the first letter never reached it.
+    typed("п")
+    check(focus() == "button/OptionsButton", "the first entry with the letter, before the list grows")
+    local belt = node("ls.LSButton", { Name = "BeltButton", Content = "Пояс", IsEnabled = true })
+    main.children = { newGame, options, profile, help, belt, ueber, tree, snake, street, knives, potion, book, eye, broken }
+    main.VisualChildrenCount = #main.children
+    step(); step()
+    typed("п"); typed("п"); typed("п")
+    check(focus() == "button/BeltButton", "the same letter reaches an entry built after the search began: " .. tostring(focus()))
+    main.children = { newGame, options, profile, help, ueber, tree, snake, street, knives, potion, book, eye, broken }
+    main.VisualChildrenCount = #main.children
+    step("ESCAPE"); step(); step()
+    -- After Up or Down, Backspace ends the search without a word and does its own job.
+    typed("п"); step("DOWN")
+    local said = #spoken
+    step("BACKSPACE"); step()
+    check(not owns("ESCAPE") and spoken[#spoken] ~= localized.t("TypeAheadCleared", "Search cleared")
+        and focus() == "button/ProfileButton", "after Down, Backspace ends the search silently: " .. tostring(spoken[#spoken]))
+    -- Escape ends the search, said, and does not close the screen; a second Escape is the screen's.
+    typed("п")
+    step("ESCAPE")
+    check(spoken[#spoken] == localized.t("TypeAheadCleared", "Search cleared") and mode == "menu",
+        "the first Escape ends the search and says so")
     step()
-    -- A letter keeps the search standing: typed slowly but within the pause, it narrows on.
-    typed("п"); tick = tick + 1200; typed("р")
-    check(focus() == "button/ProfileButton" and owns("BACKSPACE"), "a letter within the pause goes on with the search")
-    step("ESCAPE"); step()
-    -- Up and Down walking the hits keep it standing too: each step starts the pause again.
-    typed("п"); tick = tick + 1200; step("DOWN"); tick = tick + 1200; step("DOWN")
-    check(focus() == "button/HelpButton" and owns("BACKSPACE"), "Down walking the hits keeps the search standing: " .. tostring(focus()))
-    step("ESCAPE"); step()
+    check(not owns("ESCAPE"), "and the second Escape is the screen's again")
     -- A search ends with its screen: back on the menu, Escape is not the search's.
     typed("п")
     step()
@@ -631,6 +674,42 @@ check(spoken[#spoken]:find("F5", 1, true) ~= nil, "keybinding reads the game's b
 local beforeBinding = calls
 step("RETURN"); step()
 check(calls == beforeBinding + 1 and not published, "binding request clicked once then releases all graph keys")
+-- The game's window for the new key waits for a click no key reaches (2026-12-23): the player is
+-- asked for the key, and once one was pressed and let go it is said with the window's buttons.
+do
+    local pressKey, gone
+    Ext.Events = Ext.Events or {}
+    local before = Ext.Events.KeyInput
+    Ext.Events.KeyInput = { Subscribe = function(_, fn) pressKey = fn; return 7 end, Unsubscribe = function(_, id) gone = id end }
+    local shown, applied, cancelled = node("TextBlock", { Text = "F5" }), 0, 0
+    local clear = node("ls.LSButton", { Name = "KeybindClearBtn", Content = "Entfernen", Command = true })
+    local cancel = node("ls.LSButton", { Name = "KeybindCancelBtn", Content = "Abbrechen", Command = true })
+    local apply = node("ls.LSButton", { Name = "KeybindApplyBtn", Content = "Anwenden", Command = true })
+    apply.onClick = function() applied = applied + 1; widgetModel.props.InputBindingVisible = false end
+    cancel.onClick = function() cancelled = cancelled + 1; widgetModel.props.InputBindingVisible = false end
+    settings.children[#settings.children + 1] = node("StackPanel", {}, { shown, node("TextBlock", { Text = "Schnellspeichern" }),
+        node("StackPanel", {}, { clear, cancel, apply }) })
+    settings.VisualChildrenCount = #settings.children
+    widgetModel.props.InputBindingVisible = false; step(); widgetModel.props.InputBindingVisible = true; step()
+    check(not published and spoken[#spoken]:find("Нажмите новую клавишу", 1, true), "the player is asked for the key: " .. spoken[#spoken])
+    pressKey({ Key = "RETURN", Pressed = false }); step()
+    check(not published, "letting go of the Enter that opened it is no key")
+    pressKey({ Key = "LCTRL", Pressed = true }); pressKey({ Key = "U", Pressed = true }); shown.props.Text = "Strg + U"
+    pressKey({ Key = "U", Pressed = false }); step()
+    check(not published, "a chord is not over while a key is held")
+    pressKey({ Key = "LCTRL", Pressed = false }); step()
+    check(published and n.status().focus == "button/KeybindApplyBtn", "then the window's buttons are a list, on Apply")
+    local all = table.concat(spoken, "\n", math.max(1, #spoken - 2))
+    check(all:find("Schnellspeichern, Strg + U", 1, true) and all:find("Anwenden", 1, true), "the new key is said with its action: " .. all)
+    step("RETURN"); step()
+    check(applied == 1 and cancelled == 0 and gone == 7, "Enter applies it, and the key events are let go")
+    widgetModel.props.InputBindingVisible = true; step()
+    check(not published, "the next one is asked for anew")
+    pressKey({ Key = "F6", Pressed = true }); pressKey({ Key = "F6", Pressed = false }); step()
+    step("ESCAPE"); step()
+    check(cancelled == 1 and applied == 1, "Escape there cancels")
+    Ext.Events.KeyInput = before
+end
 widgetModel.props.InputBindingVisible = false; step()
 check(n.active and n.status().focus:find("/binding/1", 1, true) ~= nil, "binding capture returns to same graph slot")
 step("DOWN")
@@ -728,6 +807,48 @@ mode = "settings"; widgetModel.props.Options = nil
 settings = node("ls.UIWidget", { ContextName = "GameOptions", DataContext = widgetModel }, { row, close })
 step()
 check(n.active and n.waitingFocus == nil, "a new screen cannot reuse a pending virtual row")
+-- Escape on the screen's Close: while the game takes the screen down its controls turn off, and
+-- that is not said (heard 2026-12-21: "unavailable" alone after every close of the inventory).
+do
+    local activate = Ext.Graph.Activate
+    function Ext.Graph.Activate(control)
+        if control == close then calls = calls + 1; return true end
+        return activate(control)
+    end
+    local focusKey, said = n.status().focus, #spoken
+    step("ESCAPE")
+    setting.props.Enabled, toggle.props.IsEnabled = false, false
+    step()
+    check(#spoken == said and n.status().focus == focusKey,
+        "the screen Escape closes says nothing as its controls turn off: " .. tostring(spoken[#spoken]))
+    -- The close did not happen: past a second the entry still unavailable is said, once, and the
+    -- screen's changes are said again.
+    for _ = 1, 10 do step() end
+    check(#spoken == said + 1 and spoken[#spoken] == localized.t("Unavailableba691ba0", "unavailable"),
+        "a screen that stays up says its entry is unavailable after the wait: " .. (#spoken - said) .. ", " .. tostring(spoken[#spoken]))
+    setting.props.Enabled, toggle.props.IsEnabled = true, true
+    step()
+    check(spoken[#spoken] == localized.t("h76bfc212gcdd9g4c2ag899eg6bbeaf84f1e5", "available"),
+        "a screen still up after the wait says its changes again: " .. tostring(spoken[#spoken]))
+    -- Escape that stays on the screen and lands on another entry (a spell's variants closing on
+    -- the action bar, review of #16, 2026-12-22): the landing is said at once.
+    step("ESCAPE")
+    said = #spoken
+    row.props.Visibility = "Collapsed"
+    step()
+    check(#spoken > said and n.status().focus ~= focusKey, "a landing after Escape is said within the wait: " .. tostring(spoken[#spoken]))
+    row.props.Visibility = nil
+    for _ = 1, 12 do step() end
+    if n.status().focus ~= focusKey then step("HOME") end
+    -- Without Escape, a control turning off is said, as before.
+    setting.props.Enabled, toggle.props.IsEnabled = false, false
+    step()
+    check(spoken[#spoken] == localized.t("Unavailableba691ba0", "unavailable"),
+        "a control turning off under the cursor is still said: " .. tostring(spoken[#spoken]))
+    setting.props.Enabled, toggle.props.IsEnabled = true, true
+    step()
+    Ext.Graph.Activate = activate
+end
 
 local arrowModel = node("ls.VMKeyBinding", { BindingString = "ResStr_3455818087" })
 local forwardModel = node("ls.VMKeyBinding", { BindingString = "ResStr_3455818087" })
@@ -1042,7 +1163,8 @@ do
             if action == "assign" then performed[#performed + 1] = { key = key, action = action, direction = direction } end
             return true end,
         publish = function(context, keys) owned = { context = context }; for _, k in ipairs(keys) do owned[k] = true end; return true end,
-        poll = function() local e = table.remove(events, 1); if e then return e[1], e[2], e[3], e[4] end end,
+        poll = function() local e = table.remove(events, 1); if e then return e[1], e[2], e[3], e[4], e[5] end end,
+        canType = function() return true end,
         release = function() events = {}; owned = {} end,
         subscribe = function() return 1 end, unsubscribe = function() end,
         tooltip = function() end,
@@ -1077,6 +1199,19 @@ do
     press("NUM_2")
     check(#performed == count, "a number key with no Backslash before it is not taken")
     check(owned.BACKSPACE, "an action with its own right click keeps Backspace")
+    -- A letter is another key too (review of #2): searched away and back again, the number placed
+    -- the action, though nothing had been asked for since.
+    local function typed(letter)
+        events[#events + 1] = { owned.context, letter:upper(), false, false, letter }; tick()
+    end
+    press("UP")
+    press("BACKSLASH"); typed("i")
+    check(bar.status().focus == "slot/bolt" and not owned.NUM_1, "a letter gives up choosing and searches: " .. tostring(bar.status().focus))
+    press("ESCAPE"); typed("j")
+    check(bar.status().focus == "slot/jump", "and the search comes back to the action")
+    events[#events + 1] = { owned.context, "NUM_3" }; tick()
+    check(#performed == count, "where a number key places nothing")
+    press("ESCAPE"); press("DOWN")
     press("BACKSLASH")
     check(owned.ESCAPE, "and Escape is taken while choosing")
     press("BACKSPACE")
@@ -1084,15 +1219,19 @@ do
         "while choosing, Backspace takes off rather than right-clicking")
     press("TAB"); tick()
     check(bar.status().focus == "turn" and not owned.BACKSLASH, "an entry that cannot be assigned does not own Backslash")
-    -- The wait has an end: after five seconds the number keys are the game's again, and a late
-    -- number places nothing (review of #5: ten minutes later it still took the next one).
+    -- The wait has an end: after ten seconds the number keys are the game's again, said as
+    -- "Cancelled", and a late number places nothing (review of #5: ten minutes later it still
+    -- took the next one; five seconds left little once the prompt was heard out).
     press("TAB")
     check(bar.status().focus:find("^slot/"), "back on an action: " .. tostring(bar.status().focus))
     count = #performed
     press("BACKSLASH")
     check(owned.NUM_1, "choosing a key takes the number keys")
     for _ = 1, 50 do tick() end
-    check(not owned.NUM_1 and not owned.ESCAPE and owned.BACKSLASH, "after five seconds the wait ends and the number keys are let go")
+    check(owned.NUM_1, "after five seconds the number keys are still held")
+    for _ = 1, 51 do tick() end
+    check(not owned.NUM_1 and not owned.ESCAPE and owned.BACKSLASH and said[#said] == "Cancelled",
+        "after ten seconds the wait ends, says so, and the number keys are let go: " .. tostring(said[#said]))
     events[#events + 1] = { owned.context, "NUM_4" }; tick()
     check(#performed == count, "a number key after the wait places nothing")
     -- A change of character with the wait open (the bar's context names the character) ends it.

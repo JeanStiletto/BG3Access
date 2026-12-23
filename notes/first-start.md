@@ -78,3 +78,29 @@ Moved word for word from NOTEBOOK.md on 2026-12-16 (the notebook split); the dat
   - Other testers' report: after installing, they took the licence by OCR to the main menu,
     quit, started again, and the mod spoke. Fits a first start that never finished, not a
     policy at 0; still unexplained why their first start was silent.
+
+## 2026-12-20: DX11 crash before the bootstrap on Alex's Steam installation
+
+- At 02:38 MSK the game exited with 0x80000003. Steam's gameprocess_log.txt showed
+  that LariLauncher started bg3_dx11.exe before the launcher itself failed. The game created
+  empty gold and network logs. The boot.json found on disk was from November 21.
+- CDB with the matching private PDB for the installed 6a798aef build resolved
+  bg3_dx11.exe.40080.dmp to AssertionFailed in StaticTypeInformation::DeferredInitialize,
+  called from TypeInformationRepository::Finalize during ScriptExtender::PostStartup.
+  The assertion was `Type != nullptr` for ActionResourceEntry::DiceValues, an optional
+  std::array<ActionResourceDiceValue, 7>. The compiled array getter set both the type
+  and initializer pointers to zero. The original DLL and PDB are preserved locally under
+  build/native/startup-20261220-40080.
+- An isolated MSVC 19.52 /std:c++latest test reproduced the overload choice. An int
+  extent selected the generic fallback. std::size_t selected the array initializer.
+  Changed the initializer and both Lua array proxy overloads to match std::array's extent
+  type and added a static_assert for seven elements. The original build passed the offline
+  suite despite the startup failure. The corrected Game Release build and all 48 offline
+  tests passed. Replaced only bin/BG3ScriptExtender.dll (SHA-256
+  40299D0BF53FA17FB4BD25C087C2EB3FFABDDAB0260E2B2DED697A04CC3BAB7D).
+- At 02:45 MSK Steam launched DX11 with the corrected DLL. The new boot.json reported
+  running, Russian, NVDA ready. The extender log recorded accepted speech requests.
+  Windows again recorded a separate LariLauncher.App.OnStartup NullReferenceException
+  after starting BG3. The game continued running. The latest save matched its backup.
+  The runtime log then showed MainMenu/MainMenu with 13 entries and ModBrowserSplashScreen
+  with six. Use the runtime log for screen changes because boot.json still said LoadingScreen.

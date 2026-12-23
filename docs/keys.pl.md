@@ -96,12 +96,14 @@ który mod czyta.
 - Escape: zamyka ekran jego własnym przyciskiem Zamknij.
 - Litery: wyszukiwanie w grupie, w której jesteś. Wpisz początek nazwy albo dowolnego słowa w
   niej, a kursor przejdzie do pierwszej pasującej pozycji; kolejne litery zawężają wynik. Ta
-  sama litera jeszcze raz przechodzi do następnej pasującej pozycji. Zaraz po literze
-  strzałki w górę i w dół chodzą po znalezionych pozycjach, spacja jest częścią wpisywanego
-  tekstu, Backspace cofa ostatnią literę, a Escape kończy wyszukiwanie (drugi Escape zamyka
-  ekran). Półtorej sekundy po ostatniej literze lub ostatnim naciśnięciu strzałki w górę lub w dół wyszukiwanie kończy się samo: kursor zostaje
-  tam, gdzie jest, cała grupa wraca, a spacja znowu otwiera podpowiedź. Każdy inny klawisz od
-  razu kończy wyszukiwanie i robi to, co zawsze. Litery są takie, jakie wpisuje twój układ
+  sama litera jeszcze raz przechodzi do następnej pasującej pozycji, niezależnie od tego, jak
+  długo słuchasz każdej. Dopóki wyszukiwanie trwa, strzałki w górę i w dół chodzą po
+  znalezionych pozycjach, a Escape kończy wyszukiwanie i to mówi (drugi Escape zamyka ekran).
+  Zaraz po literze spacja jest częścią wpisywanego tekstu, jeśli z nią wciąż pasuje
+  znaleziona pozycja, a Backspace cofa ostatnią literę. W przeciwnym razie spacja otwiera podpowiedź
+  znalezionej pozycji i wyszukiwanie zostaje, więc spacja, w dół, spacja czyta pozycję po
+  pozycji; a Backspace kończy wyszukiwanie i robi to, co zwykle. Każdy inny klawisz od razu
+  kończy wyszukiwanie i robi to, co zawsze. Litery są takie, jakie wpisuje twój układ
   klawiatury, a znaki diakrytyczne nie mają znaczenia: „a” znajdzie też „ą”. Przy układzie
   łacińskim nie da się znaleźć nazw zapisanych cyrylicą, a przy rosyjskim nazw zapisanych
   alfabetem łacińskim: najpierw przełącz układ. Litera, która nic nie znajduje, mówi „Brak
@@ -130,6 +132,10 @@ Menu główne: Tab przechodzi między głównymi przyciskami, panelem konta Lari
 
 Pola tekstowe (imię postaci, nazwa zapisu, klawisz wciskany przy zmianie klawiszy w ustawieniach
 samej gry) przyjmują wszystkie klawisze. Pisz normalnie; Tab opuszcza pole.
+
+Zmiana klawisza w ustawieniach samej gry: Enter na klawiszu, potem wciśnij nowy klawisz lub
+kombinację i puść. Mod podaje nowy klawisz i trzy przyciski gry: Enter na pierwszym, na którym
+stoi kursor, przyjmuje go, drugi usuwa klawisz, Escape anuluje.
 
 ## Czytanie podpowiedzi
 
@@ -222,6 +228,10 @@ drużyny. Zaczyna przy Twojej postaci. Dźwięki mówią o ścianach i obiektach
 Skaner wymienia to, co widzi Twoja postać, od najbliższego, z kierunkiem i odległością. Jego
 kategorie: Wszystko, Cele zadań, Znaczniki, Postacie, Obiekty interaktywne, Wyjścia,
 Przedmioty, Zagrożenia, Ciekawe miejsca i Niezbadane.
+
+Przy włączonym „Zapamiętuj widziane obiekty” osoba widziana już wcześniej zostaje na liście jako
+„widziane wcześniej”, dopóki trzyma się miejsca, w którym ją widziano; ta, która odejdzie albo
+zginie, znika, dopóki nie zobaczysz jej znowu. Twoja drużyna nigdy nie jest tak zapamiętywana.
 
 - Page Down i Page Up: następny lub poprzedni obiekt.
 - Ctrl+Page Down i Ctrl+Page Up: następna lub poprzednia kategoria.
@@ -348,8 +358,8 @@ Pasek akcji:
 - Ukośnik wsteczny (klawisz na lewo od Enter albo nad nim), potem klawisz cyfry: przypisuje akcję
   do tego klawisza (1 do 0, potem minus i równa się). Akcja przypisana już do innego klawisza
   cyfry przechodzi na nowy. Klawisze cyfr używają jej potem w świecie, tak jak w grze. Ukośnik
-  wsteczny, potem Backspace: zdejmuje ją z klawiszy cyfr. Escape anuluje; pięć sekund bez
-  klawisza cyfry również anuluje wybór. Akcja przypisana do klawisza cyfry podaje swój klawisz.
+  wsteczny, potem Backspace: zdejmuje ją z klawiszy cyfr. Escape anuluje; dziesięć sekund bez
+  klawisza cyfry również anuluje wybór, co zostaje powiedziane. Akcja przypisana do klawisza cyfry podaje swój klawisz.
 - Spacja: podpowiedź akcji.
 
 Z przygotowaną akcją (celowanie):
@@ -430,6 +440,14 @@ W menu i na ekranach gry:
 - LT + RT razem: wymienia klawisze, które są tu ważne, jak Ctrl+F1. B + LT + RT: wymienia
   każdą kombinację z B i z Back.
 - Back + Y: Wstecz z samej gry.
+- Pasek drużyny (LT): krzyżak w górę i w dół przechodzi po postaciach, przywołane istoty i
+  chowańce są wśród nich. W lewo i w prawo idzie po wierszu postaci: jej zasoby i komórki
+  czarów, potem efekty z pozostałymi turami (Back czyta tekst efektu). W dowolnym miejscu
+  wiersza postaci przyciski strony działają na tę postać, jak na portret, na który wskazuje
+  widzący gracz: A przejmuje nad nią sterowanie, X wybiera ją do grupy (przywołaną istotę:
+  łączy), Y ją odłącza (gdy postacie są wybrane: zatwierdza grupę), prawy bumper zaczyna
+  awans na poziom, a wciśnięcie lewej gałki otwiera jej reakcje. Przytrzymanie X i Y oraz
+  karta prawej gałki działają na postać pod kursorem gry.
 
 W świecie poza walką lewa gałka prowadzi Twoją postać. W walce, w Twojej turze, lewa gałka
 przesuwa znacznik gry na ziemi (mod mówi o drodze i pozostałym ruchu), a A idzie tam.

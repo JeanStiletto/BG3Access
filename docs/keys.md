@@ -93,12 +93,13 @@ map, the inventory, camp, rewards, reactions and every other screen the mod read
 - Escape: close the screen with its own Close button.
 - Letters: search the group you are in. Type the beginning of a name, or of any word in it,
   and the cursor goes to the first entry that fits; more letters narrow it. The same letter
-  again goes to the next entry that fits. Right after a letter, Up and Down move between the
-  entries found, Space is part of what you type, Backspace takes the last letter back and
-  Escape ends the search (a second Escape closes the screen). A second and a half after the
-  last letter or the last Up or Down the search ends by itself: the cursor stays where it is, the whole group is back,
-  and Space opens the tooltip again. Any other key ends the search at once and does what it
-  always does. A letter that finds nothing says "No match" and is not kept. The letters are
+  again goes to the next entry that fits, however long you listen to each. While the search
+  stands, Up and Down move between the entries found, and Escape ends it and says so (a
+  second Escape closes the screen). Right after a letter, Space is part of what you type when
+  the entry found still fits with it, and Backspace takes the last letter back. Otherwise Space opens
+  the tooltip of the entry found and the search stays, so Space, Down, Space reads one entry
+  after another; and Backspace ends the search and does its own job. Any other key ends the
+  search at once and does what it always does. A letter that finds nothing says "No match" and is not kept. The letters are
   those your keyboard layout types, and accents do not matter. With a Latin layout on, names
   in Cyrillic cannot be found, and with a Russian layout on, names in Latin letters cannot:
   switch the layout first. Not in text fields, the tooltip reader, conversations, rolls, the
@@ -125,6 +126,10 @@ Main menu: Tab moves between the main buttons, the Larian account panel and the 
 
 Text fields (the character's name, a save's name, the key you press while rebinding in the
 game's own key settings) take all keys. Type normally; Tab leaves the field.
+
+Changing a key in the game's own key settings: Enter on the key, press the new key or
+combination and let go. The new key is said with Apply, Clear and Cancel: Enter on Apply takes
+it, Escape cancels.
 
 ## Reading tooltips
 
@@ -211,6 +216,10 @@ party. It starts at your character. Sounds tell you about walls and objects arou
 The scanner lists what your character can see around you, nearest first, with direction and
 distance. Its categories: Everything, Quest targets, Marks, Characters, Interactables, Exits,
 Items, Hazards, Points of interest and Unexplored places.
+
+With "Remember seen objects" on, a person seen before stays in the list, "seen earlier", while
+they keep to the spot where they were seen; one who walks off or dies is dropped until seen
+again. Your party is never kept this way.
 
 - Page Down and Page Up: next or previous object.
 - Ctrl+Page Down and Ctrl+Page Up: next or previous category.
@@ -333,7 +342,7 @@ The action bar:
   key: put the action on that number key (1 to 0, then Minus and Equals). An action already on
   another number key moves to the new one. The number keys then use it, in the world as in the
   game. Backslash, then Backspace: take it off its number keys again. Escape cancels, and so
-  do five seconds without a number key. An action on a number key names its key.
+  do ten seconds without a number key, said as "Cancelled". An action on a number key names its key.
 - Space: the action's tooltip.
 
 With an action readied (aiming):
@@ -412,6 +421,14 @@ On menus and game screens:
 - LT + RT together: name the keys that matter here, as Ctrl+F1 does. B + LT + RT:
   name every B and Back chord.
 - Back + Y: the game's own Back.
+- The party line (LT): d-pad up and down walk the characters, summons and familiars among
+  them. Left and right walk the character's row: its resources and spell slots, then its
+  effects with turns left (Back reads an effect's text). Anywhere on a character's row the
+  page's buttons act on that character, as they act on the portrait a sighted player points
+  at: A takes control of it, X chooses it for grouping (a summon: links it), Y splits it off
+  (with characters chosen: confirms the grouping), the right bumper starts its level up,
+  the left stick pressed opens its reactions. Held X and Y and the right stick's card work on
+  the character the game's own cursor is on.
 
 In the world, out of a fight the left stick walks your character. In a fight, on your turn,
 the left stick moves the game's ground selector (the mod says the path and movement left) and

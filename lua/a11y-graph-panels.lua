@@ -11,7 +11,7 @@
 -- keep one x:Name (ModBrowserSplashScreen, ModioSignIn). The trade, camp, reward, pickpocket,
 -- split and examine twins belong to the loot and inventory adapters, which read them as grids.
 local M = {}
-M.CONTROLLER = { Trade_c = true, MakeCamp = "MakeCampHolder", RewardPanel_c = true, SplitItem_c = 9, Examine_c = 5, JournalMap_c = true, Combine_c = true, LearnSpells_c = true, TadpolePowersTree_c = true,
+M.CONTROLLER = { Trade_c = true, Donate_c = true, MakeCamp = "MakeCampHolder", RewardPanel_c = true, SplitItem_c = 9, Examine_c = 5, JournalMap_c = true, Combine_c = true, LearnSpells_c = true, TadpolePowersTree_c = true,
     Insert_c = true, Sort_c = true, ExamineSurfaces_c = true, PinnedTooltips_c = true, PartyLineActive_c = true,
     ModBrowserHome_c = true, ModBrowserInstalled_c = true, ModBrowser_c = true, AccountManagement_c = true,
     ModBrowserSplashScreen = "ModioPrivacyBtn", ModioSignIn = "rootPanel",
@@ -23,7 +23,7 @@ M.CONTROLLER = { Trade_c = true, MakeCamp = "MakeCampHolder", RewardPanel_c = tr
     Lobby_c = true, CharacterAssign_c = true, LobbyBrowser_c = true, ConnectivityMenu_c = true,
     FriendsList_c = true, CrossplayProfile_c = true }
 -- The followed screens that change only when the player acts (a11y-graph-host settledScreen).
-M.SETTLED = { Trade_c = true, Combine_c = true }
+M.SETTLED = { Trade_c = true, Donate_c = true, Combine_c = true }
 
 function M.new(ui)
     local read, walk, class, text = ui.read, ui.walk, ui.class, ui.text
@@ -255,8 +255,9 @@ function M.new(ui)
     local TRADE_LISTS = { TraderInventoryContainer = "trader", PlayerOffer = "offer", TraderOffer = "traderOffer" }
     local TRADE_HELD = { BalanceOfferHolder = "ContextMenu" }
     -- How long a keyboard trade page waits for its model to be filled before it is read as it
-    -- stands (ms), and the page being waited for: one at a time.
-    local TRADE_FILL_LIMIT, tradeWait = 1000, nil
+    -- stands (ms), and the page being waited for: one at a time. A wait not looked at for
+    -- TRADE_WAIT_GAP ms belongs to a window that closed (a page is read every frame while open).
+    local TRADE_FILL_LIMIT, TRADE_WAIT_GAP, tradeWait = 1000, 500, nil
     local trade = { WIDGETS = { Trade = true },
         present = function(widget) return read(widget.object, "Name") == "Trade" or twin(widget.object) end }
     function trade.inspect(widget)
@@ -430,14 +431,22 @@ function M.new(ui)
         -- for a trader with nothing to sell at 0%, and the window stayed silent for good
         -- (blindadventurer, review of #3, 2026-12-19). Should the list still be empty after a
         -- second, the page is read as it stands.
-        if #list(model, "PartyCharacterInventories") == 0 then
-            local now = ui.time and tonumber(ui.time()) or nil
-            if not tradeWait or tradeWait.model ~= tostring(model) then
-                tradeWait = { model = tostring(model), since = now }
-            end
-            if now and tradeWait.since and now - tradeWait.since < TRADE_FILL_LIMIT then
-                return nil, "trade page not built yet"
-            end
+        -- The gold comes after the list: "Trader's gold: 0. Party gold: 0. Prices: 9%" with the
+        -- list there and 553 gold in the trader's goods (heard 2026-12-20). So both sums at 0 are
+        -- waited out too, within the same second: one of them is 0 for real only rarely.
+        local gold = (number(read(model, "TradePartyGold")) or 0) + (number(read(model, "TraderInventoryGold")) or 0)
+        -- The window's opening is kept while it is read every frame; one not read for a moment was
+        -- closed, and opened again (the same model) it waits afresh, not read at once with zeros.
+        -- Once open longer than the second, it is read as it stands, sums of 0 and all.
+        local now = ui.time and tonumber(ui.time()) or nil
+        if not tradeWait or tradeWait.model ~= tostring(model)
+            or (now and tradeWait.seen and now - tradeWait.seen > TRADE_WAIT_GAP) then
+            tradeWait = { model = tostring(model), since = now }
+        end
+        tradeWait.seen = now
+        if (#list(model, "PartyCharacterInventories") == 0 or gold == 0)
+            and now and tradeWait.since and now - tradeWait.since < TRADE_FILL_LIMIT then
+            return nil, "trade page not built yet"
         end
         slots(read(model, "TraderInventory"), "trader", "trader")
         -- Each member's goods: the page binds the member's OwnerObject for the name and merges
@@ -478,6 +487,155 @@ function M.new(ui)
         return finish(tostring(model) .. tostring(barter))
     end
     P.trade = trade
+
+    -- Donate.xaml (x:Name Donate, ContextName Donate), data context ls DCDonate: the magic items a
+    -- companion can be fed (Gale's hunger), titled "Consumable Items", with a Donate button.
+    --   DonateSourceInventories[]   one per party member: OwnerObject, and TradeInventories merged,
+    --                               filtered by the tab and NonDonatedItemsPredicate and sorted
+    --                               by the page itself. The filter is a predicate the layer cannot
+    --                               run, so the cells the page shows are the rows, as on Trade_c.
+    --   rootElement                 a member's StackPanel (DataContext that member); its ListBox
+    --                               Inventory holds ListBoxItems whose DataContext is the slot.
+    --   DonateBtn                   DonateItemsCommand with Inventory's SelectedItems.
+    --   CloseBtn                    CustomEvent CloseWidget.
+    -- Enter feeds an item as the pad's A does: DonateItemsCommand with the item, which is what
+    -- Donate_c hands it (its focused cell's DataContext). The keyboard page's own way, a selection
+    -- and then Donate, is not taken: the page clears every list the mouse is not over as soon as a
+    -- selection changes, so a selection made by the layer would be undone at once; DonateBtn,
+    -- off without one, is left out. Escape presses Close: the game's keyboard state for this page
+    -- (Keyboard.xaml, state Donate) takes no Escape, as Trade's does, so the page could be left
+    -- only with the mouse (heard 2026-12-20: no way back to the game).
+    -- Donate_c.xaml, the pad's twin, is followed: as on Trade_c, each member is an Expander
+    -- SingleInventoryRoot with an ExpanderButton header (CharacterName), each SlotRoot cell the
+    -- page shows is a row, its DataContext the item or nothing, and DonateButton (UIAccept) and
+    -- CloseButton (UICancel) are prompts.
+    local DONATE_TITLE = "h5a5655c8geaa1g4455g8534g7a7ac2f7815d"
+    -- What Enter gave is said once the game has taken it: the item leaves the page (the page hides
+    -- what was donated). Heard 2026-12-20: after Enter only the title came again, with no word that
+    -- Gale had eaten anything. An item still there after DONATE_LIMIT ms was refused, and that is
+    -- said instead. donating: row key -> { label, since }; notice: the sentence said with the title,
+    -- kept while the page's rows stay as they were when it was said.
+    local DONATE_LIMIT, donating, notice, notices = 1000, {}, nil, 0
+    local donate = { WIDGETS = { Donate = true },
+        present = function(widget) return read(widget.object, "Name") == "Donate" or twin(widget.object) end }
+    function donate.inspect(widget)
+        local root = widget.object
+        local model = read(root, "DataContext")
+        if not model then return nil, "donate model unavailable" end
+        local follow = twin(root)
+        -- Another opening of the page starts with nothing waiting and nothing to say.
+        if donating.model ~= tostring(model) then donating, notice = { model = tostring(model) }, nil end
+        local snapshot, add, finish = builder("Donate", ui.translate(DONATE_TITLE, "Consumable Items"))
+        snapshot.stopTitles.actions = ui.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions")
+        local empty = ui.translate("LootEmpty", "Empty")
+        local areas, order, close, present = {}, {}, nil, {}
+        local function cellRow(area, object, item)
+            area.cells = area.cells + 1
+            if item ~= nil and type(item) ~= "string" then
+                area.items = area.items + 1
+                local label, _, description = itemRow(item)
+                local key = area.stop .. "/" .. tostring(read(item, "EntityUUID") or area.cells)
+                if follow then
+                    add({ key = key, label = label, stop = area.stop, parent = area.header },
+                        { passive = true, control = object, model = item, description = description })
+                else
+                    present[key] = true
+                    local donated = run(model, "DonateItemsCommand", item)
+                    add({ key = key, label = label, stop = area.stop, activate = true }, { run = function()
+                        if not donated() then return false end
+                        donating[key] = { label = label, since = ui.time and tonumber(ui.time()) or nil }
+                        return true
+                    end, description = description, findTooltip = tipFinder(object) })
+                end
+            elseif follow then
+                -- Keyed by the cell itself, as on Trade_c: the grid lists its focused cell last.
+                add({ key = area.stop .. "/empty/" .. tostring(object), label = empty, stop = area.stop, role = "Text",
+                    parent = area.header }, { passive = true, control = object })
+            end
+        end
+        walk(root, function(o, _, parent)
+            local area = parent and areas[tostring(parent)]
+            local id = read(o, "Name")
+            if id == "rootElement" or id == "SingleInventoryRoot" then
+                local member = read(o, "DataContext")
+                local owner = member and read(member, "OwnerObject")
+                area = { stop = "party/" .. (#order + 1), cells = 0, items = 0 }
+                order[#order + 1] = area
+                snapshot.stopTitles[area.stop] = (owner and ui.characterName(owner)) or ui.translate("Party", "Party")
+                if id == "SingleInventoryRoot" then area.expander = o end
+            end
+            if area then areas[tostring(o)] = area end
+            if follow and area and area.expander and id == "ExpanderButton" then
+                area.header = area.stop .. "/header"
+                add({ key = area.header, label = snapshot.stopTitles[area.stop], stop = area.stop, expandable = true,
+                    expanded = read(area.expander, "IsExpanded") ~= false }, { passive = true, control = o })
+                return true
+            end
+            if follow and id == "SlotRoot" then
+                if area then cellRow(area, o, read(o, "DataContext")) end
+                return true
+            end
+            if not follow and area and class(o):find("ListBoxItem", 1, true) then
+                local slot = read(o, "DataContext")
+                cellRow(area, o, slot and read(slot, "Object"))
+                return true
+            end
+            if not class(o):find("Button", 1, true) then return end
+            if follow and read(o, "BoundEvent") ~= nil then
+                prompt(add, o, "button/" .. tostring(id or read(o, "BoundEvent")), "actions")
+            elseif id == "CloseBtn" then
+                close = o
+            end
+            return true
+        end, 20000, 128)
+        -- The page opens a moment before its lists are built, as the trade page does.
+        if #order == 0 then return nil, "donate page not built yet" end
+        if not follow then
+            for _, area in ipairs(order) do
+                if area.items == 0 then
+                    add({ key = area.stop .. "/empty", label = empty, stop = area.stop, role = "Text" },
+                        { passive = true, control = root })
+                end
+            end
+        end
+        if not follow then
+            -- Every item that left, or stayed past the limit, since the last read is said, given
+            -- first, each kind in the labels' order: two given before one read were said as one,
+            -- which one by chance (review of #12, 2026-12-21).
+            local now, given, refused = ui.time and tonumber(ui.time()) or nil, {}, {}
+            for key, wait in pairs(donating) do
+                if key == "model" then
+                elseif not present[key] then
+                    given[#given + 1], donating[key] = wait.label, nil
+                elseif now and wait.since and now - wait.since >= DONATE_LIMIT then
+                    refused[#refused + 1], donating[key] = wait.label, nil
+                end
+            end
+            table.sort(given); table.sort(refused)
+            local lines = {}
+            for _, label in ipairs(given) do lines[#lines + 1] = ui.format("DonateGiven", "Given: %s", label) end
+            for _, label in ipairs(refused) do lines[#lines + 1] = ui.format("DonateRefused", "Not given: %s", label) end
+            if #lines > 0 then notices = notices + 1; notice = { text = ui.sentences(lines), id = notices } end
+        end
+        -- The last notice's number stays in the context until the next one: taken out once the
+        -- notice was over, the unchanged page read as a new screen and its title was said again
+        -- (review of #12, 2026-12-21).
+        local found, bindings = finish(tostring(model) .. ":" .. notices)
+        if notice and not follow then
+            -- Said with the title as the changed page is read; a later read of the same rows keeps it.
+            if notice.context == nil then notice.context = found.context end
+            if notice.context == found.context then found.title = ui.sentences({ notice.text, found.title })
+            else notice = nil end
+        end
+        if follow then
+            -- One screen while it is up: a move or an item eaten changes rows, not the screen.
+            found.context = table.concat({ "Donate_c", tostring(root), tostring(model) }, ":")
+        elseif close then
+            found.back, bindings["button/CloseBtn"] = "button/CloseBtn", { control = close }
+        end
+        return found, bindings
+    end
+    P.donate = donate
 
     -- MakeCamp.xaml (ContextName MakeCamp): the supplies a long rest uses.
     --   SuppliesView        LSListBox, SelectionMode Multiple, ItemsSource
@@ -868,16 +1026,14 @@ function M.new(ui)
         local hp, max = tonumber(health and read(health, "Value")), tonumber(health and read(health, "Max"))
         local downed = read(who, "DownedInfo")
         if stats and read(stats, "IsAlive") == false then parts[#parts + 1] = ui.translate("PartyDead", "dead")
-        elseif (downed and read(downed, "Active") == true) or hp == 0 then
-            -- No 0 and no word of ours: the game's own status below names the state, as on the
-            -- scanner (2026-12-10).
+        elseif downed and read(downed, "Active") == true then
+            -- The game's word for it, no 0: up and down pass the effects by, and a companion who
+            -- is down was only a name there (review of #15, 2026-12-22).
+            parts[#parts + 1] = ui.translate("h371b7c23g65beg45f4g8680gbcd03907e57f", "Downed")
+        elseif hp == 0 then
+            for _, status in ipairs(list(who, "StatusEffects")) do parts[#parts + 1] = text(read(status, "Name")) end
         elseif hp and max then parts[#parts + 1] = ui.format("CombatHealth", "%s of %s health", number(hp), number(max)) end
-        -- Its effects after its health, as the portrait shows their icons (StatusEffects, each an
-        -- ls:VMStatus with its Name); the keyboard's R says the same for the steered character.
-        for _, status in ipairs(list(who, "StatusEffects")) do
-            local name = text(read(status, "Name"))
-            if name then parts[#parts + 1] = name end
-        end
+        -- Its effects follow as rows of their own below it (statusRows).
         local kind = tostring(read(who, "CharacterType") or "")
         if kind:find("Summon", 1, true) then parts[#parts + 1] = ui.translate("PartySummon", "summon")
         elseif kind:find("Follower", 1, true) then parts[#parts + 1] = ui.translate("PartyFollower", "follower") end
@@ -895,6 +1051,129 @@ function M.new(ui)
         end
         return table.concat(parts, ", ")
     end
+    -- Each character is a row of its own (the player's wish, 2026-12-21): up and down walk the
+    -- characters, summons and followers among them, and left and right that character's
+    -- resources, then its effects. The resources are the keyboard action bar's for the one in
+    -- control (CurrentPlayer.UIData.ActionResourcesCostPreview, that character's only) and its
+    -- own Stats.ActionResources for every other (VMActionResource, as ActionResources_c.xaml
+    -- binds them). An effect is as the portrait shows its icon (StatusEffects, each an
+    -- ls:VMStatus: Name, Description, Duration in turns, shown when above 0, Examine_c.xaml),
+    -- its description on Back.
+    local function statusRows(add, who, memberKey)
+        for _, status in ipairs(list(who, "StatusEffects")) do
+            local name = text(read(status, "Name"))
+            if name then
+                local turns = tonumber((read(status, "Duration")))
+                local label = name
+                if turns and turns > 0 then label = label .. ", " .. ui.format("PartyStatusTurns", "turns: %s", number(turns)) end
+                -- Its text has gaps the game fills as it draws it ("[1]", the context string's Params,
+                -- an empty one from the status's stats entry).
+                -- Keyed by its name, not its place: an effect that ends moves the others up.
+                add({ key = "status/" .. memberKey .. "/" .. name, label = label, stop = "party", role = "Text",
+                        pointKey = memberKey, row = memberKey },
+                    { passive = true, description = function() return ui.contextText(read(status, "Description"), read(status, "StatusId")) end })
+            end
+        end
+    end
+    local function resourceRows(add, resources, memberKey)
+        for _, line in ipairs(ui.resourceLines(resources)) do
+            add({ key = "resource/" .. memberKey .. "/" .. line.key, label = line.label, stop = "party", role = "Text",
+                pointKey = memberKey, row = memberKey }, { passive = true })
+        end
+    end
+    -- The page's buttons on a character the game's cursor is not on (a11y-graph-nav padUseKey):
+    -- what the game's own prompt runs for that button with the portrait under its cursor
+    -- (PreloadedPlayerPortraits_c.xaml, ButtonHintsLeft and the bindings beside it), run with
+    -- the character reached, and refused where the game's triggers would hide or switch off that
+    -- prompt for this character. The game shows or hides the prompts by the portrait its own
+    -- cursor is on, so they are not asked; their rules are read for the one reached.
+    -- A, ButtonSelect: HideCharacterSelectCommand. Off for all with PlayerPortraitsRoot's Tag
+    --   False; a camp member outside the party (CampNonPartyMember: no party group, no owner) is
+    --   shown instead, one handed a reward checks it: those are refused.
+    -- X, GroupingButton (GroupingSelect): CharacterToGroupSelectionCommand, LinkFollowerCommand on
+    -- a summon. Y, GroupingSplitButton (GroupingSplit): SeparateCharacterCommand,
+    --   UnlinkFollowerCommand on a summon; while characters are chosen, ConfirmGroupingButton
+    --   (GroupingConfirm, Y) instead: GroupCharactersCommand. Hidden with the Tag False, with one
+    --   character assigned, in turn-based mode or a fight, on a follower, and for a camp member
+    --   outside the party.
+    -- Right bumper, LevelUpBinding (UITabNext): StartLevelUp, then the line closes and selects the
+    --   character, as its triggers do. Off in a dialogue or while a reward is handed out, for a
+    --   character with no level to take (Stats.Level.LevelUpAvailable), in a fight, downed or
+    --   dead, and while the interface takes no interaction (UIData.AllowInteraction).
+    -- Left stick press, InterruptsBinding (UISort): ShowInterrupts, then the line closes and
+    --   selects the character, as its triggers do. Only for an avatar or a companion with
+    --   reactions; off in a dialogue or while a reward is handed out.
+    -- The right stick's card belongs to the game's own portrait: refused (Back reads a row's).
+    -- A held X or Y (the whole party, all summons) is the game's: the capture sees only presses.
+    local PARTY_BUTTONS = { "A", "X", "Y", "RIGHTSHOULDER", "LEFTSTICK", "RIGHTSTICK" }
+    local function partyActions(model, who, found, member)
+        local player = model and read(model, "CurrentPlayer")
+        local function run(name, argument, noArgument)
+            local command = model and read(model, name)
+            if not command then return false end
+            return (pcall(function()
+                if noArgument then command:Execute() else command:Execute(argument) end
+            end))
+        end
+        -- A named event of the page's (CustomEvent): the command takes the name boxed, which Execute
+        -- from Lua cannot give it ("expected a light C++ object, got string": the reactions of
+        -- anyone but the game's own portrait were "unavailable", 2026-12-23).
+        local function event(name)
+            local graph = ui.api and ui.api()
+            return model ~= nil and graph ~= nil and graph.RunCustomEvent ~= nil and graph.RunCustomEvent(model, name) == true
+        end
+        local function on(object, name, value) return object ~= nil and read(object, name) == value end
+        -- An enum as the game gives it, compared by its name, never by == with a string.
+        local function mode(object, wanted)
+            return object ~= nil and tostring(read(object, "CharacterMode") or ""):find(wanted, 1, true) ~= nil
+        end
+        return function(button)
+            local tag = found.root and read(found.root, "Tag")
+            local off = tag == false or tostring(tag) == "False"
+            local properties = read(who, "PlayerCharacterProperties")
+            local kind = tostring(read(who, "CharacterType") or "")
+            local summon = kind:find("Summon", 1, true) ~= nil
+            if button == "A" then
+                if off or not member or on(properties, "IsReceivingReward", true) then return false end
+                return run("HideCharacterSelectCommand", who)
+            end
+            if button == "X" or button == "Y" then
+                -- Collections are counted by the file's list helper: read raises on one.
+                if button == "Y" and #list(model, "GroupingSelection") > 0 then
+                    return run("GroupCharactersCommand", nil, true)
+                end
+                local assigned = #list(player, "AssignedCharacters")
+                if off or not member or assigned <= 1 or mode(who, "InFTB") or mode(who, "InCombat")
+                    or kind:find("Follower", 1, true) then return false end
+                if button == "X" then return run(summon and "LinkFollowerCommand" or "CharacterToGroupSelectionCommand", who) end
+                return run(summon and "UnlinkFollowerCommand" or "SeparateCharacterCommand", who)
+            end
+            if button == "RIGHTSHOULDER" then
+                local current = player and read(player, "SelectedCharacter")
+                local stats = read(who, "Stats")
+                if off or mode(current, "InDialogue")
+                    or on(current and read(current, "PlayerCharacterProperties"), "IsReceivingReward", true)
+                    or read(read(stats, "Level"), "LevelUpAvailable") ~= true or mode(who, "InCombat")
+                    or on(read(who, "DownedInfo"), "Active", true) or on(stats, "IsAlive", false)
+                    or on(read(player, "UIData"), "AllowInteraction", false) then return false end
+                if not run("StartLevelUp", who) then return false end
+                event("ClosePlayerPortraits")
+                run("HideCharacterSelectCommand", who)
+                return true
+            end
+            if button == "LEFTSTICK" then
+                local current = player and read(player, "SelectedCharacter")
+                if not (kind:find("Avatar", 1, true) or kind:find("Companion", 1, true))
+                    or #list(properties, "Interrupts") == 0 or mode(current, "InDialogue")
+                    or on(current and read(current, "PlayerCharacterProperties"), "IsReceivingReward", true) then return false end
+                if not event("ShowInterrupts") then return false end
+                event("ClosePlayerPortraits")
+                run("HideCharacterSelectCommand", who)
+                return true
+            end
+            return false
+        end
+    end
     function party.inspect(widget)
         local root = widget.object
         local model = read(root, "DataContext")
@@ -911,7 +1190,7 @@ function M.new(ui)
                 for _, who in ipairs(list(group, "Characters")) do groupOf[tostring(who)] = groups end
             end
         end
-        local lastGroup, seen = 1, {}
+        local lastGroup, seen, found, members = 1, {}, {}, {}
         local ok, failure = pcall(walk, root, function(o)
             local id = read(o, "Name")
             if id == "CharacterCore" then
@@ -919,15 +1198,31 @@ function M.new(ui)
                 local label = who and not seen[tostring(who)] and memberLabel(who)
                 if label then
                     seen[tostring(who)] = true
-                    lastGroup = groupOf[tostring(who)] or lastGroup
-                    local stop = "group/" .. lastGroup
-                    if groups > 1 then snapshot.stopTitles[stop] = ui.format("PartyGroup", "linked group %s", lastGroup) end
-                    add({ key = "member/" .. tostring(who), label = label, stop = stop,
-                        selected = current ~= nil and tostring(who) == tostring(current) or nil },
-                        { passive = true, control = o, model = who, tooltipControl = o })
+                    -- One list for the d-pad: a linked group is named on its first character.
+                    local group = groupOf[tostring(who)] or lastGroup
+                    if groups > 1 and (group ~= lastGroup or not seen.any) then
+                        label = ui.format("PartyGroup", "linked group %s", group) .. ", " .. label
+                    end
+                    lastGroup, seen.any = group, true
+                    local key = "member/" .. tostring(who)
+                    local isCurrent = current ~= nil and tostring(who) == tostring(current)
+                    -- A summon or follower sits beside the portrait before it (Followers,
+                    -- PreloadedPlayerPortraits_c.xaml): the game's cursor goes there sideways.
+                    local kind = tostring(read(who, "CharacterType") or "")
+                    local beside = (kind:find("Summon", 1, true) or kind:find("Follower", 1, true)) and seen.owner or nil
+                    if not beside then seen.owner = key end
+                    -- Its row is one character's: the page's buttons anywhere on it act on this one.
+                    local row = { key = key, label = label, stop = "party", selected = isCurrent or nil, pointKey = key, row = key }
+                    members[#members + 1] = row
+                    add(row, { passive = true, control = o, model = who, tooltipControl = o,
+                        use = partyActions(model, who, found, groups == 0 or groupOf[tostring(who)] ~= nil or beside ~= nil) })
+                    resourceRows(add, isCurrent and list(read(player, "UIData"), "ActionResourcesCostPreview")
+                        or list(read(who, "Stats"), "ActionResources"), key)
+                    statusRows(add, who, key)
                 end
                 return true
             end
+            if id == "PlayerPortraitsRoot" then found.root = o end
             if id == "ButtonHintsLeft" then
                 pcall(walk, o, function(b)
                     local name = read(b, "Name")
@@ -942,9 +1237,20 @@ function M.new(ui)
         -- Past the walk's limit the portraits may be cut short: no screen rather than a part of one.
         if not ok then return nil, "party line not readable: " .. tostring(failure) end
         if #snapshot.entries == 0 then return nil, "party line opening" end
+        -- A character says its place among the characters; the kernel would number it in its own
+        -- row ("1 of 7"), and a character with nothing beside it among the bare ones.
+        if #members > 1 then
+            for i, row in ipairs(members) do row.position = { index = i, count = #members } end
+        end
         local _, bindings = finish(tostring(root))
         -- One screen while it is up: a portrait that changes (health, grouping) is said as a row.
         snapshot.context = token("PartyLine") .. token(root) .. token("follow")
+        snapshot.padBrowse, snapshot.padPoint, snapshot.padRows = "party", true, true
+        snapshot.padUseButtons = PARTY_BUTTONS
+        -- Read whole on a press, a move of the game's cursor and once a second (the host's refresh
+        -- rule), not ten times a second: a read of four characters with their resources and
+        -- effects took 25 ms, up to 217 (logs of 2026-12-21).
+        snapshot.settled = true
         return snapshot, bindings
     end
     P.party = party
@@ -1721,7 +2027,7 @@ function M.new(ui)
     end
     for _, spec in ipairs(GENERIC) do P[spec.name] = genericPanel(spec) end
 
-    P.ALL = { trade, camp, map, reward, party, lobby, assign }
+    P.ALL = { trade, donate, camp, map, reward, party, lobby, assign }
     for _, spec in ipairs(GENERIC) do P.ALL[#P.ALL + 1] = P[spec.name] end
     -- Several pages can share a ContextName (ModBrowserHome); with the widget at hand the one
     -- whose page it is wins.

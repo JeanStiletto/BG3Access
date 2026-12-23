@@ -158,9 +158,15 @@ along eight directions. Height remains part of surface sampling, object distance
 speech and route endpoint validation. A horizontal match on another floor is
 never treated as a successful path. Coordinate path queries use a 0.25 m proximity
 setting instead of the entity query's 3.5 m interaction stand-off, and the result
-must still be complete and end within 0.6 m in full 3D. Spoken path length is geometric length;
-remaining movement comes from the game's resource value. The controller applies
-actual difficult-terrain, jump and action costs.
+must still be complete and end within 0.6 m in full 3D. Out of a fight the
+path length is geometric. In a fight it is the distance the game counts on its
+own path nodes, where a climb up a ladder counts nothing, and what it costs is
+that distance times the character's `ActionResourceConsumeMultiplier` boosts on
+Movement (a web doubles it, light encumbrance adds half); the cost is said when
+it differs from the length. This is what the game's move preview ends a way by.
+Like that preview it knows only the boosts the character has now: walking into a
+web from outside costs more than either says. Remaining movement comes from the
+game's resource value; the controller applies jump and action costs.
 
 The copied WotR WAVs provide category sonar, route-result pings, compass feedback,
 four directional wall loops and slope sounds. Wall tones report navigation or
@@ -1328,12 +1334,29 @@ the screen gives a sighted player can turn them off, as with story item hints.
 **Remember seen objects.** Doors, containers, usable objects, items, exits, traps and bodies
 that were in sight stay in the scanner once out of sight, as "Chest, containers, seen
 earlier, ...", at the place they were last seen and within the scanner range. Living
-characters are not remembered, since they move. A body remembered and alive again (most likely a fight
+characters were not remembered at first, since they move. A body remembered and alive again (most likely a fight
 reloaded: the memory file does not go back with the save) is forgotten, not listed. On
 2026-12-04 such bodies were listed as the living creatures they were, with their side from the
 fight; on 2026-12-05 that turned out to list five bandits out of anyone's sight, live place and
-health included, "seen earlier", while the game's own target cycle left them out. A creature is
-in the scanner only while it is in sight.
+health included, "seen earlier", while the game's own target cycle left them out. Until
+2026-12-19 a creature was in the scanner only while it was in sight.
+
+People are remembered too since 2026-12-19, in the same memory as objects
+and bodies, because a sighted player keeps in mind the goblin they walked past. A person stays
+"seen earlier" while they keep to where they were seen, and is never forgotten after a time; one
+who has moved off or died is a memory of a time that is gone, and is forgotten until seen again.
+What is said comes from the memory, not the live creature: the name and side they had when seen,
+no health or statuses, since those are not seen now. Nor is the live creature held: out of sight
+a remembered enemy is no target to aim a readied action at or to attack, and the game's own
+target, which names the one in sight, is not taken for the memory. One the client no longer holds
+(a summon that expired, or someone beyond what the client keeps loaded) is left out of the list
+but kept in the memory, and is seen earlier again once the client holds them where they were
+seen. The party is never remembered: the game
+shows every member's portrait and minimap mark. How far off counts as moved began at 2 m and
+became 7 m the next day (2026-12-20): the goblin camp's trader Grat, by his behaviour script,
+walks at random between four points beside his stall up to 6.8 m apart, and was forgotten while
+still at his stall. Most of the game's wanders (`Wander(range, ...)`) keep to 2 to 5 m; those
+that wander 10 to 20 m still drop.
 A body tells no hit points: every body read up to 2026-12-06 said 0 of its maximum, 368 times,
 and that it is a body is said by its kind. A character at 0 who is not dead is downed (dying or
 knocked out) and is said with the game's own word for it, "Downed" ("Sterbend"), not as "0 of
@@ -1569,15 +1592,46 @@ no line of sight ever reached them.
 So the scanner now reads the people from the minimap's own markers, from the HUD data context
 the quest markers come from (`WorldMap.Markers`, each with its `GameObject`'s `EntityUUID`), and
 offers them as seen: `CharacterEnemy`, `CharacterFriendly`, `CharacterNeutral`, `Trader` and
-`CharacterParty`. A trader counts only within the controlled character's sight range, since its
-marker shows at any distance. What the server has already sided keeps its side. The minimap is
+`CharacterParty`. A trader counted at first only within the controlled character's sight range,
+since its marker shows at any distance; on 2026-12-20 the goblin camp's trader stood 19 to 25 m
+off for five minutes of searching while a sighted player would have had his mark on the minimap
+all along. The game's rule already ties that mark to sight: `esv::trade::TraderMapTrackingSystem`
+(update 0x1430f4d50 in `bg3_dx11.exe`) watches each party member's viewshed and gives a present
+trader a marker once one of them holds the trader in view, and its queries take it away only on
+death, invisibility, hostility to all players, the end of trading or the level's unload, never
+for distance. Listing such traders at any distance was tried for a day and taken back: a trader
+300 m off among the neutrals is noise in a room. So a trader the map marks is listed within the
+scan's range, as anyone is, and no longer cut to the sight range. The icon's `GameObject` names
+no character (four icons went without an id in every session that day, and no trader was ever
+offered by it). It is drawn from a mark, an entity of its own, onto which the server copies the
+trader's GUID and place (`esv::trade::TraderMapMarkersSystem`, 0x14351fc80;
+`eoc::trade::ShownTraderMapMarkerGuidComponent` and `...TranslateComponent`, both on the client).
+The scanner takes the trader from the mark at the icon's place. For two days it took whoever
+stood nearest the icon instead, which could be a passer-by. The icon carries the trader's name,
+and it names one the client holds without his own
+(all four traders, 190 to 340 m off, were said as "Neutral" that day). What the server has
+already sided keeps its side. The minimap is
 read with the quest markers, in one walk over the markers, once a second by the scan; a reading
 more than two seconds old is not used, so while the minimap cannot be read (a dialogue, a
 cutscene) the people last on it are not kept as seen. A minimap that cannot be read at all, a
-list of sight cut at its limit, and traders left out for want of a sight range are each logged
-when they begin and end. The party's
+list of sight cut at its limit are each logged when they begin and end, and the trader marks,
+with how many were matched to a character, whenever that changes. The party's
 own markers came last (2026-12-10): without them a member no one else could see dropped out of
 the allies, lenar 11 m down in the phase spiders' pit while the others stood at its edge.
+
+Whom the game hides is decided in one place for the whole layer since 2026-12-23, `a11y-shown`:
+that filter of the marker system (ambushing, a hit proxy, invisible, sneaking, in a room not
+uncovered), with off stage added, never for the party. Before, the server's sight asked Osiris for
+two of these and the fight's lists asked for none, so the turn order and the enemies who can reach
+a spot could name a hidden one. The server asks it for what it sends, the client again for what it
+receives, because the room's flag (`ecl::trigger::SightHelperComponent`, the extender's
+`SightHelper.InShroudedRoom`) exists on the client only; the turn order names one the game hides
+only when the game's own overlay lists them. The dead are left to their callers: a body has no
+marker but lies in plain sight.
+
+A character's side is asked of the game in the same way (`h.side`): the server's relation
+(`Osi.IsEnemy`, `Osi.IsAlly`) from the last scan, or for someone the party does not see, asked with
+the next request. Nobody is called an enemy for being in another combat team.
 
 ## Who is around, in groups (2026-12-10)
 

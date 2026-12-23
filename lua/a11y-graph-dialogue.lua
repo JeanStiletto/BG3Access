@@ -565,8 +565,11 @@ function M.new(ui)
             -- unavailable" over the result (blindadventurer, review of #3, 2026-12-19). The
             -- landing is made once per result (graph-nav landedKey): a row that comes later does
             -- not move the cursor away.
+            -- Roll again brings the wait back (WaitForReRoll, ActiveRoll.xaml) on a check already
+            -- open: the cursor lands on Roll Dice again, as it does on the result. It was left on
+            -- the difficulty class, where Enter does nothing (blindadventurer, review of #3).
             if not controller then
-                if bindings.roll then snapshot.initialKey = "roll" end
+                if bindings.roll then snapshot.initialKey, snapshot.landKey = "roll", "roll" end
                 if ready and bindings.result then snapshot.landKey = "result" end
             end
         end

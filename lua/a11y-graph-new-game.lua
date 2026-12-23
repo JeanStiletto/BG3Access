@@ -175,7 +175,8 @@ function M.new(host)
                 -- from the old pad reader with its sentence four times over, 2026-12-03).
                 if value and not proseSeen[value] then
                     proseSeen[value] = true
-                    prose[#prose + 1] = { value = value, control = object, parent = tostring(parent) }
+                    prose[#prose + 1] = { value = value, control = object, parent = tostring(parent),
+                        message = id == "Message" }
                 end
             end
         end, 6000, 64)
@@ -234,7 +235,13 @@ function M.new(host)
                     snapshot.passiveSpeech = { key = countdown.value, text = countdown.value }
                 end
                 for _, button in ipairs(buttons) do button.entry.speechPosition = false end
+                -- It opens on the box's message (MessageBox.xaml's Message), the line that says
+                -- what is asked; its first line is the box's Title, and the cursor often opened on
+                -- that heading (heard 2026-12-20). A box with no message opens on its first line.
                 snapshot.initialKey = "text/1"
+                for i, item in ipairs(prose) do
+                    if item.message then snapshot.initialKey = "text/" .. i; break end
+                end
             end
             if field then
                 add({ key = "field", label = host.translate("TextField", "text field"), value = field.value,

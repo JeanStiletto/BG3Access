@@ -478,6 +478,14 @@ do
     local rug = { id = "rug", entity = "RUG", name = "Rug", kind = "items", position = { 4, 0, 4 } }
     check(f.combat.action("interactCursor", { cursor = { 4, 0, 4 }, under = rug }) and type(f.used[n + 3]) == "table"
         and f.last() == "Main Hand Attack at the cursor", "Enter on an item that cannot be targeted stays a click on the place: " .. f.last())
+    -- An enemy remembered out of sight is listed without the live creature (a11y-world-host
+    -- scan): stepping onto it with an action readied aims at nothing, and Enter on it is a
+    -- click on the place.
+    local remembered = { id = "goblin", name = "Goblin", kind = "enemies", remembered = true, position = { 5, 0, 5 } }
+    f.combat.review(remembered)
+    check(f.aimed[#f.aimed] == false and f.combat.status().aim == nil, "a remembered enemy is not aimed at")
+    check(f.combat.action("interactCursor", { cursor = { 5, 0, 5 }, under = remembered }) and type(f.used[n + 4]) == "table",
+        "Enter on a remembered enemy is a click on the place: " .. f.last())
     f.combat.review({ id = "door", entity = "DOOR", name = "Door", kind = "doors" })
 end
 check(f.combat.action("move", {}) and f.cancelled == 1 and f.last() == "Action cancelled", "Backspace cancels the readied action")
@@ -515,6 +523,17 @@ check(f.combat.action("move", ctx) and f.last() == "Reachable, costs 5 m, 4 m le
 check(f.combat.action("move", ctx) == false, "second Backspace on the same spot lets the world walk")
 ctx.route = function() return { reached = true, cost = 12 } end
 check(f.combat.action("move", ctx) and f.last() == "Too far, 12 m, 9 m left", "too far is said and not walked: " .. f.last())
+
+-- The cut follows what the game counts (route.marks): a ladder of 8.5 m counts nothing, so this
+-- turn's movement ends on the ledge above it, not halfway up.
+do
+    local g, at = fixture(), nil
+    g.tick(1); g.state.inCombat = true; g.state.acting = { "Tav" }; g.state.myTurn = true; g.tick()
+    g.combat.action("move", { cursor = { 0, 8.5, 20 }, from = { 0, 0, 0 },
+        route = function() return { reached = true, cost = 19, marks = { 1, 1, 19 }, nodes = { { 0, 0, 1 }, { 0, 8.5, 2 }, { 0, 8.5, 20 } } } end,
+        ground = function(p) at = p; return p end })
+    check(at and at[2] == 8.5 and math.abs(at[3] - 9.7) < 0.01, "a part of the way goes on past a ladder: " .. g.last())
+end
 
 -- Beyond this turn: walk as far as the movement goes along the game's route, keep the goal.
 local walked = {}
@@ -743,6 +762,105 @@ do
     check(j.last() == "can be used here, provokes attacks of opportunity",
         "and the game's warning when the way there provokes: " .. j.last())
 end
+-- The game's preview still for the last point, within a metre beside the new one and less than
+-- the high ground's height above or below, is not the new point's: the foot of a refused ledge
+-- answered for the floor above it (blindadventurer, review of #6, 2026-12-20). The game here
+-- takes three frames to move its preview; the host's match rule is the real one's.
+do
+    local j
+    j = fixture({ groundOnly = function(spell) return spell == "Projectile_Jump" end,
+        aimArea = function() return true end,
+        pointPreviewMatches = function(point)
+            local t = j.target
+            local near = math.abs(t[2] - point[2]) <= 2.3 and math.sqrt((t[1] - point[1]) ^ 2 + (t[3] - point[3]) ^ 2) <= 1
+            return near, not near and "elsewhere" or nil, { t[1], t[2], t[3] }
+        end })
+    local function frames(n) for _ = 1, n do j.tick(0.05) end end
+    j.tick(1)
+    j.state.inCombat = true; j.state.acting = { "Tav" }; j.state.myTurn = true; j.tick()
+    j.armed = { key = "Projectile_Jump/0", name = "Jump", spell = "Projectile_Jump" }; j.tick()
+    local ledge, floor = { 4, 0, 4 }, { 4.4, 2, 4.3 }
+    j.target, j.preview = { 0, 0, 0 }, { canExecute = true, info = {} }
+    j.combat.restAt(ledge); frames(1)
+    j.target, j.preview = { 4, 0, 4 }, { canExecute = false, info = { "Not enough space" } }
+    frames(2)
+    check(j.last() == "Not enough space", "the ledge's foot is refused: " .. j.last())
+    local said = #j.spoken
+    j.combat.restAt(floor); frames(3)
+    check(#j.spoken == said, "the floor above is not answered with the ledge's refusal: " .. j.last())
+    j.target, j.preview = { 4.4, 2, 4.3 }, { canExecute = true, info = {} }
+    frames(2)
+    check(j.last() == "can be used here", "it is answered once the game's preview is there: " .. j.last())
+    -- The other way round: Enter on the refused ledge while the preview is still the floor's.
+    local used = #j.used
+    j.combat.action("interactCursor", { cursor = ledge }); frames(3)
+    check(#j.used == used, "Enter on the ledge is not clicked on the floor's answer: " .. j.last())
+    j.target, j.preview = { 4, 0, 4 }, { canExecute = false, info = { "Not enough space" } }
+    frames(2)
+    check(#j.used == used and j.last() == "Not enough space", "the ledge's own refusal decides: " .. j.last())
+end
+-- A cone aimed beyond its reach, Enter right after the cursor rested there: the game pulls its
+-- target in along the line and keeps it there, already the point's answer; Enter says the
+-- game's refusal at once and clicks nothing (review of #6, 2026-12-21: it waited a second for
+-- the target to move and clicked with only "Action at the cursor").
+do
+    local j
+    j = fixture({ areaKind = function(spell) return spell == "Zone_Cone" and "zone" or nil end,
+        caught = function() return {}, 0 end,
+        aimArea = function(point) if point then j.target = { 5, 0, 0 } end; return true end,
+        watchArea = function() return true end,
+        pointPreviewMatches = function(point, spell, zone)
+            local t = j.target
+            local near = math.sqrt((t[1] - point[1]) ^ 2 + (t[3] - point[3]) ^ 2) <= 1
+            local onLine = zone == true and t[3] == point[3]
+            return near or onLine, not (near or onLine) and "elsewhere" or nil, { t[1], t[2], t[3] }
+        end })
+    local function frames(n) for _ = 1, n do j.tick(0.05) end end
+    j.tick(1)
+    j.state.inCombat = true; j.state.acting = { "Tav" }; j.state.myTurn = true; j.tick()
+    j.armed = { key = "Zone_Cone/0", name = "Cone", spell = "Zone_Cone" }; j.tick()
+    j.target, j.preview = { 0, 0, 0 }, { canExecute = false, info = { "Not enough space" } }
+    local beyond = { 8, 0, 0 }
+    j.combat.restAt(beyond); frames(2)
+    local used = #j.used
+    j.combat.action("interactCursor", { cursor = beyond }); frames(3)
+    check(#j.used == used and j.last() == "Not enough space",
+        "Enter on a cone beyond its reach after the rest says the game's refusal at once: " .. j.last())
+end
+-- The cursor rested at a point, then the scanner aimed the game at a creature within a metre of
+-- it: Enter back at the point is a new aim there, and the creature's answer is not taken for it
+-- (review of #6, 2026-12-22: a legal point was refused, a refused one clicked).
+do
+    local j
+    j = fixture({ areaKind = function(spell) return spell == "Target_Shatter" and "area" or nil end,
+        caught = function() return {}, 0 end,
+        aimArea = function() return true end,
+        watchArea = function() return true end,
+        pointPreviewMatches = function(point)
+            local t = j.target
+            local near = math.sqrt((t[1] - point[1]) ^ 2 + (t[3] - point[3]) ^ 2) <= 1
+            return near, not near and "elsewhere" or nil, { t[1], t[2], t[3] }
+        end })
+    local function frames(n) for _ = 1, n do j.tick(0.05) end end
+    j.tick(1)
+    j.state.inCombat = true; j.state.acting = { "Tav" }; j.state.myTurn = true; j.tick()
+    j.armed = { key = "Target_Shatter/0", name = "Shatter", spell = "Target_Shatter" }; j.tick()
+    local point = { 4, 0, 4 }
+    j.target, j.preview = { 4, 0, 4 }, { canExecute = true, info = {} }
+    j.combat.restAt(point); frames(2)
+    j.combat.review({ id = "g", entity = "g", name = "Goblin", kind = "enemies", position = { 4.6, 0, 4 } })
+    j.target, j.preview = { 4.6, 0, 4 }, { canExecute = false, info = { "Not enough space" } }
+    frames(2)
+    local used, said = #j.used, #j.spoken
+    j.combat.action("interactCursor", { cursor = point }); frames(3)
+    for i = said + 1, #j.spoken do
+        check(j.spoken[i] ~= "Not enough space", "the creature's refusal is not the point's: " .. j.spoken[i])
+    end
+    check(#j.used == used, "nothing is clicked before the game has answered for the point")
+    j.target, j.preview = { 4, 0, 4 }, { canExecute = true, info = {} }
+    frames(2)
+    check(#j.used == used + 1, "the legal point is used once the game's preview is there: " .. j.last())
+end
 -- The walk's own jump (c.useAtPoint, a11y-world autoJump): readied from the bar, aimed at the
 -- landing, used there once the game's preview for that point allows it, unsaid as an aim; a
 -- point the game refuses is cancelled and its reason handed back. Not in a fight.
@@ -780,6 +898,20 @@ local lever = { id = "lever", entity = "LEVER", name = "Lever", kind = "objects"
 g.combat.review(lever)
 g.combat.action("interactReview", { item = lever })
 check(g.used[#g.used] == "BOTTOM" and g.last() == "No target", "an object that cannot be broken is not aimed at: " .. g.last())
+-- A reason the game does not name (an attack with the action used up, lenar on the ledge,
+-- 2026-12-23): what lacks for the action, from the shared reasons; without one the plain word.
+do
+    local lacking, asked
+    local r = fixture({ lacking = function(spell) return lacking and lacking(spell) end })
+    r.tick(1); r.state.inCombat = true; r.state.acting = { "Tav" }; r.state.myTurn = true; r.tick()
+    local text = r.combat.previewText({ canExecute = false, info = {} })
+    check(text == "cannot be used here", "no reason known: " .. text)
+    lacking = function(spell) asked = spell; return spell and "needs action" or nil end
+    text = r.combat.previewText({ canExecute = false, info = {}, spell = "Target_MainHandAttack" })
+    check(text == "needs action" and asked == "Target_MainHandAttack", "what lacks for the refused action is said: " .. text)
+    text = r.combat.previewText({ canExecute = false, info = { "Out of range" }, spell = "Target_MainHandAttack" })
+    check(text == "Out of range", "the game's own reason goes first: " .. text)
+end
 
 -- Answer keys.
 f.order = { { name = "Tav", current = false, health = { hp = 20, max = 30 } },
@@ -1097,8 +1229,39 @@ do
     _G.Ext = { UI = { GetRoot = function() return root end }, Entity = { Get = function(uuid) return entities[uuid] end } }
     _G.Nav = { nameOf = function(e) return e.Uuid.EntityUuid end }
     -- The world's last scan: the server called the tiefling an ally.
-    _G.WorldUI = { host = { visible = { tiefling = "allies" } } }
-    local order = module("a11y-combat-host").new().order()
+    -- The world's side (the server's relation): the bandit's is not answered yet.
+    local relations = { tiefling = "allies" }
+    _G.WorldUI = { host = { side = function(id) return relations[id] end } }
+    _G.Shown = module("a11y-shown")
+    -- The game hides these two: the one its overlay lists stays in the order, the other is out.
+    entities.goblin.StatusContainer = { Statuses = { [{}] = "SNEAKING" } }
+    fighter("lurker", 30, "6").Ambushing = true
+    local combatHost = module("a11y-combat-host").new()
+    local order = combatHost.order()
+    relations.bandit = "enemies"
+    local enemies = {}
+    for _, who in ipairs(combatHost.enemies()) do enemies[#enemies + 1] = who.name end
+    -- The turn said by itself follows the same rule (review of #28): each acts in turn, read by the
+    -- real host and spoken by the reader.
+    local turns = fixture({ state = combatHost.state })
+    local lurker = fight.CombatState.Participants[#fight.CombatState.Participants]
+    local function turnOf(e)
+        e.TurnBased.IsActiveCombatTurn = true
+        local before = #turns.queued
+        turns.tick()
+        local state = combatHost.state()
+        e.TurnBased.IsActiveCombatTurn = nil
+        return turns.queued[before + 1], state
+    end
+    turns.tick()
+    local lurkerSaid, lurkerState = turnOf(lurker)
+    local goblinSaid = turnOf(entities.goblin)
+    local banditSaid = turnOf(entities.bandit)
+    lurker.Ambushing = nil
+    local foundSaid = turnOf(lurker)
+    lurker.PartyMember, lurker.Invisibility = {}, {}
+    local _, ourState = turnOf(lurker)
+    _G.Shown = nil
     _G.Ext, _G.Nav, _G.WorldUI = saved.Ext, saved.Nav, nil
     check(#order == 6 and order[1].name == "late" and order[1].order == 1,
         "the turn order comes from the overlay found by its ContextName, not from initiative")
@@ -1106,8 +1269,17 @@ do
     for _, who in ipairs(order) do enemy[who.name] = who.enemy end
     check(enemy.wyll == false and enemy.goblin == true,
         "the side is the game's portrait tint, not the combat team: an ally in a team of its own is no enemy")
-    check(enemy.tiefling == false, "with no tint the server's relation from the last scan decides before the team")
-    check(enemy.bandit == true and enemy.late == false, "with neither, the combat team decides")
+    check(enemy.tiefling == false, "with no tint the server's relation decides")
+    check(enemy.bandit == false and enemy.late == false, "with neither yet, nobody is called an enemy for a team of their own")
+    check(enemy.lurker == nil, "one the game hides and its overlay does not list is not in the order")
+    check(lurkerSaid == nil and #lurkerState.acting == 0 and not lurkerState.actingEnemy,
+        "nor is their turn said, or that an enemy acts: " .. tostring(lurkerSaid))
+    check(goblinSaid == "goblin's turn, enemy", "a sneaking one with a portrait in the overlay is: " .. tostring(goblinSaid))
+    check(banditSaid == "bandit's turn, enemy", "and one in plain sight the overlay leaves out: " .. tostring(banditSaid))
+    check(foundSaid == "lurker's turn", "once the game shows them, their turn is said: " .. tostring(foundSaid))
+    check(ourState.acting[1] == "lurker", "one of ours is never held back, invisible or not")
+    check(table.concat(enemies, ",") == "bandit",
+        "the enemies asked for reach are those the game shows, by the server's answer once it is there: " .. table.concat(enemies, ","))
 end
 
 -- The readings an aim's answer is built from (h.aimReadings): the tooltip says whether it is the
@@ -1280,6 +1452,20 @@ do
     children[1] = keep
     local armed = h.armed()
     check(armed and armed.name == "Fire Bolt", "the readied action is read without a HotBar")
+    local spellSlot = uiData.ActiveSlot
+    uiData.ActiveSlot = vm({ SlotIndex = 3, Content = vm({ Name = "Bardic Roll" }) })
+    check(h.armed() == nil, "a reaction left in the active slot does not put movement in aiming mode")
+    uiData.ActiveSlot = vm({ SlotIndex = 3, SlotType = "Item", Content = vm({ Name = "Potion" }) })
+    armed = h.armed()
+    check(armed and armed.name == "Potion", "an item can still be aimed without a spell prototype")
+    uiData.ActiveSlot = vm({ SlotIndex = 3, SlotType = "Item", Content = vm({ Name = "Scroll of Revivify" }) })
+    local scrollKey = h.armed().key
+    me.SpellCastIsCasting = { Cast = { ClientSpellCastState = { Spell = { Prototype = "Teleportation_Revivify_Scroll" } } } }
+    armed = h.armed()
+    check(armed and armed.key == scrollKey and armed.spell == "Teleportation_Revivify_Scroll",
+        "a scroll aims with the cast's spell and keeps its slot key")
+    me.SpellCastIsCasting = nil
+    uiData.ActiveSlot = spellSlot
     h.aim(me)
     check(subscribed == 0, "on the pad the layer never installs its aim override over the game's own hover")
     local ok, reason = h.useOn(me)

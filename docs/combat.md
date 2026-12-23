@@ -514,6 +514,11 @@ movement allows along the game's own route:
     previewed 3 m out was refused for the cursor 8 m out, and the floor's preview for the same
     spot 5 m up. Only a cone or a square counts its pulled-in target now, and a point's preview
     must lie within the game's high ground (HighGroundThreshold, 2.3 m) above or below it.
+    That still let the last point's preview answer for a new one close to it: the foot of a
+    refused 2 m ledge answered for the floor above, when the game took a few frames to move its
+    preview (the follow-up of 2026-12-20). A new aim now notes where the preview's target stood
+    before the game was aimed, and the preview counts only once it has left that place, or
+    lies within 0.1 m of the new point.
 - That refusal had a second cause. ClientControl was on two party members, Shadowheart and
   "Us" (the intellect devourer), and `Nav.me()` took the first, Us, whose turn it was not and
   whose input controller was inactive. Routes and cuts were then measured from Us while the
@@ -615,9 +620,21 @@ pad says, from the same code. Checked live on 2026-12-03 unless said otherwise.
   tooltip in the reader on Back (`docs/graph-kernel.md`). Choosing a slot is announced as a
   readied action is on the keyboard: "Aiming Fire Bolt". The radial is titled by its page, the
   bar the shoulder buttons turn to, in the name the keyboard bar gives it ("Common", the class's
-  name, "Items"), with its place: "Cleric, page 2 of 3". It is not called "Radial menu", and an
-  empty slot says nothing: the game plays its own sounds for both, and the words came before
-  every slot of a fight, 115 times, and 36 empty slots as "empty" (2026-12-05).
+  name, "Items"), with its place among that bar's pages: "Cleric, page 2 of 2". It is not called
+  "Radial menu", and an empty slot says nothing: the game plays its own sounds for both, and the
+  words came before every slot of a fight, 115 times, and 36 empty slots as "empty" (2026-12-05).
+  The page was first named through the bar list's SelectedIndex, which the game never sets, so
+  every wheel was titled with the graph's own fallback, "Main menu" (2026-12-21); the page's
+  DataContext is its bar, and the page's StartIndex its place. A wheel with no name to read has
+  no title.
+- A on a spell with variants (Command) or with levels to cast it at, or on Throw, swaps the
+  pages for the game's single wheel (SingleBar, its slots the model's SingleHotBar), titled by
+  the game's own line above it ("Select Variant", "Select Spell Slot Level", "Select Item"). It
+  is read and stepped with the d-pad like a page; it was read as one unnamed slot, the d-pad
+  dead, until 2026-12-21. The game opens the levels only when more than one level can be cast;
+  with one it aims at once at that level (heard 2026-12-21: Arms of Hadar with only level 2
+  castable aimed as level 2, Guiding Bolt with two opened its levels). A passes through either
+  way, and logs how many levels the spell has and how many can be cast.
 - Targets are the game's own d-pad cycle, each said as period says it, preview included (see
   Targeting). A is the game's own confirm, where Enter and I are on the keyboard. A target the
   game will not take, it refuses in silence, so the A says the game's reason, as I does ("Can't
@@ -639,7 +656,7 @@ again. So the stick is the pad's first Backspace, the plan, and A its second, th
 The pad's cursor follows that selector on our turn (the camera's look-at point), so the stick
 plays the wall tones and sonar as W, A, S, D do. The camera is read every 0.2 s, so the cursor
 counts as moving until it has stood still for 0.45 s; then the keyboard's resting line is said
-once, "Path length, Remaining movement", in place of the game's cursor text; resting on the
+once, "Path length", what it costs where that differs and what is left after, in place of the game's cursor text; resting on the
 character itself asks for no path, as there is nowhere to walk (the game finds no route to the
 ground it stands on, which was said as "No path to cursor", 2026-12-04). Readying an action
 or picking a target makes the game jump its selector onto the creature; as the keyboard's cursor
@@ -800,10 +817,14 @@ party in a team other than ours, and the grove fight of 2026-12-07 showed why th
 Wyll, Zevlor, Aradin, Barth and Remira fight beside the party in a team of their own, each turn
 of theirs was "enemy", the reach sounds tested them as targets and the safe tock as threats, and
 an area spell would have counted them among the others instead of warning about them as allies.
-For a creature the overlay does not show, the server's own relation from the world's last scan
-decides (`Osi.IsEnemy`, the same word the scanner's categories come from), so the scanner and the
-fight cannot disagree about it; the team decides only when neither is there. A relation the layer
+For a creature the overlay does not show, the server's own relation decides (`Osi.IsEnemy`, the
+same word the scanner's categories come from; the world's `h.side`), so the scanner and the fight
+cannot disagree about it. One the server has not answered for yet is asked about and is neutral
+until then; the combat team, which decided here until 2026-12-23, is no hostility. A relation the layer
 does not know is logged once as a warning, as is whether the value reaches Lua as that word at all.
+
+Whoever the game hides (`a11y-shown.lua`) and its overlay leaves out is not in the turn order, and
+their turn passes without a word, where it was "Hidden foe's turn" (review of #28, 2026-12-23).
 
 ## Order
 
@@ -826,6 +847,12 @@ game loads it is checked at the next launch.
 Code: `a11y-combat.lua` (pure, tested in `tests/combat.lua`), `a11y-combat-host.lua` (game
 reads, commands, the aim override), `a11y-graph-combat.lua` (the Tab screen); world
 navigation hands it each announced creature and first refusal of each key.
+
+A refusal says the game's own words first (the preview's Info lines). Often it has none, as for
+an attack with the action used up; then `a11y-reasons.lua` holds what the action costs (the stats'
+UseCosts) against what the character has (ActionResources) and names what lacks: "needs action".
+The aim, Enter on an enemy, the action bar and a refused walk all ask there; a new reason goes
+there too.
 
 ## The game's action bar, as a sighted player sees it (live 2026-11-20)
 
@@ -850,6 +877,14 @@ combat, keyboard layout (`DCHotBar.Layout = Common`, `NumberOfRows = 2`). Left t
 - **ActionResources**: one `VMActionResourceCostPreview` per resource (action, bonus, spell slots
   with levels), each with a tooltip, plus `CantripResourceButton` (`FilterCantripsCommand`;
   resources filter the bar via `FilterActionResourceCommand`).
+  A spell slot box has no name of its own, only its level (`ActionResource.TypeId` `SpellSlot` or
+  `WarlockSpellSlot`, `Level`, drawn as a Roman numeral), and the Resources part, which listed a
+  box by its name, said none of them until 2026-12-21. They are now one row per kind with every
+  level in it ("Spell Slots, level 1, 0 of 4 left, level 2, 1 of 2 left"), named with the game's
+  own words; the game pools a multiclass character's slots, so only a warlock's pact slots
+  make a second row. The row is read only: a level's filter is on the bar's own box. The game
+  lists every level up to the highest with a maximum of 0 for those the character has no slot
+  of ("level 8, 0 of 0" heard with only levels 1 and 2); those are left out.
 - **ActiveInterruptList**: `ReactionsLineBtn` (arg `ToggleInterrupts`) listing `ls.VMInterrupt`
   (PlayerCharacterProperties.Interrupts).
 - **BottomLinks** (deck tabs): `HotbarDeckButton_Reset`, `_Common`, `_Class`, `_Items`,

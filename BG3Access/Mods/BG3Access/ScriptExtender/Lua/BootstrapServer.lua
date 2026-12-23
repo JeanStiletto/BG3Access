@@ -18,6 +18,8 @@ local EXTRA = {
     { name = "a11y-log", global = "Log" },
     -- What the layer remembers of a game, kept in the save (a11y-knowledge).
     { name = "a11y-knowledge", global = "Knowledge" },
+    -- Who the game never shows, for this side's sight as for the client's lists.
+    { name = "a11y-shown", global = "Shown" },
 }
 
 local ENV = _ENV
