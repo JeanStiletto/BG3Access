@@ -2,6 +2,7 @@ local root = assert(arg[1])
 local K = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
 Tooltips = assert(loadfile(root .. "/lua/a11y-tooltips.lua"))()
 TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
+CampGraph = assert(loadfile(root .. "/lua/a11y-graph-camp.lua"))()
 InventoryGraph = assert(loadfile(root .. "/lua/a11y-graph-inventory.lua"))()
 local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
 local Nav = assert(loadfile(root .. "/lua/a11y-graph-nav.lua"))()
@@ -514,4 +515,47 @@ set = #values
 check(Host.perform(snapshot.context, potions.key, "expand") and #values == set, "an open group is not touched by Right")
 check(Host.perform(snapshot.context, potions.key, "activate") and values[#values].value == false, "Enter closes an open group")
 nav.stop()
+
+do
+    local chestSlot = node("ls.VMInventorySlot", { Object = potion })
+    local chest = node("ls.VMItem", { Name = "Traveller's Chest", Inventories = { node("ls.VMInventory", { Slots = { chestSlot } }) } })
+    local campPortraits = node("ListBox", { Name = "CampPortraits", SelectedIndex = -1 })
+    local companions = node("ListBox", { Name = "CompanionPortraits", SelectedIndex = 0 })
+    local chestCell, chestBase = cell(chestSlot, { { "Take" } })
+    local chestList = node("ListBox", { Name = "InventoryHolder" }, { chestCell })
+    local chestPage = node("Control", { Name = "TravellerChestPage", DataContext = chest, IsVisible = false }, { chestList })
+    local campClose = node("ls.LSButton", { BoundEvent = "UICancel" })
+    local campModel = node("ls.CompanionsPanelModel", {
+        CurrentPlayer = node("ls.LocalPlayer", { UIData = node("ls.UIData", { CampChests = { chest } }) }),
+        Data = node("ls.CompanionsPanelData", { CampNonPartyCharacters = { character } }),
+    })
+    canvas.children = { node("ls.UIWidget", { Name = "CompanionsPanel", DataContext = campModel },
+        { campClose, campPortraits, companions, chestPage }) }
+    local camp = assert(Host.snapshot())
+    check(camp.key == "CampInventory" and camp.initialKey == "camp/tab/CompanionPortraits/1"
+        and not entry(camp, "camp/item/potion"), "camp opens on the selected portrait and skips hidden items")
+    check(Host.perform(camp.context, "camp/tab/CampPortraits/1", "activate")
+        and campPortraits.props.SelectedIndex == 0, "Enter selects the native chest tab")
+    companions.props.SelectedIndex, chestPage.props.IsVisible = -1, true
+    camp = assert(Host.snapshot())
+    check(camp.title == "Traveller's Chest" and camp.landKey == "camp/item/potion", "selection lands on the first chest item")
+    local equipped = node("Border", { Name = "EquippedItemPanelBorder" }, { text("Equipped armour") })
+    local hovered = node("ContentControl", { Name = "HoveredItemPanel" }, { text("Potion of Healing"), text("Regain hit points.") })
+    chestBase.props.ToolTip = node("ls.LSTooltip", { PlacementTarget = chestBase, IsOpen = true },
+        { node("DockPanel", { Name = "EnclosingPanel" }, { equipped, hovered }) })
+    local card = assert(Host.tooltip(camp.context, camp.landKey))
+    check(card.lines[1].text == "Potion of Healing" and card.lines[2].text == "Regain hit points.",
+        "camp tooltip starts with the requested item even when the equipped comparison comes first")
+    hovered.props.IsVisible = false
+    local waitingCard, waitingReason = Host.tooltip(camp.context, camp.landKey)
+    check(not waitingCard and waitingReason == "pending", "camp tooltip waits when only the comparison is visible")
+    check(Host.perform(camp.context, camp.landKey, "activate") and chestBase.menu.props.IsOpen,
+        "Enter opens the native item menu for an explicit transfer")
+    local campMenu = assert(Host.snapshot())
+    check(campMenu.key == "InventoryMenu" and campMenu.entries[1].label == "Take", "camp uses existing menu navigation")
+    check(Host.perform(campMenu.context, campMenu.back, "activate"), "Escape closes the item menu")
+    camp = assert(Host.snapshot())
+    check(Host.perform(camp.context, camp.back, "activate") and activated[#activated] == campClose,
+        "Escape invokes the native camp panel close button")
+end
 print("graph-inventory: " .. checks .. " checks passed")

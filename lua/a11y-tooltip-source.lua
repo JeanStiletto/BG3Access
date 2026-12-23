@@ -165,6 +165,24 @@ function M.new(ui, pages)
             or read(object, "TagType") ~= target.tagType or anchor(object, {}, 0) ~= target.label then return nil end
         return object
     end
+    local function hoveredItem(root, path)
+        local seen, count, comparison = {}, 0, false
+        local function find(object, steps, depth)
+            local id = tostring(object)
+            if seen[id] or depth > 8 or count >= 128 then return end
+            seen[id], count = true, count + 1
+            local name = read(object, "Name")
+            if name == "HoveredItemPanel" then return object, steps end
+            if name == "EnclosingPanel" then comparison = true end
+            if name == "EquippedItemPanelBorder" or not visible(object) then return end
+            for _, edge in ipairs(descendants(object)) do
+                local card, cardPath = find(edge.object, extend(steps, edge), depth + 1)
+                if card then return card, cardPath end
+            end
+        end
+        local card, cardPath = find(root, path, 0)
+        return card, cardPath, comparison
+    end
     function S.follow(root, target)
         local object = resolve(root, target)
         if not object then return nil end
@@ -179,10 +197,19 @@ function M.new(ui, pages)
             return nil
         end
         local path = extend(target.path or {}, { object = tip, field = "ToolTip" })
+        local card = tip
+        if target.itemCard then
+            -- CompareTooltipTemplate can put the equipped item before the hovered item.
+            -- Keep the path from the real tooltip so links in the item card still resolve.
+            local item, itemPath, comparison = hoveredItem(tip, path)
+            if item then card, path = item, itemPath
+            elseif comparison then return nil, "pending" end
+        end
         -- Prefer the rendered card, preserving its inline references. Static
         -- string content remains readable before a popup is materialized.
-        local page = S.capture(tip, target.label, path)
+        local page = S.capture(card, target.label, path)
         if page then return page end
+        if card ~= tip then return nil, "pending" end
         page = pages.page(target.label, { { text = authored(read(tip, "Content")) } })
         if page then return page end
         -- The game hides an open card it has nothing for, by its own binding: the level-up's
@@ -198,9 +225,9 @@ function M.new(ui, pages)
         end
         if ui.openTooltip then return nil, "pending" end
     end
-    function S.control(root, title)
+    function S.control(root, title, itemCard)
         return S.follow(root, { id = tostring(root), path = {}, label = anchor(root, {}, 0),
-            tag = read(root, "TagTooltip"), tagType = read(root, "TagType") })
+            tag = read(root, "TagTooltip"), tagType = read(root, "TagType"), itemCard = itemCard })
     end
     function S.close(root, target, tipId)
         local object = resolve(root, target)

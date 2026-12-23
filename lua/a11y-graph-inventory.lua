@@ -185,13 +185,16 @@ local RESISTANCE_STATES = { Immune = { "SheetImmune", "immune" }, Resistant = { 
 local SHEET_STATE_WAIT = 3000 -- ms without a read of the panel after which it was closed
 
 function M.keyboard(widget, read)
-    return M.WIDGETS[widget.name] == true and read(widget.object, "Name") == M.NAME
+    local name = read(widget.object, "Name")
+    return (M.WIDGETS[widget.name] == true and name == M.NAME)
+        or (_G.CampGraph and _G.CampGraph.keyboard(widget, read))
 end
 
 function M.new(host)
     local read, text, walk, class = host.read, host.text, host.walk, host.class
     local S = {}
     local menuRequest -- { key, deadline }: the entry whose context menu Backspace asked for
+    local camp
     -- How many menus were opened, so a menu opened again is a new one, whoever closed the last:
     -- a menu Backspace asked for, found open; the world's one menu, each time it is seen open
     -- after the host saw it closed (S.worldMenuClosed). Counting the menus the layer left kept
@@ -314,27 +317,53 @@ function M.new(host)
         return snapshot, bindings
     end
 
-    local function list(object, name)
+    local function list(object, name, limit)
         local collection = object and read(object, name)
         local out = {}
         if not collection then return out end
         local ok, count = pcall(function() return #collection end)
-        if not ok or type(count) ~= "number" or count > 64 then return out end
+        if not ok or type(count) ~= "number" or count > (limit or 64) then return out end
         for i = 1, count do
             local value = collection[i]
             if value ~= nil then out[#out + 1] = value end
         end
-        return out
+        return out, true
     end
+
+    local function menuFor(widget, key, owner, title)
+        if not menuRequest or menuRequest.key ~= key then return end
+        local menu = owner and openMenu(owner)
+        if menu then
+            if not menuRequest.opened then menusOpened = menusOpened + 1 end
+            menuRequest.opened = true
+            return menuSnapshot(widget, menu, title, key)
+        end
+        if menuRequest.opened or now() > menuRequest.deadline then menuRequest = nil end
+    end
+
     -- A reaction's price in words (ls:VMInterrupt Costs, ls:VMActionResource each): the
     -- controller row draws each cost as an icon, its count when over one and a spell slot's
     -- level, so it was heard as "Cost:, 1 of 13" (issue #45, 2026-12-13).
+    -- A slot's Name can be the game's template for it ("Stufe [1] [2]", a warlock's slot, heard
+    -- 2026-12-23): the resource's own name then, from its definition by TypeId ("Zauberplatz").
+    local function resourceName(cost)
+        local name = text(read(cost, "Name"))
+        if not (name and name:find("%[%d+%]")) then return name end
+        local kind, found = tostring(read(cost, "TypeId") or ""):match("([%w_]+)$"), nil
+        pcall(function()
+            for _, id in ipairs(Ext.StaticData.GetAll("ActionResource")) do
+                local def = Ext.StaticData.Get(id, "ActionResource")
+                if def.Name == kind then found = Ext.Loca.GetTranslatedString(def.DisplayName.Handle.Handle); break end
+            end
+        end)
+        return found ~= "" and found or nil
+    end
     local function reactionCost(dc)
         if read(dc, "Costs") == nil then return nil end
         local parts, costs = {}, list(dc, "Costs")
         for _, cost in ipairs(costs) do
             if read(cost, "IsHidden") ~= true then
-                local name = text(read(cost, "Name"))
+                local name = resourceName(cost)
                 if name then
                     local count, level = tonumber(read(cost, "MaxValue")), tonumber(read(cost, "Level"))
                     if level and level > 0 then
@@ -1007,6 +1036,17 @@ function M.new(host)
     end
 
     function S.inspect(widget)
+        if _G.CampGraph and _G.CampGraph.keyboard(widget, read) then
+            if not camp then
+                camp = _G.CampGraph.new(host, {
+                    enum = enum, list = list, menuFor = menuFor,
+                    name = itemName, label = itemLabel, states = itemStates,
+                    details = detailsOnDemand, tooltipFinder = tooltipFinder,
+                    sectionLabels = function() return text(INVENTORY) or "Inventory", text(EMPTY) or "Empty" end,
+                })
+            end
+            return camp.inspect(widget)
+        end
         -- The world object's menu reaches here on the keyboard (the host follows it only on the
         -- pad): the game gives that menu no keys (heard 2026-12-04, Shift+I: said, and the
         -- arrows did nothing), so the graph drives it as it drives Backspace's menu.
@@ -1092,17 +1132,6 @@ function M.new(host)
 
         -- A context menu Backspace asked for owns the screen while it is open.
         local entriesByKey = {}
-        local function menuFor(key, ownerObject, title)
-            if not menuRequest or menuRequest.key ~= key then return nil end
-            local menu = openMenu(ownerObject)
-            if menu then
-                if not menuRequest.opened then menusOpened = menusOpened + 1 end
-                menuRequest.opened = true
-                return menuSnapshot(widget, menu, title, key)
-            end
-            if menuRequest.opened or now() > menuRequest.deadline then menuRequest = nil end
-        end
-
         local snapshot = { key = "Inventory", title = name, entries = {}, context = context,
             stopTitles = { equipment = text(EQUIPMENT), items = text(INVENTORY), actions = nil } }
         local bindings, used = {}, {}
@@ -1160,7 +1189,7 @@ function M.new(host)
                             return class(object):find("Button", 1, true) ~= nil
                         end)
                         local key = "available/" .. tostring(read(item, "EntityUUID") or i)
-                        local menu, menuBindings = menuFor(key, row.container, itemName(item))
+                        local menu, menuBindings = menuFor(widget, key, row.container, itemName(item))
                         if menu then return menu, menuBindings end
                         available.entries[#available.entries + 1] = { key = key, label = itemLabel(item),
                             stop = "available", role = "Button", speechRole = false, enabled = button ~= nil,
@@ -1215,7 +1244,7 @@ function M.new(host)
                     or host.format("InventorySlotItem", "%s: %s", slotName, text(EMPTY) or "Empty")
                 local key = "slot/" .. slotType
                 local menu, menuBindings
-                if item then menu, menuBindings = menuFor(key, row.button, itemName(item)) end
+                if item then menu, menuBindings = menuFor(widget, key, row.button, itemName(item)) end
                 if menu then return menu, menuBindings end
                 add({ key = key, label = label, stop = "equipment", reason = item and itemStates(item) or nil,
                     enabled = read(row.button, "IsEnabled") ~= false and read(row.slot, "IsEnabled") ~= false,
@@ -1230,7 +1259,7 @@ function M.new(host)
                 if item then
                     items = items + 1
                     local key = "item/" .. tostring(read(item, "EntityUUID") or read(row.slot, "Index") or i)
-                    local menu, menuBindings = menuFor(key, row.container, itemName(item))
+                    local menu, menuBindings = menuFor(widget, key, row.container, itemName(item))
                     if menu then return menu, menuBindings end
                     key = add({ key = key, label = itemLabel(item), stop = "items", reason = itemStates(item),
                         activate = true, secondary = true },
@@ -1489,6 +1518,11 @@ function M.new(host)
     -- ContextMenuOpening on the row's cell and opens the menu Noesis names, if the game did not.
     function S.perform(binding, action, previous, key)
         local api = host.api()
+        if binding.activateControl then
+            if action == "focus" then return true end
+            return action == "activate" and binding.activateControl()
+        end
+        if binding.menuOnEnter and action == "activate" then action = "secondary" end
         if binding.menuClose then
             if action == "focus" then return true end
             return api.SetControlValue(binding.menuClose, "IsOpen", false)
@@ -1514,6 +1548,9 @@ function M.new(host)
         end
         if action == "secondary" then
             local source = binding.container or binding.control
+            if not source and binding.menuOnEnter and binding.list and binding.model then
+                api.ScrollItemIntoView(binding.list, binding.model)
+            end
             if not source or not api.OpenContextMenu then return false end
             -- The cell under the pointer: the deepest element with a ContextMenu, else the row.
             local cell = find(source, function(object) return read(object, "ContextMenu") ~= nil end, 600) or source

@@ -147,6 +147,67 @@ local MOVEMENT_EVERY,MOVED=1,0.05
 local FILM_AFTER=1.5
 -- A move this recent, or a server walk sent this recently, is a walk still under way (h.act).
 local WALK_RECENT,WALK_SENT=0.5,1.5
+-- Where a lift stands, said on its levers (2026-12-18). A sighted player sees the platform
+-- and where it is; the levers all look alike and carry no state of their own: the nautiloid's
+-- three "Neuralapparat" have no CurrentState, and each lift keeps its position in its own
+-- story database under its own names. So the platform is read where it is: a moving platform
+-- is a level instance (ls::LevelInstanceState, MovingPlatform) with its transform. Which
+-- lever belongs to which platform only the story says, from the files named here. The table is
+-- kept by hand (docs/world-navigation.md says how to check it against the story).
+-- The levers look alike, and three in one list could not be told apart (heard 2026-12-18:
+-- two said "platform here", the third, out of sight, nothing). Each therefore says its own
+-- place as well, which a sighted player sees and which never changes: the lower end, the
+-- upper end, or on the platform. The story names them so ("DownLever", "UpLever", the
+-- platform's own "S_PLT_" lever), and the nautiloid's heights agree (17.0, 22.8 and riding).
+-- The place stays when the lever is out of sight; the platform's state does not. A lever on
+-- the platform says no state: the platform is always where it is.
+M.LIFT_LEVERS={
+    -- TUT_Misc.txt DB_TUT_Misc_Elevator: the down lever, the up lever, the switch on it.
+    ["8db8f360-c12a-464f-bb4c-0361160663a8"]={"fda62ae9-c8c3-4ae9-ae87-3c0c5e18b42f","low"},
+    ["41dedacc-3e20-4dcb-abb9-52829e2fb89e"]={"fda62ae9-c8c3-4ae9-ae87-3c0c5e18b42f","high"},
+    ["03c4a72e-5129-8a69-3ae7-85e5f549079b"]={"fda62ae9-c8c3-4ae9-ae87-3c0c5e18b42f","on"},
+    -- Act1_DEN_Misc.txt DB_DEN_General_ElevatorLevers, platform S_DEN_ElevatorPLT.
+    ["66e3c440-2f6b-8cd3-4860-e24e0548298d"]={"dbd2352b-90fc-4d73-9aab-445a58840ee0","on"},
+    ["368d2417-96f6-4cd2-a173-66c02a772f71"]={"dbd2352b-90fc-4d73-9aab-445a58840ee0","high"},
+    ["13ea5ac4-e2a2-469e-a86c-3bc4eb6e47ff"]={"dbd2352b-90fc-4d73-9aab-445a58840ee0","low"},
+    -- Act1b_CRE_Exterior.txt DB_CRE_Dungeon_Elevator: the creche's rail lift.
+    ["6a5065f7-72d0-48a3-9871-4659d7243cf9"]={"70bb740a-76eb-4255-b607-e2dcad69dbeb","low"},
+    ["c4d746c1-22e4-4dfd-9be9-33e40428850a"]={"70bb740a-76eb-4255-b607-e2dcad69dbeb","high"},
+    ["893fcb67-a68d-4471-8dd5-28e66f907ae3"]={"70bb740a-76eb-4255-b607-e2dcad69dbeb","on"},
+    -- Act2_COL_General.txt DB_COL_Elevator_Controllers: 0 down, 1 up, -1 on the lift.
+    ["3caa8daf-2cf4-4f16-9f35-7398063cd7b6"]={"ed92ff43-774c-4bf9-a961-4d7aada54fcf","low"},
+    ["9d984a5b-a8b5-47e0-b4a0-f7b559f6d401"]={"ed92ff43-774c-4bf9-a961-4d7aada54fcf","high"},
+    ["38c76a3f-beaf-417b-be7e-62773c705c8f"]={"ed92ff43-774c-4bf9-a961-4d7aada54fcf","on"},
+    -- Act2_SHA_Trials_Generics.txt: the trials' lift, its bottom and top levers, and the top
+    -- one while it still lacks its handle (BrokenLever, swapped for TopLever once mended).
+    ["21a0c76f-31ca-43df-88ac-758fd197ae09"]={"465b0bce-a6d1-4811-b182-7b46849697cb","low"},
+    ["0dc881a5-dcb6-4323-af2f-1e3030b06adb"]={"465b0bce-a6d1-4811-b182-7b46849697cb","high"},
+    ["56ba35fc-bd73-4dd8-845b-4c9449f306f5"]={"465b0bce-a6d1-4811-b182-7b46849697cb","high"},
+    -- Act2_TWN_Distillery.txt DB_TWN_Distillery_ElevatorLevers.
+    ["dd32d3f7-b73d-4ead-a743-8379370ca4d2"]={"2aafca43-ecd3-4e23-a15e-d53d138b9219","low"},
+    ["340d6fd3-a0e4-4e9d-876d-50a1312822c8"]={"2aafca43-ecd3-4e23-a15e-d53d138b9219","high"},
+    ["5c4ca812-8a43-8c16-2be1-733ba7bfd233"]={"2aafca43-ecd3-4e23-a15e-d53d138b9219","on"},
+    -- Act3b_LOW_SteelWatchFoundry_GroundLevel.txt DB_LOW_SteelWatchFoundry_SmallElevator:
+    -- the cargo lift, outside lever "Down", inside lever "Up", and the one on the cart.
+    ["f6f8ebcc-6249-4278-8874-e5bc2de105e6"]={"a1294b2d-94fa-4cea-96dc-a6eeb5a4aed6","low"},
+    ["422413f8-37c0-40c5-b1fb-1e86f5c003ea"]={"a1294b2d-94fa-4cea-96dc-a6eeb5a4aed6","high"},
+    ["507b9737-25af-4600-aabb-8fc4fb3103af"]={"a1294b2d-94fa-4cea-96dc-a6eeb5a4aed6","on"},
+    -- Act3b_LOW_BaldursMouthGazette.txt DB_LOW_BaldursMouth_LiftSwitches: the walkway that
+    -- is raised and lowered; the story names no place for its two switches.
+    ["79df1477-7d8a-419d-9373-a68e5b8f52af"]={"a8dd4fa4-ffc9-4591-89fd-d55e0cd6f736"},
+    ["60f43418-c620-4d1f-96e2-0a54cf346ac3"]={"a8dd4fa4-ffc9-4591-89fd-d55e0cd6f736"},
+    -- Act3b_LOW_SewerBoosters.txt DB_LOW_Sewer_Raft_Stations: the raft's three call levers,
+    -- one at each station; it sails level, so here, across or moving.
+    ["47f3610a-3938-4782-af54-e9ca6d4a1198"]={"7003d87e-efb9-448c-b55b-c8b2ff03e914"},
+    ["11627578-da96-467f-9843-421f83578731"]={"7003d87e-efb9-448c-b55b-c8b2ff03e914"},
+    ["eeee465b-cdc2-4d5e-a8c2-745bddd7d308"]={"7003d87e-efb9-448c-b55b-c8b2ff03e914"},
+    -- Act1_UND_KethericCity_Environment.txt DB_UND_KethericStates_Hazards_PlatformLevers:
+    -- the hanging platforms swing between two sides; the story names no place for a lever.
+    ["bb7ced9c-bf81-48e3-9719-3bfde9b5aea3"]={"190c8ef7-a30c-487b-bd40-1355f7f6a947"},
+    ["7ac7ab85-1c8d-4503-91d4-94d8522487d7"]={"190c8ef7-a30c-487b-bd40-1355f7f6a947"},
+    ["01cbbb30-bd50-4ec3-80a7-a53250e8341d"]={"428c401b-1763-4d2c-bb0d-e1403c4d0464"},
+    ["13766b7c-8731-4f82-9d70-4c2c689b1775"]={"428c401b-1763-4d2c-bb0d-e1403c4d0464"},
+}
 function M.new()
     local api=Ext.Navigation
     local h={visible={},known={},sightAt=-math.huge,requestedAt=-math.huge,sequence=0,
@@ -322,28 +383,79 @@ function M.new()
     local PEOPLE_FRESH=2
     function h.addMinimapPeople(snapshot)
         local cache=h.questCache
+        h.traders=nil
         if not cache or cache.scene~=h.scene or type(cache.people)~="table" or h.time()-cache.at>PEOPLE_FRESH then return end
-        -- A trader's marker shows at any distance: it counts within the sight range, this
-        -- answer's or the last one known. With neither it is left out, and that is said once.
-        local range=tonumber(snapshot.sightRange) or h.sightRange
-        local me=h.actor and h.actor.position
-        local noRange=0
+        -- A trader's marker shows at any distance: esv::trade::TraderMapTrackingSystem (update
+        -- 0x1430f4d50 in bg3_dx11.exe) gives a present trader a marker once a party member's
+        -- viewshed holds them, and takes it away only on death, invisibility, hostility to all
+        -- players, the end of trading or the level's unload, never for distance. The world's
+        -- lists keep the scan's range for a trader as for anyone (h.scan), no longer the sight
+        -- range (2026-12-20: the goblin camp's trader stood 19 to 25 m off for five minutes of
+        -- searching, his mark on the minimap all along), and not past it either (a trader 300 m
+        -- off among the neutrals nearby was wrong, the player found). h.traders keeps the mark's
+        -- name, for one the client holds without its own.
+        local traders={}
         for _,person in ipairs(cache.people) do
-            if snapshot.entities[person.id]==nil then
-                local keep=true
-                if person.trader then
-                    local entity=soft(function() return Ext.Entity.Get(person.id) end)
-                    local p=entity and soft(function() return _G.Nav.positionOf(entity) end)
-                    if range==nil then noRange=noRange+1 end
-                    keep=p~=nil and me~=nil and range~=nil and distance(me,p)<=range
-                end
-                if keep then snapshot.entities[person.id]=person.kind end
-            end
+            -- The mark's name stands in for the trader's own: the client holds a far trader
+            -- without one (2026-12-20: all four traders, 190 to 340 m off, were said as "Neutral").
+            if person.trader then traders[person.id]=person.name or true end
+            if snapshot.entities[person.id]==nil then snapshot.entities[person.id]=person.kind end
         end
-        if noRange~=(h.tradersWithoutRange or 0) then
-            h.tradersWithoutRange=noRange
-            if noRange>0 then h.diagnostic("minimap-traders-without-range",{count=noRange}) end
+        h.traders=traders
+    end
+    -- Which side a character is on, by the server's relation (Osi.IsEnemy): the last answer's for
+    -- those the party sees; anyone else is asked about with the next request, each time their side
+    -- is wanted, so what was answered before stands only until the next answer. nil until the
+    -- first one.
+    local SIDES={enemies=true,allies=true,neutrals=true}
+    h.sides={}
+    local sideAsk={}
+    function h.side(id)
+        local seen=h.visible[id]
+        if SIDES[seen] then return seen end
+        if type(id)=="string" and id~="" then sideAsk[id]=true end
+        return h.sides[id]
+    end
+    function h.takeSideAsk()
+        local ids={}
+        for id in pairs(sideAsk) do ids[#ids+1]=id end
+        sideAsk={}
+        return #ids>0 and ids or nil
+    end
+    -- Whether taking a thing, and using it (opening a container), is a crime, as the game itself
+    -- decides it on the client (Ext.Navigation.IllegalInteraction, the checks behind the red name
+    -- of its world tooltip and search list, and behind its context menu). Take is illegal on
+    -- everything someone owns, and Use only where taking is (a bench stays free to sit on), so
+    -- PickUp, from the item's own template, says which is meant: taking what can be picked up,
+    -- using (opening) what cannot. Asked of items only, as the game asks; an answer the
+    -- extender cannot give is logged once per reason ("illegal-interaction-unread") and says
+    -- nothing.
+    h.illegalUnread={}
+    function h.illegal(entity)
+        local ask=Ext.Navigation and Ext.Navigation.IllegalInteraction
+        if not ask or not entity then return nil end
+        local ok,answer,why=pcall(ask,entity)
+        if ok and type(answer)=="table" then return answer end
+        why=ok and tostring(why) or tostring(answer)
+        if why~="not an item" and not h.illegalUnread[why] then
+            h.illegalUnread[why]=true
+            h.diagnostic("illegal-interaction-unread",{why=why})
         end
+        return nil
+    end
+    -- Steal: someone's, and a thing that can be taken. Forbidden: someone's, cannot be taken,
+    -- and a crime to open or use (a chest); a bed or bench someone owns is neither.
+    function h.crime(entity)
+        local answer=h.illegal(entity)
+        if not answer or not answer.Take then return nil end
+        if answer.PickUp then return "steal" end
+        if answer.Use then return "forbidden" end
+        return nil
+    end
+    -- The loot window asks by item id: taking it from there is stealing.
+    function h.stealing(id)
+        local entity=id and soft(function() return Ext.Entity.Get(id) end)
+        return entity~=nil and h.crime(entity)=="steal"
     end
     function h.accept(snapshot)
         if type(snapshot)=="table" and snapshot.hotkeyResult then
@@ -390,6 +502,13 @@ function M.new()
         if type(snapshot.entities)~="table" or type(snapshot.tiles)~="table" then return false end
         local request=h.pending[snapshot.sequence]
         if not request or request.scene~=h.scene or h.time()-request.at>1.2 then return false end
+        -- The room's flag is the client's alone, so the server's people are asked here once more.
+        if _G.Shown then
+            for id,kind in pairs(snapshot.entities) do
+                if (kind=="enemies" or kind=="neutrals" or kind=="allies")
+                    and _G.Shown.hidden(soft(function() return Ext.Entity.Get(id) end)) then snapshot.entities[id]=nil end
+            end
+        end
         h.visible=snapshot.entities; h.lastSequence=snapshot.sequence; h.sightAt=h.time()
         local cut=type(snapshot.cut)=="table" and snapshot.cut or nil
         if (cut~=nil)~=(h.sightCut~=nil) then h.sightCut=cut; h.diagnostic("sight-list-cut",{cut=cut}) end
@@ -402,6 +521,7 @@ function M.new()
             for _,key in ipairs(snapshot.questSteps) do if type(key)=="string" then set[key]=true end end
             h.questSteps=set
         end
+        for sided,side in pairs(type(snapshot.sides)=="table" and snapshot.sides or {}) do h.sides[sided]=side end
         if type(snapshot.regions)=="table" then
             h.regions=h.regions or {}
             for id,level in pairs(snapshot.regions) do
@@ -609,6 +729,16 @@ function M.new()
     end
     -- The game's own name for an entity, for one the scanner does not hold.
     function h.entityName(entity) return entity and _G.Nav.nameOf(entity) or nil end
+    function h.creatureRace(entity)
+        -- The race component can describe the original form during a disguise or a shape change.
+        local disguised=soft(function() return entity.IdentityState.Disguised end)
+        if disguised or (disguised==nil and component(entity,"OriginalIdentity"))
+            or soft(function() return entity.ShapeshiftState.Template end)
+            or soft(function() return entity.ShapeshiftReplicatedChanges.VisualChanged end) then return nil end
+        local race=soft(function() return entity.Race.Race end)
+        if not race then return nil end
+        return translated(soft(function() return Ext.StaticData.Get(tostring(race),"Race").DisplayName end))
+    end
     -- The last d-pad press, counted by the graph host for every reader that follows the game.
     function h.padNavPress()
         local graph=_G.GraphHost
@@ -731,7 +861,7 @@ function M.new()
         local scene=level.."/"..id
         if h.scene~=scene then
             local sameLevel=(h.level or h.scene and h.scene:match("^(.*)/[^/]*$"))==level
-            h.scene=scene; h.level=level; h.visible={}; h.states={}; h.known={}; h.knownCount=0; h.sightAt=-math.huge
+            h.scene=scene; h.level=level; h.visible={}; h.sides={}; h.states={}; h.known={}; h.knownCount=0; h.sightAt=-math.huge
             if not sameLevel then
                 h.playtest("level",{level=level})
                 if h.noteLevel then h.noteLevel(level) end
@@ -830,7 +960,7 @@ function M.new()
             local regions=due and h.regionAsk and #h.regionAsk>0 and h.regionAsk or nil
             if story or quests or regions then h.storyRequestedAt=now end
             Ext.Net.PostMessageToServer(M.channel,Ext.Json.Stringify({actor=id,sequence=h.sequence,story=story or nil,
-                quests=quests,regions=regions}))
+                quests=quests,regions=regions,sides=h.takeSideAsk()}))
         end
         if now-h.sightAt>1.2 then h.visible={} end
         part("sight request")
@@ -1007,6 +1137,28 @@ function M.new()
         end
         return nil
     end
+    -- What the game multiplies a character's movement by: the product of all its
+    -- ActionResourceConsumeMultiplier boosts on Movement (difficult terrain 2, light encumbrance
+    -- 1.5), as the game's own function does it (0x141100760, read 2026-12-23). A web gives the
+    -- boost through its status, so who is immune to it has none. The game's move preview ends a
+    -- way at the movement left divided by this (3.73 m of 7.45 for a character in a web).
+    local movementId
+    function h.movementFactor(entity)
+        local factor=1
+        soft(function()
+            for _,entry in ipairs(entity.BoostsContainer.Boosts) do
+                if tostring(entry.Type)=="ActionResourceConsumeMultiplier" then
+                    for _,boost in ipairs(entry.Boosts) do
+                        local b=boost.ActionResourceConsumeMultiplierBoost
+                        local id=tostring(b.ResourceUUID)
+                        if not movementId and Ext.StaticData.Get(id,"ActionResource").Name=="Movement" then movementId=id end
+                        if id==movementId and b.Level==0 then factor=factor*b.Multiplier end
+                    end
+                end
+            end
+        end)
+        return factor
+    end
     -- near: reach a point that is not itself walkable ground (a quest marker above a pod)
     -- within this many metres, in full 3D. horizon: the search's SearchHorizon when not the
     -- game's default 32000 (see h.reach).
@@ -1100,9 +1252,18 @@ function M.new()
                 if not crossings[i-1] then cost=cost+distance(last,p) end
                 last=p
             end
-            -- Keep geometric distance separate from authoritative movement cost;
-            -- the game controller owns difficult-terrain, jump and action costs.
-            return {reached=reached==true,cost=cost,nodes=nodes,destination=endpoint,straight=#all<=2 and reached==true,
+            -- In a fight the way costs what the game counts: its own distance on the nodes, which
+            -- leaves a climb up a ladder out (the phase spider's ledge: 6.8 m, 16.2 through the
+            -- air, "Too far" with 9 m left, 2026-12-23), times the character's factor. marks is
+            -- the cost up to each node; length the way without the factor.
+            local marks,length
+            if fighting and #all>0 and tonumber(path.Nodes[#all].Distance) then
+                local factor=h.movementFactor(entity)
+                marks={}
+                for i=1,cut do marks[i]=path.Nodes[i].Distance*factor end
+                length=path.Nodes[#all].Distance; cost=length*factor
+            end
+            return {reached=reached==true,cost=cost,length=length,marks=marks,nodes=nodes,destination=endpoint,straight=#all<=2 and reached==true,
                 ladders=ladders,passages=#passages>0 and passages or nil,errorCause=tonumber(tostring(path.ErrorCause))}
         end)
         Ext.Level.ReleasePath(path)
@@ -1329,8 +1490,46 @@ function M.new()
     -- checked with the game's route from it, the takeoff with its route from the character. The
     -- reach is the game's Jump (Projectile_Jump: TargetRadius 4.5 m, more with Strength; its
     -- preview decides at the edge), its ceiling TargetCeiling. Kept as routes are.
-    local JUMP_BLOCK={WalkBlock=true,SlopeBlock=true,WalkBlockItem=true}
+    -- h.jumpReach is the gap test's reach and ceiling, for the walk and for the radar.
     local jumpStats
+    function h.jumpReach()
+        if jumpStats==nil then
+            local stat=soft(function() return Ext.Stats.Get("Projectile_Jump") end)
+            local radius=tonumber(stat and soft(function() return stat.TargetRadius end)) or 4.5
+            jumpStats={gapMax=math.max(4,math.min(8,math.floor(radius+1.5))),
+                up=tonumber(stat and soft(function() return stat.TargetCeiling end)) or 0.8}
+        end
+        return jumpStats
+    end
+    -- Something solid between takeoff and landing, by the game's physics ray with the mask the
+    -- wall trace uses: for the walk's jumps and the radar's breath alike. The ray runs level,
+    -- 1.5 m above the higher of the two (chest high; the jump's arc runs higher still): one
+    -- sloping down to a landing lower than the takeoff met the takeoff ledge's own face (review
+    -- of 2026-12-18). Every hit counts, see-through ones too: the physics groups say what a
+    -- look or a shot passes (CanSeeThrough, CanShootThrough; the sight ray and the combat
+    -- host's clearLine skip those), and none says what a jumping body passes; a window stops
+    -- one. A physics query that fails is no wall, and is said once in the diagnostics, since it
+    -- would bring back every jump behind a rock face.
+    function h.jumpWalled(a,b)
+        local J=_G.WorldJumps
+        if not J then return false end
+        local y=math.max(a[2],b[2])+1.5
+        local from={a[1],y,a[3]}
+        local hits=soft(function()
+            local all=Ext.Level.RaycastAll(from,{b[1],y,b[3]},5,0xC10,0,0)
+            local out={}
+            for i=1,#all.Positions do
+                local p,n=all.Positions[i],all.Normals[i]
+                out[i]={position={p[1],p[2],p[3]},normal={n[1],n[2],n[3]}}
+            end
+            return out
+        end)
+        if hits==nil and not h.jumpRayFailed then
+            h.jumpRayFailed=true
+            h.diagnostic("jump-wall-ray-failed",{from=from,to={b[1],y,b[3]}})
+        end
+        return J.wallAcross(hits,from)~=nil
+    end
     function h.jumpToward(from,goal,entity,near)
         local J=_G.WorldJumps
         if not J or not from or not goal then return nil end
@@ -1341,11 +1540,7 @@ function M.new()
         if kept and now<kept.due and distance(kept.from,from)<=ROUTE_MOVE and not (h.routesFreshUntil and now<h.routesFreshUntil) then
             return kept.jump or nil
         end
-        if jumpStats==nil then
-            local stat=soft(function() return Ext.Stats.Get("Projectile_Jump") end)
-            jumpStats={radius=tonumber(stat and soft(function() return stat.TargetRadius end)) or 4.5,
-                ceiling=tonumber(stat and soft(function() return stat.TargetCeiling end)) or 0.8}
-        end
+        local reach=h.jumpReach()
         local heights,flags={},{}
         local grid={}
         function grid.heights(x,z)
@@ -1362,12 +1557,13 @@ function M.new()
                 end)
                 local blocked=false
                 for _,f in ipairs(info and soft(function() return info.Flags end) or {}) do
-                    if JUMP_BLOCK[tostring(f)] then blocked=true; break end
+                    if J.BLOCK[tostring(f)] then blocked=true; break end
                 end
                 flags[k]=blocked
             end
             return flags[k]
         end
+        grid.wall=h.jumpWalled
         local began=now
         local nav={}
         function nav.exhausted() return h.time()-began>0.6 end
@@ -1377,9 +1573,9 @@ function M.new()
             return r
         end
         function nav.to(point) return h.path(from,point,entity,nil,1) end
-        local jump,candidates,tried=J.find(grid,nav,from,goal,
-            {gapMax=math.max(4,math.min(8,math.floor(jumpStats.radius+1.5))),up=jumpStats.ceiling})
+        local jump,candidates,tried,walled=J.find(grid,nav,from,goal,{gapMax=reach.gapMax,up=reach.up})
         h.diagnostic("route-jump",{to=copy(goal),candidates=candidates,tried=tried or (jump and jump.tried),
+            walled=walled or (jump and jump.walled),
             gap=jump and jump.gap,takeoff=jump and jump.takeoff,landing=jump and jump.landing,ms=(h.time()-began)*1000})
         h.jumpRoutes[key]={jump=jump or false,from=copy(from),due=now+ROUTE_FOR}
         return jump
@@ -1504,7 +1700,7 @@ function M.new()
                 now={name=fresh.name,kind=fresh.kind,contents=fresh.contents,downed=fresh.downed}})
         end
         for _,key in ipairs({"name","kind","contents","health","downed","open","closed","locked","clutter","position","breakable",
-            "lit","glow","effect","effects","switch","facing","statuses","concentration"}) do
+            "lit","glow","effect","effects","switch","facing","steal","forbidden","lift","liftEnd","statuses","concentration"}) do
             item[key]=fresh[key]
         end
         return item
@@ -1538,7 +1734,7 @@ function M.new()
         return text(soft(function() return s.StatusPropertyFlags end)):find("DisablePortraitIndicator",1,true)~=nil
     end
     local statusLooks={}
-    local function statusLook(status,object)
+    local function statusLook(status,object,entity)
         local look=statusLooks[status]
         if look~=nil then return look end
         look=false
@@ -1549,7 +1745,14 @@ function M.new()
             local groups=s and text(soft(function() return s.StatusGroups end)) or ""
             if type(effect)=="string" and effect~="" and not groups:find("SG_Surface",1,true) then
                 local name=not offPortrait(s) and statName(s) or nil
-                look={glow=groups:find("SG_Light",1,true)~=nil,name=name}
+                -- A light the game does not put in its light group: the stalk bulbs of the
+                -- nautiloid glow through "Lightsource_Quest_CMB_StalkBulb", a plain EFFECT status
+                -- with no group and no name, and were said as "with a visible effect" (heard
+                -- 2026-12-18). The stats hold nothing else about it (the light is inside the
+                -- effect resource), so the status's own id is taken at its word: Larian's
+                -- "Lightsource" at its start. What the entity itself carries is logged below, to
+                -- find a fact better than a name.
+                look={glow=groups:find("SG_Light",1,true)~=nil or status:lower():find("^lightsource")~=nil,name=name}
                 -- Most of them have only the game's placeholder for a name, "%%% EMPTY", said in
                 -- German as "LEER": no name. It is told by the placeholder's own text in the
                 -- player's language (one of its handles), never by our own words for it.
@@ -1560,11 +1763,103 @@ function M.new()
         statusLooks[status]=look
         -- Each status once, with the first object it was seen on: the test shows whether one
         -- of them sits on every object and would only be noise.
-        h.diagnostic("object-status-look",{status=status,object=object,look=look})
+        local carried
+        if look and entity then
+            carried={}
+            soft(function()
+                for _,component in ipairs(entity:GetAllComponentNames(false)) do
+                    component=tostring(component)
+                    if component:find("Light",1,true) or component:find("Effect",1,true) or component:find("Visual",1,true) then
+                        carried[#carried+1]=component
+                    end
+                end
+            end)
+        end
+        h.diagnostic("object-status-look",{status=status,object=object,look=look,carried=carried})
         return look
     end
+    -- Where a lift stands, said on its levers (M.LIFT_LEVERS, above M.new).
+    local LIFT_LEVERS=M.LIFT_LEVERS
+    -- The platform found for each lift, per scene: a save loaded on the same level, or a
+    -- character switch, asks again. A platform not found yet (its level instance still loading)
+    -- is asked again after LIFT_RETRY seconds; one whose entity is gone, at once.
+    -- Each platform is sampled at most once per LIFT_SAMPLE seconds and the sample serves every
+    -- lever of it: the scan reads all the levers in view in one go, and a second lever compared
+    -- with the first one's reading of the same moment never heard it move.
+    local LIFT_RETRY,LIFT_SAMPLE,LIFT_MOVED=5,0.25,0.05
+    local lifts={scene=nil,byId={},sample={},said={}}
+    local function platformOf(platform,now)
+        if lifts.scene~=h.scene then lifts.scene,lifts.byId,lifts.sample=h.scene,{},{} end
+        local known=lifts.byId[platform]
+        if known and known.entity and soft(function() return known.entity:IsAlive() end)==false then known=nil end
+        if known==nil or (not known.entity and now-known.at>=LIFT_RETRY) then
+            local found
+            local seen={}
+            for _,e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("LevelInstanceState") end) or {}) do
+                local st=soft(function() return e.LevelInstanceState end)
+                if st and soft(function() return st.MovingPlatform end) then
+                    local ids=tostring(soft(function() return st.LevelInstanceID end) or "").." "
+                        ..tostring(soft(function() return st.MergedLevelTemplateUUID end) or "")
+                    seen[#seen+1]=ids
+                    if ids:lower():find(platform,1,true) then found=e end
+                end
+            end
+            -- Once per scene and platform, and again when one not found turns up: what the
+            -- moving platforms are called, to see a mismatch of names at once.
+            if not (known and not known.entity and not found) then
+                h.diagnostic("lift-platform",{platform=platform,found=found~=nil,moving=seen})
+            end
+            known={entity=found,at=now}
+            lifts.byId[platform]=known
+        end
+        local found=known.entity
+        if not found then return nil end
+        local st=soft(function() return found.LevelInstanceState end)
+        local at=vec(soft(function() return found.Transform.Transform.Translate end))
+            or vec(soft(function() return st.Transform.Translate end))
+        local lo,hi=vec(soft(function() return st.WorldBound.Min end)),vec(soft(function() return st.WorldBound.Max end))
+        if not at then return nil end
+        local center=lo and hi and {(lo[1]+hi[1])/2,at[2],(lo[3]+hi[3])/2} or at
+        local reach=lo and hi and math.max(hi[1]-lo[1],hi[3]-lo[3])/2 or 3
+        return at,center,reach
+    end
+    -- Where the platform is now and whether it moves: a change of place on any axis since the
+    -- sample before (within two seconds), since a raft or a hanging platform moves level.
+    local function platformSample(platform)
+        local now=h.time()
+        local last=lifts.sample[platform]
+        if last and now-last.at<LIFT_SAMPLE then return last end
+        local at,center,reach=platformOf(platform,now)
+        if not at then lifts.sample[platform]=nil; return nil end
+        local moved=last and now-last.at<2 and math.sqrt((at[1]-last.position[1])^2+(at[2]-last.position[2])^2
+            +(at[3]-last.position[3])^2)>LIFT_MOVED
+        local sample={at=now,position=at,center=center,reach=reach,moving=moved==true}
+        lifts.sample[platform]=sample
+        return sample
+    end
+    -- The platform's place from the lever: here, above, below, across, or moving.
+    local function liftState(id,position)
+        local lever=id and LIFT_LEVERS[id]
+        local platform=lever and lever[1]
+        if not platform or lever[2]=="on" or type(position)~="table" then return nil end
+        local sample=platformSample(platform)
+        if not sample then return nil end
+        local at,center,reach=sample.position,sample.center,sample.reach
+        local dy=at[2]-(position[2] or 0)
+        local state
+        if sample.moving then state="moving"
+        elseif dy>2.5 then state="above"
+        elseif dy<-2.5 then state="below"
+        elseif math.sqrt((center[1]-position[1])^2+(center[3]-position[3])^2)>reach+6 then state="across"
+        else state="here" end
+        if lifts.said[id]~=state then
+            lifts.said[id]=state
+            h.diagnostic("lift-state",{lever=id,state=state,platform=at,center=center,reach=reach,lever_at=position})
+        end
+        return state
+    end
     h.facingLogged={}
-    local function looks(entity,id,name,kind,state)
+    local function looks(entity,id,name,kind,state,position)
         local out={}
         local statuses=soft(function() return entity.StatusContainer.Statuses end)
         if statuses then
@@ -1572,7 +1867,7 @@ function M.new()
             soft(function()
                 for _,status in pairs(statuses) do
                     status=tostring(status)
-                    local look=not seen[status] and statusLook(status,name)
+                    local look=not seen[status] and statusLook(status,name,entity)
                     seen[status]=true
                     if look and look.lit then out.lit=true
                     elseif look and look.name then out.effects=out.effects or {}; out.effects[#out.effects+1]=look.name
@@ -1581,6 +1876,10 @@ function M.new()
                 end
             end)
         end
+        -- Someone else's: the game's own answer, Steal when taking it is a crime, forbidden when
+        -- only opening or using it is (h.illegal).
+        local crime=h.crime(entity)
+        if crime=="steal" then out.steal=true elseif crime=="forbidden" then out.forbidden=true end
         if type(state)=="table" then
             out.switch=state.switch
             -- Facing only for an object the story has turned or moved (the server's
@@ -1598,6 +1897,8 @@ function M.new()
                 end
             end
         end
+        out.lift=liftState(id,position)
+        out.liftEnd=id and LIFT_LEVERS[id] and LIFT_LEVERS[id][2] or nil
         return out
     end
     -- A creature's effects as the target panel shows them when it is hovered (TargetInfo.xaml:
@@ -1677,7 +1978,8 @@ function M.new()
             elseif components["ecl::Item"] or components.ClientItem then kind="items"
             else return nil end
         end
-        local name=kept.name or h.translate("World" .. kind, kind)
+        local mark=h.traders and h.traders[id]
+        local name=kept.name or (type(mark)=="string" and mark) or h.translate("World" .. kind, kind)
         -- Furniture and tableware have their own subcategories (a11y-world, hideFurnishings).
         if (kind=="objects" or kind=="items") and kept.clutter==nil then kept.clutter=M.clutter(entity) or false end
         local clutter=(kind=="objects" or kind=="items") and kept.clutter or nil
@@ -1720,10 +2022,10 @@ function M.new()
                 contents="unsearched"
             end
         end
-        local look=not character and looks(entity,id,name,kind,state) or {}
+        local look=not character and looks(entity,id,name,kind,state,position) or {}
         local creature=character and kind~="corpses" and creatureLooks(entity) or {}
         return {id=id,entity=entity,position=position,name=name,kind=kind,visible=true,
-            lit=look.lit,glow=look.glow,effect=look.effect,effects=look.effects,switch=look.switch,facing=look.facing,
+            lit=look.lit,glow=look.glow,effect=look.effect,effects=look.effects,switch=look.switch,facing=look.facing,steal=look.steal,forbidden=look.forbidden,lift=look.lift,liftEnd=look.liftEnd,
             statuses=creature.statuses,concentration=creature.concentration,
             open=type(state)=="table" and state.open or nil,
             closed=type(state)=="table" and state.open==false or nil,
@@ -1866,14 +2168,46 @@ function M.new()
                 if info and math.abs((soft(function() return info.MaxHeight end) or y)-y)<1 then
                     value={}
                     for _,flag in ipairs(soft(function() return info.Flags end) or {}) do value[tostring(flag)]=true end
-                    if hazardous[tostring(soft(function() return info.GroundSurface end))]
-                        or hazardous[tostring(soft(function() return info.CloudSurface end))] then value.Danger=true end
+                    -- DangerGround: the surface on the ground itself, which a jump clears; a cloud
+                    -- hangs in the jump's arc.
+                    if hazardous[tostring(soft(function() return info.GroundSurface end))] then value.Danger,value.DangerGround=true,true end
+                    if hazardous[tostring(soft(function() return info.CloudSurface end))] then value.Danger=true end
                 end
                 c={at=now,value=value}; s.flags[key]=c
             end
             return c.value
         end
         function grid.explored(x,z) return h.fogAt({x,0,z}) end
+        -- Ground across an edge, a fall or a hazard that the Jump reaches, through the walk's own
+        -- gap test (a11y-world-jumps) on these reads: the far side at most the climb height lower,
+        -- so the floor at the bottom of the drop is no landing; a landing in a hazard is none
+        -- either. Over a hazard, every metre between must be hazard ground or hole: a cloud
+        -- alone is not jumped over, since it hangs in the arc.
+        local J=_G.WorldJumps
+        if J then
+            local reach=h.jumpReach()
+            local o={gapMin=J.defaults.gapMin,gapMax=reach.gapMax,up=reach.up,drop=climb,hole=J.defaults.hole}
+            local jumpGrid={heights=grid.heights}
+            function jumpGrid.blocked(x,y,z)
+                local f=grid.flags(x,y,z)
+                if not f then return false end
+                if f.Danger then return true end
+                for name in pairs(J.BLOCK) do if f[name] then return true end end
+                return false
+            end
+            function jumpGrid.hazard(x,y,z)
+                local f=grid.flags(x,y,z)
+                return f~=nil and f.DangerGround==true
+            end
+            function grid.across(takeoff,dx,dz,kind)
+                local landing,gap,hole,over=J.landingAcross(jumpGrid,takeoff,dx,dz,o)
+                -- A landing behind a rock face is no jump (the walk's rule, h.jumpWalled): asked
+                -- last, since it costs a physics ray.
+                if landing and (kind=="hazard" and over or kind~="hazard" and hole) and not h.jumpWalled(takeoff,landing) then
+                    return landing,gap
+                end
+            end
+        end
         local began=now
         local nav={routes=0}
         function nav.exhausted() return h.time()-began>0.012 end
@@ -1902,10 +2236,13 @@ function M.new()
         if #events>0 or reset then
             local parts={}
             if reset then parts[1]=string.format("start over (%s %.1f)",reset.why,reset.by) end
+            -- A jump over it is named with its gap and landing, so a walk's log says where the
+            -- breath sounded.
             for _,e in ipairs(events) do
-                local r=e.reading
-                parts[#parts+1]=string.format("%s %s%s%s",e.dir or "?",e.kind,e.why and " ("..e.why..")" or e.unexplored and " (unexplored)" or "",
-                    r and string.format(" %.1f m%s",r.reach,r.stop and " "..r.stop or "") or "")
+                local r,j=e.reading,e.jumpable
+                parts[#parts+1]=string.format("%s %s%s%s%s",e.dir or "?",e.kind,e.why and " ("..e.why..")" or e.unexplored and " (unexplored)" or "",
+                    r and string.format(" %.1f m%s",r.reach,r.stop and " "..r.stop or "") or "",
+                    j and string.format(", jump %s m to %.1f,%.1f,%.1f",tostring(j.gap),j.landing[1],j.landing[2],j.landing[3]) or "")
             end
             h.radarLog(string.format("poll at %.1f,%.1f,%.1f facing %.0f: %s",point[1],point[2],point[3],facing,table.concat(parts,"; ")))
         end
@@ -2418,7 +2755,7 @@ function M.new()
     -- in a room not yet uncovered (gui::WorldMapMarkerSystem, read from bg3_dx11.exe;
     -- docs/world-navigation.md, "Who the scanner lists"). A sighted player has the minimap on screen at
     -- all times, so these are offered as seen (h.accept). A trader's marker shows at any
-    -- distance; it counts here only within the controlled character's sight range.
+    -- distance; it counts here within the scan's range, as anyone does (h.addMinimapPeople).
     -- The party's own members are CharacterParty, drawn in and out of the map's view (an arrow at
     -- its edge, Map.MiniMarkerDataTemplateInAndOutViewport in DataTemplates.xaml): a sighted
     -- player always knows where they are. Left out, one who stood where no one of the party could
@@ -2427,10 +2764,13 @@ function M.new()
     local PEOPLE={CharacterEnemy="enemies",CharacterFriendly="allies",CharacterNeutral="neutrals",Trader="neutrals",
         CharacterParty="allies"}
     -- One walk over the map's markers gives both: the quest markers and the people.
+    -- How far a trader's icon and its mark may lie apart, in metres: they are one place, read a
+    -- moment apart while the trader walks.
+    local ICON_AT_MARK=1
     function h.readMinimap(node)
         local markers=uiProps(uiProps(uiProps(soft(function() return node:GetProperty("DataContext") end)).CurrentPlayer).WorldMap).Markers
         if not markers then return nil end
-        local quests,people,missing={},{},0
+        local quests,people,missing,traderMarks={},{},0,{}
         for i=1,(soft(function() return #markers end) or 0) do
             local m=uiProps(soft(function() return markers[i] end))
             local at=m.WorldPos
@@ -2443,10 +2783,49 @@ function M.new()
             elseif kind then
                 local id=uiProps(m.GameObject).EntityUUID
                 if type(id)=="string" and #id==36 then people[#people+1]={id=id,kind=kind,trader=m.Type=="Trader" or nil}
+                elseif m.Type=="Trader" and type(at)=="table" and tonumber(at[1]) and tonumber(at[2]) then
+                    traderMarks[#traderMarks+1]={at[1],tonumber(m.Height),at[2],name=loca(m.Name)}
                 else missing=missing+1 end
             end
         end
+        -- A trader's icon names no character: it is drawn from a mark, an entity of its own
+        -- (esv::trade::TraderMapMarkersSystem, 0x14351fc80 in bg3_dx11.exe), onto which the
+        -- server copies the trader's GUID and place. The icon has the mark's place, so the mark at
+        -- an icon says who the trader is, wherever anyone else stands. A mark without an icon is
+        -- one the game keeps from this player (a trader hostile to them) and gives no one, nor
+        -- does a trader the client does not hold yet.
+        local matched,held,apart=0,0,nil
+        if #traderMarks>0 then
+            local marks={}
+            -- Listed by their place: asked for by the GUID component, the client's extender gave
+            -- none of three marks that all had it (read live 2026-12-23).
+            for _,e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent("ShownTraderMapMarkerTranslate") end) or {}) do
+                local id=soft(function() return e.ShownTraderMapMarkerGuid.Trader end)
+                local p=vec(soft(function() return e.ShownTraderMapMarkerTranslate.Translate end))
+                if type(id)=="string" and #id==36 and p then marks[#marks+1]={id=id,position=p} end
+            end
+            for _,icon in ipairs(traderMarks) do
+                local best,bestAway
+                for i,mark in ipairs(marks) do
+                    local p=mark.position
+                    local away=math.sqrt((p[1]-icon[1])^2+(p[2]-(icon[2] or p[2]))^2+(p[3]-icon[3])^2)
+                    if away<=ICON_AT_MARK and (not bestAway or away<bestAway) then best,bestAway=i,away end
+                end
+                local mark=best and table.remove(marks,best)
+                if mark then
+                    matched=matched+1; apart=math.max(apart or 0,bestAway)
+                    if soft(function() return Ext.Entity.Get(mark.id) end) then
+                        held=held+1; people[#people+1]={id=mark.id,kind="neutrals",trader=true,name=icon.name}
+                    end
+                end
+            end
+        end
         if missing~=(h.minimapMissing or 0) then h.minimapMissing=missing; h.diagnostic("minimap-people-without-id",{count=missing}) end
+        local traderState=#traderMarks..":"..matched..":"..held
+        if traderState~=h.minimapTraderState then
+            h.minimapTraderState=traderState
+            h.diagnostic("minimap-trader-marks",{marks=#traderMarks,matched=matched,held=held,apart=apart})
+        end
         return quests,people
     end
     function h.readQuestMarkers(node) return (h.readMinimap(node)) end
@@ -2539,7 +2918,17 @@ function M.new()
     -- navigation settings. Kept per level in A11y/seen-<level>.json and A11y/marks-<level>.json
     -- and shown only where the game's map is explored in this save, so another playthrough of
     -- the same level does not inherit them.
-    local REMEMBER={doors=true,containers=true,objects=true,items=true,exits=true,traps=true,corpses=true}
+    -- People too since 2026-12-19: one memory for people, bodies and
+    -- objects. A person is kept while within PERSON_MOVED m of where they were seen (h.scan); the
+    -- memory already rewrites a row that shifted 0.5 m in sight, so PERSON_MOVED leaves room for a
+    -- person going about their spot. Sized from the game's own behaviour scripts (Anubis, read
+    -- 2026-12-20): the goblin camp's trader Grat walks at random between four points beside his
+    -- stall, 6.8 m apart at most, and was forgotten at 2 m while still at his stall; most
+    -- engine wanders (Wander(range, ...)) keep to 2 to 5 m. Those wandering 10 to 20 m still drop.
+    local PERSON_KINDS={enemies=true,allies=true,neutrals=true}
+    local PERSON_MOVED=7
+    local REMEMBER={doors=true,containers=true,objects=true,items=true,exits=true,traps=true,corpses=true,
+        enemies=true,allies=true,neutrals=true}
     local function store(prefix)
         local level=roomLevel(); local key=prefix.."/"..level
         h.stores=h.stores or {}
@@ -2924,15 +3313,60 @@ function M.new()
     -- (live 2026-12-01: a door by the village led into a cave 600 m off; its way back was a
     -- stone door 8 m from the arrival, lost from the scanner once the party moved on).
     -- A jump of the character onto a portal's far end is that portal taken: the portal from the
-    -- arrival's island whose far end is where the party stood is the way back, kept per level
-    -- (A11y/way-back.json) so a save loaded inside still knows it.
-    local WAY_BACK="A11y/way-back.json"
+    -- arrival's island whose far end is where the party stood is the way back, kept so a save
+    -- loaded inside still knows it.
+    -- Kept per island, not per level: a cave is often an island of the level outside it. Until
+    -- 2026-12-13 one way back per level was kept, so leaving the Blighted Village's cave through
+    -- its entrance made the outside island's door the level's way back; a save loaded in the
+    -- cave then had none, and the cave's one way out was lost from the exits. And per
+    -- playthrough, named by the party's avatar as the seen list is (A11y/way-back-<avatar>.json):
+    -- one file for every save had another game's door as this one's way back. The old shared
+    -- A11y/way-back.json (one door per level, with its island) is taken over once, into the
+    -- first playthrough file written after it, and then emptied: its doors may be another
+    -- game's, but each is checked against the level's portals before it is offered, and a
+    -- player who updates would otherwise lose every way back at once. Emptied only once the
+    -- playthrough file is written (blindadventurer, review of #8, 2026-12-19: emptied first, a
+    -- game closed between the two lost every way back).
+    -- rows[level][island]={row=portal row,source=its door end}, the island as a string key.
+    local OLD_WAY_BACK="A11y/way-back.json"
+    -- True once the file is written (SaveFile answers false when it could not be).
+    local function saveWayBack(s)
+        return s.file~=nil and soft(function() return Ext.IO.SaveFile(s.file,Ext.Json.Stringify(s.rows))~=false end)==true
+    end
     local function wayBack()
-        if h.wayBackRows==nil then
-            local saved=soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(WAY_BACK)) end)
-            h.wayBackRows=type(saved)=="table" and saved or {}
+        local s=h.wayBackStore
+        if s and s.scene==h.scene and s.key then return s.rows end
+        local key=avatarKey()
+        if s and s.key==key then s.scene=h.scene; return s.rows end
+        -- No avatar yet (a load in progress): kept in memory only, asked again later.
+        local file=key and ("A11y/way-back-"..key..".json") or nil
+        local saved=file and soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(file)) end)
+        local rows=type(saved)=="table" and saved or {}
+        local store={file=file,key=key,scene=h.scene,rows=rows}
+        local changed,retire=false,false
+        if file then
+            local old=soft(function() return Ext.Json.Parse(Ext.IO.LoadFile(OLD_WAY_BACK)) end)
+            for level,back in pairs(type(old)=="table" and old or {}) do
+                if type(back)=="table" and back.region~=nil and type(back.row)=="number" then
+                    rows[level]=rows[level] or {}
+                    local island=tostring(back.region)
+                    if rows[level][island]==nil then rows[level][island]={row=back.row,source=back.source}; changed=true end
+                end
+            end
+            retire=type(old)=="table" and next(old)~=nil
         end
-        return h.wayBackRows
+        -- What was noted before the avatar was known goes into the file now, not only at the
+        -- next jump.
+        if s and not s.key then
+            for level,islands in pairs(s.rows) do
+                rows[level]=rows[level] or {}
+                for island,back in pairs(islands) do rows[level][island]=back; changed=true end
+            end
+        end
+        h.wayBackStore=store
+        local written=not changed or saveWayBack(store)
+        if retire and written then soft(function() Ext.IO.SaveFile(OLD_WAY_BACK,"{}") end) end
+        return rows
     end
     function h.noteJump(from,to)
         local rows=_G.Nav and _G.Nav.portalTables and _G.Nav.portalTables()
@@ -2951,11 +3385,14 @@ function M.new()
                 if d<=15 and (not bd or d<bd) then back,bd=i,d end
             end
         end
-        if not back then return end
+        -- An arrival on no known island keeps no way back: there is no island to keep it for.
+        if not back or a[8]==nil then return end
         local level=roomLevel()
-        wayBack()[level]={row=back,region=a[8],source={rows[back][1],rows[back][2],rows[back][3]}}
-        h.diagnostic("way-back",{level=level,row=back,region=a[8],from=copy(from),to=copy(to)})
-        soft(function() Ext.IO.SaveFile(WAY_BACK,Ext.Json.Stringify(h.wayBackRows)) end)
+        local all=wayBack()
+        all[level]=all[level] or {}
+        all[level][tostring(a[8])]={row=back,source={rows[back][1],rows[back][2],rows[back][3]}}
+        h.diagnostic("way-back",{level=level,row=back,region=a[8],from=copy(from),to=copy(to),file=h.wayBackStore.file})
+        saveWayBack(h.wayBackStore)
     end
     -- Ways off the character's island, listed among the exits wherever the cursor is: the way
     -- back always while on that island, and any other portal whose door or ladder the party
@@ -3077,8 +3514,9 @@ function M.new()
         local here=nav.regionOf(actor.position)
         if not here then return end
         local level=roomLevel()
-        local back=wayBack()[level]
-        local backRow=type(back)=="table" and back.region==here and rows[back.row]
+        local islands=wayBack()[level]
+        local back=type(islands)=="table" and islands[tostring(here)]
+        local backRow=type(back)=="table" and type(back.row)=="number" and rows[back.row]
             and back.source and distance(back.source,{rows[back.row][1],rows[back.row][2],rows[back.row][3]})<1
             and back.row or nil
         local byId={}
@@ -3323,6 +3761,19 @@ function M.new()
         if not s.places[level.."/"..gid] then s.places[level.."/"..gid]=true; s.dirty=true; flush(s) end
         return true
     end
+    -- Whether the place of a row's id counts as explored now, or the party stands in it (here):
+    -- a walk through a door ends there when its row is gone (a11y-world watchPassage).
+    function h.placeExplored(id,here)
+        local level,gid=tostring(id or ""):match("^place/(.+)/([^/]+)$")
+        if not level or level~=roomLevel() then return false end
+        for _,g in ipairs(h.placeGroupsOf(level) or {}) do
+            if g.id==gid then
+                if here then for _,row in ipairs(g.rows) do if inRing(row,here) then return true end end end
+                return placeExplored(level,g,seenEver())
+            end
+        end
+        return false
+    end
     function h.unexploredPlaces(out,actor,options)
         local here=actor and actor.position
         if not here then return end
@@ -3426,9 +3877,21 @@ function M.new()
                     end
                 end
                 local first=item.door and not name and behind[item.door]
-                if first then first.behind=first.behind+1
+                if first then first.behind=first.behind+1; first.places[item.id]=true
                 else
-                    if item.door and not name then item.behind=1; behind[item.door]=item end
+                    -- The row is the door's, not its first place's: the scanner keeps its place on
+                    -- a row and a walk its target by the id, and the first place's id went with
+                    -- that place once it was explored, while the row stayed for the others.
+                    -- Through the door each place has its own row again, under its own id: the
+                    -- row keeps its first place (placeId) and every place behind it (places), so a
+                    -- walk that went through finds where it was going (a11y-world watchPassage;
+                    -- blindadventurer, review of #8, 2026-12-19: in a fixture with a hatch the walk
+                    -- went back and forth through it, or stopped with "Unexplored or blocked").
+                    if item.door and not name then
+                        item.behind=1; behind[item.door]=item
+                        item.placeId=item.id; item.places={[item.id]=true}
+                        item.id="placedoor/"..level.."/"..tostring(item.door)
+                    end
                     out[#out+1]=item; h.markers[item.id]=item
                 end
             end
@@ -3460,8 +3923,9 @@ function M.new()
         local function kept(kind) return REMEMBER[kind] and (everything or kind=="doors" or kind=="exits") end
         if memory then
             -- What is in sight now is what will be remembered: name, kind, place, story mark.
+            -- The party is not: the game shows every member's portrait and minimap mark.
             for _,item in ipairs(out) do
-                if kept(item.kind) and item.entity then
+                if kept(item.kind) and item.entity and not item.party then
                     local old=memory.rows[item.id]
                     if not old or old.name~=item.name or old.kind~=item.kind or type(old.position)~="table"
                         or distance(old.position,item.position)>0.5
@@ -3487,13 +3951,28 @@ function M.new()
                     -- save loaded from before puts the object back where it lay, "seen earlier" again.
                     local gone=entity~=nil and (component(entity,"Invisibility")~=nil
                         or soft(function() return entity.InventoryMember.Inventory end)~=nil)
+                    -- A remembered person the client no longer holds is passed over, not
+                    -- forgotten: a summon that expired would otherwise stay "seen earlier" for
+                    -- good, and one only out of the client's range comes back once loaded.
+                    if entity==nil and PERSON_KINDS[row.kind] then gone=true end
                     local item=entity and not gone and record(entity,id,"visible")
+                    -- A remembered person (the player's rule, 2026-12-19) stays "seen earlier" while
+                    -- they are where they were seen, as a sighted player keeps someone they passed
+                    -- in mind; never forgotten after a time. One who moved more than PERSON_MOVED m or
+                    -- died is a memory of a time that is gone: forgotten, until seen again. Said
+                    -- from the memory, never re-read live: their health and statuses now are not
+                    -- seen, and their side is the one they had when seen. Nor held as the live
+                    -- creature: out of sight they are no target to aim at, attack or ask the
+                    -- sight of, and the game's target names the one in sight, not the memory.
+                    if PERSON_KINDS[row.kind] then
+                        if item and item.kind~="corpses" and distance(item.position,row.position)<=PERSON_MOVED then
+                            item={id=id,name=row.name,kind=row.kind,position=copy(row.position),visible=true}
+                        else item=nil end
                     -- A remembered body that is a living creature again (a save loaded from before
                     -- the fight, 2026-12-05: five enemies remembered as bodies were listed with
                     -- their live place and health, "seen earlier", though out of sight) is a memory
-                    -- of a time that is gone: forgotten, never re-read live. Creatures are only
-                    -- listed while in sight.
-                    if item and not REMEMBER[item.kind] then item=nil end
+                    -- of a time that is gone: forgotten, never re-read live.
+                    elseif item and (PERSON_KINDS[item.kind] or not REMEMBER[item.kind]) then item=nil end
                     if entity and not item and not gone then memory.rows[id]=nil; memory.dirty=true
                     elseif not gone then
                         item=item or {id=id,name=row.name,kind=row.kind,position=copy(row.position),visible=true,
@@ -3501,7 +3980,7 @@ function M.new()
                         item.remembered=true; item.marker=true; item.near=3
                         item.story=item.story or row.story; item.storyInside=item.storyInside or row.storyInside
                         -- Out of sight a flame or glow is not seen, as a door's state is not.
-                        item.lit,item.glow,item.effect,item.effects,item.switch,item.facing=nil,nil,nil,nil,nil,nil
+                        item.lit,item.glow,item.effect,item.effects,item.switch,item.facing,item.steal,item.forbidden,item.lift=nil,nil,nil,nil,nil,nil,nil,nil,nil
                         out[#out+1]=item; h.markers[id]=item
                     end
                 end

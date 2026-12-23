@@ -149,9 +149,15 @@ along eight directions. Height remains part of surface sampling, object distance
 speech and route endpoint validation. A horizontal match on another floor is
 never treated as a successful path. Coordinate path queries use a 0.25 m proximity
 setting instead of the entity query's 3.5 m interaction stand-off, and the result
-must still be complete and end within 0.6 m in full 3D. Spoken path length is geometric length;
-remaining movement comes from the game's resource value. The controller applies
-actual difficult-terrain, jump and action costs.
+must still be complete and end within 0.6 m in full 3D. Out of a fight the
+path length is geometric. In a fight it is the distance the game counts on its
+own path nodes, where a climb up a ladder counts nothing, and what it costs is
+that distance times the character's `ActionResourceConsumeMultiplier` boosts on
+Movement (a web doubles it, light encumbrance adds half); the cost is said when
+it differs from the length. This is what the game's move preview ends a way by.
+Like that preview it knows only the boosts the character has now: walking into a
+web from outside costs more than either says. Remaining movement comes from the
+game's resource value; the controller applies jump and action costs.
 
 The copied WotR WAVs provide category sonar, route-result pings, compass feedback,
 four directional wall loops and slope sounds. Wall tones report navigation or
@@ -719,6 +725,41 @@ The scanner speaks the state a sighted player sees, in the game's own words:
   an open one can be walked through whatever its lock says. "Open" is the layer's own string:
   the game's handle for it is the button, and German reads it as "Öffnen", an order rather
   than a state (2026-12-08).
+- **Stealing and forbidden use:** "Steal", the game's own word from its pad search list, on a
+  thing that is a crime to take: the game turns such a name red (`IsStealing` in
+  `WorldTooltips.xaml`, `HasIllegalInteraction` in the search list). "Forbidden", our own
+  word, on a thing that cannot be taken but is a crime to open or use, such as someone's
+  travel chest: the game shows that only in its context menu, and a keyboard player uses the
+  default action without opening it (2026-12-20). Neither is our rule. Both come from the
+  game's own client checks through `Ext.Navigation.IllegalInteraction` in the fork:
+  `ecl::IsItemLegal` (taking; its negation is what the tooltip and search list show) and
+  `ecl::IsItemUseLegal` (using, which the context menu asks when taking is not legal). Read
+  from the executable, the game counts a thing as someone's only when it carries both
+  `OwnedAsLoot` and `OwneeCurrent`, the owner is not in the party or recruited, and its
+  template does not set `IgnoreGenerics`; using it is still legal when the template is
+  `IsPublicDomain` or the use is sitting, lying, standing, a ladder or a restraint. So the
+  take check is illegal on everything someone owns, a bed and a chest alike, and the use check
+  only narrows it; which of the two a player meets is whether the thing can be picked up at
+  all, the `CanBePickedUp` of the item's own template, which the function also returns: Steal
+  on someone's thing that can be taken, forbidden on someone's thing that cannot and is a crime
+  to use, nothing on a bench or bed someone owns (the first build said Steal on all of them,
+  2026-12-20). The loot window asks the same check by item. Whether a crime is noticed is the game's crime system
+  (`Crimes.lsx` in Shared): a witness within the crime's range, 20 m for `Steal`, 12 m and
+  heard for `UseForbiddenItem`, 10 m and silent while sneaking, so a theft nobody saw has no
+  consequence.
+
+  What this replaced, and why: a server rule over the same ownership data, built
+  2026-12-18 and corrected twice on 2026-12-19. It first left out `OwnedAsLoot` as a dead
+  owner's leavings; a probe of every ownership fact showed the druid grove's things carry it
+  while Nettie lives, and the game's check shows it is in fact the mark that makes a thing
+  someone's, so the spider's webbed things, owned but without it, are no theft. It then said
+  Steal only on what can be picked up, after the review of #8 (an owned door, bed or lever
+  said it), which silenced chests whose opening the game punishes: a travel chest opened in
+  sight of Nettie cost approval at once. Reading the game's own check ended the guessing.
+  Unlike "open" above, the game's own word is kept for Steal: it is how the game itself marks
+  such a thing on the pad's search list. A failed check is logged once per reason
+  (`illegal-interaction-unread`) and says nothing. Open: that a thing taken and put back is
+  said "stolen, steal".
 - **Containers and corpses:** "empty" when opened with nothing left, "not searched" when
   never opened. This mirrors the game's `ContainerState` in `WorldTooltips.xaml`, which shows
   "Name - Empty" and "Name*". The client reads `HasOpened` and the contents; contents of a
@@ -746,6 +787,37 @@ constellation scripts (`Mods/Shared/Scripts/constellations`) and the story goals
   (the `BurningItem` script's `StatusDrivenLight`), and the story lights and puts out braziers
   with it. The client reads the item's `StatusContainer`; "lit" is said only with the setting
   "Say which lights are lit" on (`sayLit`, off by default: every torch would have it).
+- **Where a lift stands, on its levers.** A sighted player sees a lift's platform and where it
+  is; its levers look alike and carry no state (the nautiloid's three "Neuralapparat" have no
+  `CurrentState`). Each lift keeps its position in its own story database under its own names,
+  so the platform is read where it is instead: a moving platform is a level instance
+  (`LevelInstanceState.MovingPlatform`) with a transform. Its lever says "platform here",
+  "above", "below", "across" (level with the lever but away from it, the hanging platforms of
+  the Underdark city) or "moving" (its place changed on any axis since the sample before, so a
+  raft or a hanging platform that moves level is heard moving too; each platform is sampled at
+  most four times a second, and that sample serves every lever of it in view). Which lever
+  belongs to which platform only the story files say, so `M.LIFT_LEVERS` in
+  `a11y-world-host.lua` names them, each with the story database it comes from (first the
+  nautiloid's, the grove's and the Underdark city's; the next paragraph widens it). The table
+  is kept by hand: to check it, unpack the story goals of `Gustav.pak` and look up each lever
+  and platform uuid in the database its comment names.
+  The first walk (2026-12-18) found the nautiloid's platform by its uuid and followed its ride
+  from 23.5 m to 17.5 m. It also showed the three levers could not be told apart: two said
+  "platform here", the one out of sight nothing. So each lever now says its own place first,
+  "lower end", "upper end" or "on the platform", from the story's names (`DownLever`,
+  `UpLever`, the platform's `S_PLT_` lever; the heights agree), kept out of sight; the one on
+  the platform says no state, since the platform is always where it is. The Underdark city's
+  levers have no place in the story and say the state alone.
+
+  The same day the rule was widened to every lift the story gives levers, read from all 805
+  story files of `Gustav.pak` (twenty of them move platforms): besides the nautiloid and the
+  grove, the creche's rail lift, the colony lift, the Shar trials' lift (with its broken top
+  lever), the distillery lift and the Steel Watch foundry's cargo lift, each with its lower,
+  upper and riding lever where the story has them; the Baldur's Mouth walkway and the sewer
+  raft's three stations say the state alone. Left out, as no lever of theirs is a lift's: the
+  forge, the hag's cage, the altars, the creche's generator ring, the Steel Titan lift, and
+  the foundry's workroom lift, which moves the party between two copies of a room by teleport.
+  `Act2_SCL_Benchmark_Elevator.txt` is a benchmark scene, not the game.
 - **Glow and other visible effects.** A status with a `StatusEffect` on an item shows on it:
   the druid library's runes, active gems, a door's arcane lock. It is said in the game's own
   name when the game shows that name (no `DisablePortraitIndicator`), else "glowing" for the
@@ -753,7 +825,13 @@ constellation scripts (`Mods/Shared/Scripts/constellations`) and the story goals
   placeholder name (`%%% EMPTY`, German "LEER"), which counts as none. It is told by the
   placeholder's own text in the player's language, read from one of its handles, so no
   language's word for it is written in the layer. Surface statuses (`SG_Surface`) come from the
-  ground and are left out. Each status is logged once with its first object
+  ground and are left out. One light sits outside the light group: the nautiloid's stalk
+  bulbs glow through `Lightsource_Quest_CMB_StalkBulb`, a plain `EFFECT` status with no
+  group and no name, and were heard as "with a visible effect" on 2026-12-18. The stats
+  say nothing more about it, the light being inside the effect resource, so a status whose
+  id begins with Larian's "Lightsource" also glows. That is a name taken at its word, not a
+  fact read; the log line below now lists what the object itself carries (components with
+  Light, Effect or Visual in their names), to find the fact. Each status is logged once with its first object
   (`object-status-look`), so a status that sits on everything can be found and ruled out.
 - **Facing.** Said only for an object the story turned or moved (`ItemRotateY`, `ItemMoveTo`),
   which the server item flag `TransformChanged` is taken to mean; every chest has a facing and
@@ -844,8 +922,37 @@ heard in play. Note: h.path starts at the entity's own position whatever `from` 
 a route "from" 3.3,33.8,481.0 began where Tav stood, 100 m away). Logged as `route-jump` (candidates, tried, time).
 One jump per walk: a second gap beyond the first is found from the landing on the next press.
 
-Not done yet from the ideas: Enhanced Leap and Misty Step, jumps in the
-scanner and the exits list (V), and saying who of the party stayed behind after a jump.
+First heard in play on 2026-12-13, in the Blighted Village, and wrong: the walk offered a 3 m
+jump whose landing lay behind a rock face 0.64 m from the takeoff and more than 3 m high. The
+grid knows floors, not walls, and the rock's top, 1.6 m above the takeoff, had read as no
+ground near its height: a hole. The game's preview said "Path is interrupted!", and Enter did
+nothing four times. A probe of the spot cast the game's physics rays along the jump: every one
+from 0.3 m to 3 m up struck the face at 0.64 m. So a candidate is now dropped when the game's
+ray 1.5 m above takeoff and landing (`Ext.Level.RaycastAll`, the wall trace's mask) strikes an
+upright face on the way (`M.wallAcross`, which passes over floors and the ray's own start inside
+a shape: the probe's rays all struck one right where they began, wherever that was put), and
+the dropped ones are logged as `walled` in `route-jump`. The recorded hits are the test's case.
+The ray runs level, 1.5 m above the higher end, so it does not slope into the takeoff ledge's
+own face on a jump down. Each ray is a physics query: a search asks at most 100
+(`walls`), within its 0.6 s, and a jump beside one already walled (takeoff and landing both
+within 1 m) is taken as walled without another; on a cliff every candidate can be walled.
+The cap was 24 at first, and the review of this change (2026-12-19) found it ran out behind
+a house 8 m wide or more standing in the way: in score order every ray went to landings
+behind the house before the open gap beside it was reached (48 rays for a house 10 m wide,
+58 for 12 m, 80 for 16 m). So the landings are now tried round the character: the cheapest
+in each of 16 bearings from the character first, then the second of each, and so on; in the
+test's houses of 8 to 16 m the jump beside them comes after four to six rays. What one ray
+costs in the game has not been measured yet; the search's time limit, not the cap, is what
+bounds the rays now.
+A real gap the game jumps has not been probed yet; the windmill's is the one to walk.
+
+Not done yet from the ideas: Enhanced Leap and Misty Step, jumps in the scanner and the exits
+list (V), and saying who of the party stayed behind after a jump.
+
+The wall radar asks the same gap test (`landingAcross`) at every edge, fall or hazard it
+sounds, so a gap or a burning patch is heard before any walk fails (2026-12-13, "Wall tones that sound only when the way
+changes"). The finder and the radar share the test, the Jump's reach (`h.jumpReach`) and the
+flags that bar a landing (`BLOCK`).
 
 ## Routes off dangerous surfaces (2026-12-12)
 
@@ -922,6 +1029,21 @@ from the character for all goals (`Nav.routesFrom`): 14 ms for the city's places
 per place took 770 ms; its answers match the old router on 12,380 routes. The same check found
 that a region asked right after a level change was read from the previous level's portals; fixed
 in `portalPoints`.
+
+The door the party came in by is kept as the way back of the island it arrived on, listed among
+the exits wherever the cursor is while the party stands on that island ("the way you came in";
+`h.noteJump`, `h.portalExits`). Until 2026-12-13 one way back was kept per level. A cave is
+often only an island of the level outside it: the Blighted Village's cave entrance carries the
+party 700 m within WLD_Main_A. Leaving the cave made the door outside the level's way back, and
+a save loaded in the cave then listed none, with the cave's one way out to be found again by
+ear. It is now kept per island, and per playthrough in `A11y/way-back-<avatar>.json`, named as
+the seen list is. The old shared `way-back.json`, which gave every save the last door of any
+game, is taken over once into the first playthrough file written after the update, each door
+under the island it records, and then emptied, so a player who updates keeps the ways back the
+mod knew; each is still checked against the level's portals before it is offered. A way back
+noted before the avatar is known (a load in progress) is written as soon as it is. On a large
+open island the way back can be a door used long ago; that
+is left as it is until play says otherwise.
 
 ## Ladders and quest targets (2026-11-27)
 
@@ -1228,12 +1350,29 @@ the screen gives a sighted player can turn them off, as with story item hints.
 **Remember seen objects.** Doors, containers, usable objects, items, exits, traps and bodies
 that were in sight stay in the scanner once out of sight, as "Chest, containers, seen
 earlier, ...", at the place they were last seen and within the scanner range. Living
-characters are not remembered, since they move. A body remembered and alive again (most likely a fight
+characters were not remembered at first, since they move. A body remembered and alive again (most likely a fight
 reloaded: the memory file does not go back with the save) is forgotten, not listed. On
 2026-12-04 such bodies were listed as the living creatures they were, with their side from the
 fight; on 2026-12-05 that turned out to list five bandits out of anyone's sight, live place and
-health included, "seen earlier", while the game's own target cycle left them out. A creature is
-in the scanner only while it is in sight.
+health included, "seen earlier", while the game's own target cycle left them out. Until
+2026-12-19 a creature was in the scanner only while it was in sight.
+
+People are remembered too since 2026-12-19, in the same memory as objects
+and bodies, because a sighted player keeps in mind the goblin they walked past. A person stays
+"seen earlier" while they keep to where they were seen, and is never forgotten after a time; one
+who has moved off or died is a memory of a time that is gone, and is forgotten until seen again.
+What is said comes from the memory, not the live creature: the name and side they had when seen,
+no health or statuses, since those are not seen now. Nor is the live creature held: out of sight
+a remembered enemy is no target to aim a readied action at or to attack, and the game's own
+target, which names the one in sight, is not taken for the memory. One the client no longer holds
+(a summon that expired, or someone beyond what the client keeps loaded) is left out of the list
+but kept in the memory, and is seen earlier again once the client holds them where they were
+seen. The party is never remembered: the game
+shows every member's portrait and minimap mark. How far off counts as moved began at 2 m and
+became 7 m the next day (2026-12-20): the goblin camp's trader Grat, by his behaviour script,
+walks at random between four points beside his stall up to 6.8 m apart, and was forgotten while
+still at his stall. Most of the game's wanders (`Wander(range, ...)`) keep to 2 to 5 m; those
+that wander 10 to 20 m still drop.
 A body tells no hit points: every body read up to 2026-12-06 said 0 of its maximum, 368 times,
 and that it is a body is said by its kind. A character at 0 who is not dead is downed (dying or
 knocked out) and is said with the game's own word for it, "Downed" ("Sterbend"), not as "0 of
@@ -1324,8 +1463,38 @@ the door earcon, an edge `radar/edge`, a short low gust falling away (rendered b
 `hazard-zone`; a fall is `hazard-zone` too, since a drop that hurts is a hazard. Each is panned as its direction's tone, quieter the further
 away the way ends or opens, and behind is pitched lower as well as quieter. A `radarSounds`
 table in `world-navigation.json` (keys `wall`, `small`, `open`, `unexplored`, `door`, `edge`,
-`fall`, `hazard`) can name any other navigation sound, or `tone`. Turning the listener, or a jump of the cursor over 3 m, starts
-over silently.
+`fall`, `hazard`, `jump`) can name any other navigation sound, or `tone`.
+
+An edge, a fall or a hazard with safe ground across it that the Jump reaches adds a breath on
+top of its own sound, on the same side: d2r-access's "breath", a swell of filtered noise that
+rises ahead (`radar/jump-ahead`), holds level to the sides (`radar/jump-side`) and falls behind
+(`radar/jump-behind`), as the opening whistle does in its own register (rendered by
+`tools/render-edge-sound.py`, beside the edge's gust). The player chose it on 2026-12-18 over a
+tone with a landing thump.
+The edge's, the fall's or the hazard's own sound stays under it, so a jump over a drop that
+hurts or over fire is still heard as a hazard.
+The test is the jump finder's (`a11y-world-jumps`, `landingAcross`, after GO Mods' gap search),
+asked once when the edge sounds, from the last floor before it straight along that direction:
+ground 2 m to the Jump's reach away (`Projectile_Jump`'s `TargetRadius` plus 1.5 m, 6 m by
+default), at most its `TargetCeiling` (0.8 m) higher and at most the climb height lower, with a
+real hole between, and not barred or in a hazard; and no rock face between takeoff and landing,
+by the same physics ray the walk's jumps ask (`h.jumpWalled`, asked last, since it costs a ray).
+The climb-height limit keeps the floor at the
+bottom of the drop from counting: that ground is what the edge itself already says. For a
+hazard the hole is a burning patch instead: every metre between is hazard ground (the tile's
+`GroundSurface` on the hazard list) or no floor, and the landing is the first safe ground
+beyond. A cloud alone is not jumped over, since it hangs in the jump's arc; whether the game
+applies a cloud to a jump through it is not known. Fire is warned from 4 m, edges from 2 m, so
+the breath over fire can come up to 4 m before the takeoff. A small patch is nearly always
+jumpable; whether the breath then says too little is for play to show. A sighted player sees
+the far side of a gap; whether it leads anywhere is not asked, and the game's own Jump preview
+has the last word at the edge (Strength lengthens the reach, something in the arc can stop
+it). Heard in the nautiloid on 2026-12-18 (as the tone it replaced), each time at a real gap;
+the gap north of the Blighted Village windmill toward the Risen Road is still to walk. Like
+every radar sound, it is not played on the silent first reading after the listener turns or the
+cursor jumps more than 3 m. The radar's log names each jump it sounds with its gap and landing
+("west edge 2.0 m, jump 4 m to x,y,z"), since whether one had sounded could not be told from
+the log without it.
 
 The decision is `a11y-world-radar.lua` and makes no game calls; `h.radar` in the host gives it
 the AI grid's heights and tile flags (answered for a second; the flags through the fork's
@@ -1395,15 +1564,46 @@ no line of sight ever reached them.
 So the scanner now reads the people from the minimap's own markers, from the HUD data context
 the quest markers come from (`WorldMap.Markers`, each with its `GameObject`'s `EntityUUID`), and
 offers them as seen: `CharacterEnemy`, `CharacterFriendly`, `CharacterNeutral`, `Trader` and
-`CharacterParty`. A trader counts only within the controlled character's sight range, since its
-marker shows at any distance. What the server has already sided keeps its side. The minimap is
+`CharacterParty`. A trader counted at first only within the controlled character's sight range,
+since its marker shows at any distance; on 2026-12-20 the goblin camp's trader stood 19 to 25 m
+off for five minutes of searching while a sighted player would have had his mark on the minimap
+all along. The game's rule already ties that mark to sight: `esv::trade::TraderMapTrackingSystem`
+(update 0x1430f4d50 in `bg3_dx11.exe`) watches each party member's viewshed and gives a present
+trader a marker once one of them holds the trader in view, and its queries take it away only on
+death, invisibility, hostility to all players, the end of trading or the level's unload, never
+for distance. Listing such traders at any distance was tried for a day and taken back: a trader
+300 m off among the neutrals is noise in a room. So a trader the map marks is listed within the
+scan's range, as anyone is, and no longer cut to the sight range. The icon's `GameObject` names
+no character (four icons went without an id in every session that day, and no trader was ever
+offered by it). It is drawn from a mark, an entity of its own, onto which the server copies the
+trader's GUID and place (`esv::trade::TraderMapMarkersSystem`, 0x14351fc80;
+`eoc::trade::ShownTraderMapMarkerGuidComponent` and `...TranslateComponent`, both on the client).
+The scanner takes the trader from the mark at the icon's place. For two days it took whoever
+stood nearest the icon instead, which could be a passer-by. The icon carries the trader's name,
+and it names one the client holds without his own
+(all four traders, 190 to 340 m off, were said as "Neutral" that day). What the server has
+already sided keeps its side. The minimap is
 read with the quest markers, in one walk over the markers, once a second by the scan; a reading
 more than two seconds old is not used, so while the minimap cannot be read (a dialogue, a
 cutscene) the people last on it are not kept as seen. A minimap that cannot be read at all, a
-list of sight cut at its limit, and traders left out for want of a sight range are each logged
-when they begin and end. The party's
+list of sight cut at its limit are each logged when they begin and end, and the trader marks,
+with how many were matched to a character, whenever that changes. The party's
 own markers came last (2026-12-10): without them a member no one else could see dropped out of
 the allies, lenar 11 m down in the phase spiders' pit while the others stood at its edge.
+
+Whom the game hides is decided in one place for the whole layer since 2026-12-23, `a11y-shown`:
+that filter of the marker system (ambushing, a hit proxy, invisible, sneaking, in a room not
+uncovered), with off stage added, never for the party. Before, the server's sight asked Osiris for
+two of these and the fight's lists asked for none, so the turn order and the enemies who can reach
+a spot could name a hidden one. The server asks it for what it sends, the client again for what it
+receives, because the room's flag (`ecl::trigger::SightHelperComponent`, the extender's
+`SightHelper.InShroudedRoom`) exists on the client only; the turn order names one the game hides
+only when the game's own overlay lists them. The dead are left to their callers: a body has no
+marker but lies in plain sight.
+
+A character's side is asked of the game in the same way (`h.side`): the server's relation
+(`Osi.IsEnemy`, `Osi.IsAlly`) from the last scan, or for someone the party does not see, asked with
+the next request. Nobody is called an enemy for being in another combat team.
 
 ## Who is around, in groups (2026-12-10)
 

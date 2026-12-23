@@ -5,7 +5,7 @@ local M={}
 local defaults={speed=4.572,step=1.524,range=40,sonarRange=12,wallRange=4.572,
     volume=0.6,walls="continuous",sonar="continuous",slope=true,wallSlide=false,
     primary="continuous",units="metres",padChords=true,padLayout="dpad",hideLooted=true,hideFurnishings=true,hideTargetless=false,questHelp="hints",placeNames=false,
-    rememberSeen=true,marks=true,usePassages=true,autoJump=true,bindings={},radarSounds={},northUp=true,cameraFollows=true,sayLit=false,hazardCues=true,footsteps=false,footstepVolume="medium",keyboardLayout="layoutAuto"}
+    rememberSeen=true,marks=true,usePassages=true,autoJump=true,bindings={},radarSounds={},northUp=true,cameraFollows=true,sayLit=false,sayCreatureRace=false,hazardCues=true,footsteps=false,footstepVolume="medium",keyboardLayout="layoutAuto"}
 -- The quest helper, from what a sighted player sees to being led: see h.questHelp in
 -- a11y-world-host. "hints" is where the old "Story item hints" (on) stood. The ids are kept
 -- for saved configs; the player hears "guide" as "help" and "lead" as "guide" (Russian
@@ -157,6 +157,19 @@ function M.new(host,keys,audio,combat,field)
     local function speak(text,interrupt) if text and text~="" then host.speak(text,interrupt~=false) end end
     local function length(value)
         return string.format("%.1f %s",n.config.units=="feet" and value/0.3048 or value,E(n.config.units))
+    end
+    -- What is left of the movement once the way is walked; what there is now only where the way is
+    -- longer: "Remaining movement 9" after a way of 5 was heard as what stays (2026-12-23).
+    local function movementPart(route)
+        local left=n.actor.movement
+        if not left then return "" end
+        if route.cost<=left+0.05 then return ", "..F("CombatMoveAfter","%s left after",length(math.max(0,left-route.cost))) end
+        return ", "..T("RemainingMovement", "Remaining movement")..", "..length(left)
+    end
+    -- A walk nobody took, with the reason when the fight's movement is used up (a11y-reasons).
+    local function walkRefused()
+        local a=n.actor
+        return a and a.combat and _G.Reasons and _G.Reasons.walk(a.movement,F) or T("MovementUnavailable", "Movement unavailable")
     end
     -- The hazard a route meets (host.hazardOnRoute), said after the route: the one it ends in,
     -- else the first it crosses and how far on; "" for a clean route.
@@ -397,6 +410,12 @@ function M.new(host,keys,audio,combat,field)
         if item.questRow then return describeQuest(item,index,count,prefix) end
         if host.recheck then host.recheck(item) end
         local text=item.name
+        if n.config.sayCreatureRace and item.visible and item.entity and characterKinds[item.kind] and host.creatureRace then
+            local race=host.creatureRace(item.entity)
+            if race and race~="" and race:lower()~=text:lower() then
+                text=F("ScannerNameWithRace","%s, %s",text,race)
+            end
+        end
         if not item.party and not item.placeRow and item.kind~=listed then text=text..", "..E(item.kind) end
         -- Seen before and out of sight now: its place is where it was last seen.
         if item.remembered then text=text..", "..T("SeenEarlier", "seen earlier") end
@@ -408,12 +427,33 @@ function M.new(host,keys,audio,combat,field)
         if item.open then text=text..", "..T("OpenState", "open")
         elseif item.locked then text=text..", "..T("h4dd067fegad9dg4b14gbb92g7e0633b95bbe", "locked")
         elseif item.closed then text=text..", "..T("h45dd6ce3g3693g410dga878g190758499fbb", "closed") end
+        -- Taking it is stealing: the game turns the name red, and its pad list says "Steal" in
+        -- this word of its own. Forbidden: it cannot be taken, but opening or using it is a crime
+        -- all the same (an owned chest), which the game shows only in the context menu, and a
+        -- keyboard player uses the default action without it (2026-12-20). Both are the game's
+        -- own checks (a11y-world-host, h.illegal).
+        if item.steal then text=text..", "..T("h884b6c13g5338g497dga91bg582640938cf9", "steal")
+        elseif item.forbidden then text=text..", "..T("ForbiddenUse", "forbidden") end
         -- What else a sighted player sees on it (docs/world-navigation.md, object state): where a
         -- lever, button or plate stands, a flame (only with sayLit: every torch would have it),
         -- a visible effect in the game's name or ours, and the facing of what the story turned.
         if item.switch then
             text=text..", "..(item.switch=="on" and T("On", "on") or item.switch=="off" and T("Off", "off")
                 or T("SwitchMoving", "moving"))
+        end
+        -- A lift's lever says its own place, then where its platform is, as a sighted player
+        -- sees both.
+        if item.liftEnd then
+            local ends={low={"LiftLowerEnd","lower end"},high={"LiftUpperEnd","upper end"},on={"LiftOnPlatform","on the platform"}}
+            local w=ends[item.liftEnd]
+            if w then text=text..", "..T(w[1],w[2]) end
+        end
+        if item.lift then
+            local words={here={"LiftHere","platform here"},above={"LiftAbove","platform above"},
+                below={"LiftBelow","platform below"},across={"LiftAcross","platform across"},
+                moving={"LiftMoving","platform moving"}}
+            local w=words[item.lift]
+            if w then text=text..", "..T(w[1],w[2]) end
         end
         if item.lit and n.config.sayLit then text=text..", "..T("LitState", "lit") end
         if item.effects then text=text..", "..table.concat(item.effects,", ") end
@@ -821,7 +861,7 @@ function M.new(host,keys,audio,combat,field)
                         local metres=length(toPass.cost or 0)
                         speak(pass.name and F("MovingToPassageNamed","Moving to %s on the way, %s",pass.name,metres)
                             or F("MovingToPassage","Moving to the passage on the way, %s",metres))
-                    else speak(reason or T("MovementUnavailable", "Movement unavailable")) end
+                    else speak(reason or walkRefused()) end
                     release(); return
                 end
             end
@@ -844,7 +884,7 @@ function M.new(host,keys,audio,combat,field)
                         still=host.time(),last=copy(n.actor.position),final=leg and copy(toDoor.destination) or nil,legs=leg and 1 or nil,
                         door=true}
                     speak(F("MovingToDoor","Moving to the shut door on the way, %s",length(toDoor.cost or door.along)))
-                else speak(reason or T("MovementUnavailable", "Movement unavailable")) end
+                else speak(reason or walkRefused()) end
                 release(); return
             end
         end
@@ -892,7 +932,7 @@ function M.new(host,keys,audio,combat,field)
                         still=host.time(),last=copy(n.actor.position),final=leg and copy(walkRoute.destination or jump.takeoff) or nil,
                         legs=leg and 1 or nil,jump=atEdge}
                     speak(F("JumpOnWay","The way needs a jump of %s; walking to the edge, %s",length(jump.gap),length(walkRoute.cost or 0)))
-                else speak(reason or T("MovementUnavailable", "Movement unavailable")) end
+                else speak(reason or walkRefused()) end
                 release(); return
             end
         end
@@ -954,7 +994,7 @@ function M.new(host,keys,audio,combat,field)
         elseif ok and route.approach then
             speak(F("MovingNearTarget", "Moving to the nearest reachable spot, %s from the target",
                 length(distance(ground,fresh and fresh.position or ground)))..onWay)
-        else speak(ok and (T("Moving", "Moving")..onWay) or (reason or T("MovementUnavailable", "Movement unavailable"))) end
+        else speak(ok and (T("Moving", "Moving")..onWay) or (reason or walkRefused())) end
         release()
     end
     -- At a passage on the way (walk above): with the setting on, the game's own use of it, as
@@ -985,7 +1025,8 @@ function M.new(host,keys,audio,combat,field)
             speak(p.name and F("GoingThroughPassageNamed","Going through %s",p.name) or T("GoingThroughPassage","Going through the passage"))
         end
         local now=host.time()
-        n.passageWatch={from=copy(n.actor.position),last=copy(n.actor.position),at=now,item=p.item,guide=p.guide,count=p.count,passage=p}
+        n.passageWatch={from=copy(n.actor.position),last=copy(n.actor.position),at=now,item=p.item,guide=p.guide,count=p.count,passage=p,
+            selected=p.item~=nil and p.item.id~=nil and n.selected==p.item.id or nil}
         journal("passage",{target=p.item and p.item.name,passage=p.id,count=p.count})
         if host.actChecked then host.actChecked(n.actor,thing.position,thing.entity,said)
         else said(host.act(n.actor,thing.position,thing.entity,false)) end
@@ -1019,7 +1060,43 @@ function M.new(host,keys,audio,combat,field)
         n.passageWatch=nil
         local item=pw.item
         if item and item.id then
-            for _,it in ipairs(n.items) do if it.id==item.id then item=it; break end end
+            local found
+            for _,it in ipairs(n.items) do if it.id==item.id then found=it; break end end
+            -- The place set out for, its row gone because the party now stands in it or it is
+            -- explored (a cave entrance leads into the cave's own place): arrived. The fallbacks
+            -- below took the next door's row and walked on through a second hatch to a place not
+            -- chosen, unsaid (review of #8, 2026-12-21).
+            local place=item.placeId or (item.placeRow and item.id) or nil
+            if not found and place and host.placeExplored and host.placeExplored(place,n.actor.position) then
+                journal("arrive",{target=item.name,result="placeReached",passages=pw.count})
+                if host.placeVisited then host.placeVisited(place); n.lastScan=-math.huge end
+                speak(T("GuideArrived", "Arrived; the target is near"))
+                return
+            end
+            -- A door's row of unexplored places (host.unexploredPlaces) is gone on the far side,
+            -- where each place has its own row: its first place, else of the others behind it the
+            -- one nearest the cursor. A row the player had selected stays selected under its new id.
+            if not found and item.places then
+                for _,it in ipairs(n.items) do if it.id==item.placeId then found=it; break end end
+                -- A place behind two doors in a row (a cellar room entered from a cave): past the
+                -- first, its row is the second door's, which holds the place among its own. That row
+                -- comes before the other places behind the first door, and takes the place set out
+                -- for as its first, so the walk through the second door ends there too (review of
+                -- #8, 2026-12-20: it stopped with "Unexplored or blocked" or went back and forth).
+                if not found then for _,it in ipairs(n.items) do if it.places and it.places[item.placeId] then found=it; break end end end
+                if not found then for _,it in ipairs(n.items) do if item.places[it.id] then found=it; break end end end
+                -- Failing those, a door's row holding one of the others behind the first door.
+                if not found then for _,it in ipairs(n.items) do
+                    if it.places then for id in pairs(it.places) do if item.places[id] then found=it; break end end end
+                    if found then break end
+                end end
+                if found and found.places and found.places[item.placeId] then found.placeId=item.placeId end
+                if found and pw.selected and (n.selected==nil or n.selected==item.id) then
+                    for i,id in ipairs(n.tour or {}) do if id==item.id then n.tour[i]=found.id end end
+                    n.selected=found.id; n.tourAnchor=found.id
+                end
+            end
+            item=found or item
         end
         journal("arrive",{target=item and item.name,result="passageCrossed",passages=pw.count})
         n.passageChain=pw.count
@@ -1267,6 +1344,7 @@ function M.new(host,keys,audio,combat,field)
         {key="sonarRange",label="Sonar range",delta=1,min=2,max=50},
         {key="wallRange",label="Wall tone range",delta=0.3048,min=1,max=12},
         {key="range",label="Scanner range",delta=5,min=5,max=100},
+        {key="sayCreatureRace",label="Speak species with names",boolean=true},
         {key="padChords",label="Pad chords",boolean=true},
         {key="padLayout",label="Pad layout",values={"dpad","chords"}},
         {key="hideLooted",label="Hide searched empty containers and bodies",boolean=true},
@@ -2404,8 +2482,9 @@ function M.new(host,keys,audio,combat,field)
                     -- the walk there ends in or crosses follows, where it can still change the
                     -- choice (WH40KRTAccess's path preview).
                     local hazard=route and route.reached and host.hazardOnRoute and host.hazardOnRoute(route.nodes,n.actor.position)
-                    speak(route and route.reached and (T("PathLength", "Path length")..", "..length(route.cost)
-                        ..(n.actor.movement and ", "..T("RemainingMovement", "Remaining movement")..", "..length(n.actor.movement) or "")
+                    speak(route and route.reached and (T("PathLength", "Path length")..", "..length(route.length or route.cost)
+                        ..(route.length and route.cost>route.length+0.05 and ", "..F("PathCosts","costs %s",length(route.cost)) or "")
+                        ..movementPart(route)
                         ..hazardPart(hazard)) or T("NoPathToCursor", "No path to cursor"),
                         not n.lastMoveStepped)
                 end

@@ -13,7 +13,7 @@ local function node(kind, props, children)
     return setmetatable({ Type = kind, props = props or {}, children = children or {} },
         { __tostring = function() return kind .. ":" .. id end })
 end
-local now, published, queue, spoken = 0, nil, {}, {}
+local now, published, queue, spoken, interrupts = 0, nil, {}, {}, {}
 Ext = { Graph = {}, Loca = { GetTranslatedString = function(handle) return handle end } }
 local canvas = node("Canvas")
 Pad = { HUD_WIDGETS = { HotBar = true } }
@@ -26,7 +26,10 @@ function Ext.Graph.CanOwnInput() return true end
 function Ext.Graph.FocusControl() return true end
 function Ext.Graph.Activate() error("loot must not click controls") end
 function Host.time() return now end
-function Host.speak(line) spoken[#spoken + 1] = line end
+function Host.speak(line, interrupt)
+    spoken[#spoken + 1] = line
+    interrupts[#spoken] = interrupt
+end
 function Host.log() end
 function Host.trace() end
 function Host.publish(context, keys) published = { context = context, keys = keys }; return true end
@@ -74,6 +77,19 @@ local snapshot = assert(Host.snapshot())
 check(snapshot.key == "Loot" and snapshot.title == "Dead Imp", "loot window recognized over the HUD, titled by its container")
 check(entry(snapshot, "item/1/p-1").label == "Potion of Healing, quantity 3", "stack count spoken")
 check(entry(snapshot, "item/1/d-1").label == "Dagger, stolen", "stolen item marked")
+_G.WorldUI = { host = { stealing = function(id) return id == "p-1" end } }
+local marked = assert(Host.snapshot())
+check(entry(marked, "item/1/p-1").label == "Potion of Healing, quantity 3, steal", "an item someone else owns says steal")
+check(entry(marked, "item/1/d-1").label == "Dagger, stolen", "one nobody else owns does not")
+-- The game's EntityUUID is a value of its own, not a Lua string: asked by its text.
+local uuidValue = setmetatable({}, { __tostring = function() return "p-1" end })
+potion.props.EntityUUID = uuidValue
+local asValue = assert(Host.snapshot())
+local stealLine
+for _, e in ipairs(asValue.entries) do if e.label and e.label:find("Potion", 1, true) then stealLine = e.label end end
+check(stealLine == "Potion of Healing, quantity 3, steal", "an EntityUUID that is no string is asked by its text: " .. tostring(stealLine))
+potion.props.EntityUUID = "p-1"
+_G.WorldUI = nil
 check(#snapshot.entries == 3, "empty slots are skipped")
 check(snapshot.initialKey == "item/1/p-1", "focus starts on the first item")
 check(entry(snapshot, "takeAll").stop == "actions", "Take all is its own group")
@@ -148,25 +164,68 @@ slots[1].props.Object = potion; potion.props.Count = 3
 
 opened[1] = nil
 check(not Host.snapshot(), "a closed loot list releases input")
--- The keyboard pickpocket page (Pickpocket.xaml): the victim's items, each taken with its slot as
--- a double click does, the difficulty, Steal and Close.
+-- The keyboard pickpocket page selects the game's slot before using its Steal button.
 local ring = item("Ring", { EntityUUID = "r-1" })
 local ringSlot = node("ls.VMInventorySlot", { Index = 0, Object = ring })
-local pickModel = node("ls.DCPickpocket", { DifficultyCheck = 15, TakeItemCommand = command("steal"),
-    Container = node("ls.Character", { Name = "Mattis", Inventory = node("Inv", { Slots = { ringSlot } }) }) })
-local steal = node("ls.LSButton", { Name = "StealBtn", IsEnabled = true }, { node("TextBlock", { Text = "Steal" }) })
+local gold = item("Gold", { EntityUUID = "g-1", Count = 100 })
+local goldSlot = node("ls.VMInventorySlot", { Index = 7, Object = gold })
+local roll = node("Roll", { DifficultyCheck = 0, Chance = -1 })
+local pickModel = node("ls.DCPickpocket", { Roll = roll,
+    Container = node("ls.Character", { Name = "Mattis", Inventory = node("Inv", { Slots = { ringSlot, goldSlot } }) }) })
+local steal = node("ls.LSButton", { Name = "StealBtn", IsEnabled = false }, { node("TextBlock", { Text = "Steal" }) })
 local close = node("ls.LSButton", { Name = "CloseBtn" })
+local pickList = node("ListBox", { Name = "inventoryListBox" })
 local pickPage = node("ls.UIWidget", { Name = "Pickpocket", ContextName = "Pickpocket", DataContext = pickModel },
-    { node("ListBox", { Name = "inventoryListBox" }), steal, close })
+    { pickList, steal, close })
+local picked
+function Ext.Graph.SetControlValue(control, property, slot)
+    assert(control == pickList and property == "SelectedItem")
+    control.props.SelectedItem = slot
+    return true
+end
+function Ext.Graph.ScrollItemIntoView() return true end
+function Ext.Graph.Activate(control)
+    if control == close then canvas.children = { hotbar }; return true end
+    assert(control == steal and steal.props.IsEnabled and steal.props.CommandParameter == pickList.props.SelectedItem)
+    picked = steal.props.CommandParameter
+    return true
+end
 canvas.children = { hotbar, pickPage }
+tick(nav)
+key(nav, "DOWN")
+check(spoken[#spoken]:find("Gold, quantity 100", 1, true) and not pickList.props.SelectedItem and not picked,
+    "browsing reads the item without selecting or stealing it")
+
+local beforeSelection = #spoken
+key(nav, "RETURN")
+check(pickList.props.SelectedItem == goldSlot and not picked
+    and #spoken == beforeSelection + 1 and spoken[#spoken] == "Selected item: Gold, quantity 100",
+    "Enter selects the item and says its name once before the difficulty is ready")
+
+steal.props.CommandParameter, steal.props.IsEnabled = ringSlot, true
+roll.props.DifficultyCheck, roll.props.Chance = 15, 0.3
 snapshot = assert(Host.snapshot())
-check(snapshot.key == "Pickpocket" and snapshot.title == "Mattis. Difficulty: 15" and entry(snapshot, "item/r-1").label == "Ring",
-    "the keyboard pickpocket page is the container reader's, titled by the victim and the difficulty: " .. tostring(snapshot.title))
-check(not entry(snapshot, "difficulty") and snapshot.stopTitles.items == "Mattis, Difficulty: 15" and snapshot.back == "button/CloseBtn"
-    and not entry(snapshot, "button/CloseBtn"),
-    "it says the difficulty, and Escape closes it")
-check(snapshot.shortTitle == "Mattis", "a theft says the victim's name again, not the difficulty: " .. tostring(snapshot.shortTitle))
-local before = #executed
-check(Host.perform(snapshot.context, "item/r-1", "activate") and executed[before + 1].name == "steal"
-    and executed[before + 1].parameter == ringSlot, "Enter takes the item, the slot passed as a double click passes it")
+check(not snapshot.passiveSpeech and not Host.perform(snapshot.context, "button/StealBtn", "activate") and not picked,
+    "with several items, Steal rejects a stale target and the preview stays silent")
+
+ringSlot.props.Object = nil
+steal.props.CommandParameter = goldSlot
+tick(nav)
+check(#spoken == beforeSelection + 2 and spoken[#spoken] == "Difficulty: 15" and interrupts[#spoken] == false,
+    "the queued difficulty follows the selection without repeating the item")
+key(nav, "TAB")
+check(spoken[#spoken]:find("Steal 100 Gold. Difficulty 15.", 1, true) and not picked,
+    "focusing Steal reads the stack and difficulty without starting a roll")
+key(nav, "RETURN")
+check(picked == goldSlot, "Enter on Steal uses the selected slot")
+
+Host.speak("Sleight of Hand Successful", false)
+local speechCount = #spoken
+roll.props.Finished = true
+goldSlot.props.Object = nil
+tick(nav)
+check(#spoken == speechCount and entry(assert(Host.snapshot()), "empty"),
+    "the empty list refresh does not interrupt the result")
+key(nav, "ESCAPE")
+check(canvas.children[2] == nil, "Escape closes the native Pickpocket screen")
 print("graph-loot: " .. checks .. " checks passed")
