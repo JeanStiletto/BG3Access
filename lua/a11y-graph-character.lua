@@ -75,7 +75,9 @@ local ACTION_LABELS = { -- authored tooltips for icon-only buttons
 local MOD_LABELS = { leftBtn = { "LevelUpPreviousClass", "Previous class" },
     rightBtn = { "LevelUpNextClass", "Next class" } }
 -- Controls that mean the level-up's skill (expertise) or ability editor is on the panel.
-local LEVELUP_ABILITY = { editSkillsButton = true, skillsOverPanel = true, AbilityRoot = true }
+-- The last two are what a feat gives to spend: ability points and skills (CCLib_k featsPanel).
+local LEVELUP_ABILITY = { editSkillsButton = true, skillsOverPanel = true, AbilityRoot = true,
+    abilitySelection = true, skillSelection = true }
 local SPELL_BUTTONS = { SelectSelectableSpell = false, SelectAvailableSpell = false,
     DeselectAddedSpell = true, DeselectPreparedSpell = true, SelectSpell = false, DeselectSpell = true }
 -- DataTemplates.xaml's AbilityDisplayName and StatsDisplayName(Wrap).
@@ -719,6 +721,9 @@ function M.new(host)
         -- Spells chosen and spells on offer, each its own list: the game keeps a chosen spell in
         -- the offer too, marked, so one run of both said it twice with nothing to tell them apart.
         local spellLists = {}
+        -- The feat page's own heading with its count, "Select a Feat (0/1)", and the button of the
+        -- spell choice that is open beside the feat.
+        local featsTitle, openSpellChoice
         -- Plain lines already read in each stop: the spell selector's caption is drawn in the
         -- tab, the sub-panel and over each list, and was heard four times in a row (2026-12-13).
         local plainSeen = {}
@@ -1014,6 +1019,34 @@ function M.new(host)
                 if id == "levelUp" then gameplayPage = true end
                 if id == "gameplayPanel" then levelPanel = object end
                 if LEVELUP_ABILITY[id] then levelAbility = true end
+                -- The feat's plus and minus buttons share their names with the class arrows
+                -- (leftBtn, rightBtn); AbilitiesGraph reads these two parts whole.
+                if id == "abilitySelection" or id == "skillSelection" then return true end
+                if id == "featsTitle" then featsTitle = host.renderedText(object) end
+                -- A feat's spells (Magic Initiate): each choice has its caption with the count, the
+                -- spells picked so far, and a button that opens the list of spells beside it.
+                if id == "spellSelector" then
+                    selectionNumber = selectionNumber + 1
+                    local toggle, chosen = nil, {}
+                    walk(object, function(child)
+                        local name = read(child, "Name")
+                        if name == "editSpellSelectorBtn" then toggle = child; return true end
+                        if name == "DeselectAddedSpellButton" then
+                            chosen[#chosen + 1] = modelName(read(read(child, "DataContext"), "Spell"))
+                            return true
+                        end
+                    end, 1024, 32)
+                    local title = words(object)[1]
+                    if toggle and title then
+                        local key = "feat/spells/" .. selectionNumber
+                        local open = read(toggle, "IsChecked") == true
+                        if open then openSpellChoice = key end
+                        bind({ key = key, label = title, value = #chosen > 0 and table.concat(chosen, ", ") or caption(toggle),
+                            selected = open, activate = true, stop = "choices" }, { control = toggle }, choices)
+                    end
+                    selectionControls[tostring(object)] = true
+                    return true
+                end
                 -- The intro banner ("Level!") fades out over the choices; it holds nothing to
                 -- use, and its words are said by the screen title already.
                 if id == "LevelUpIntroPanel" then return true end
@@ -1167,6 +1200,15 @@ function M.new(host)
             bind({ key = "pending-section", label = host.translate("SelectionEditingInThisSectionIsNotSupportedYet", "Selection editing in this section is not supported yet"),
                 stop = "description" }, { passive = true, control = root }, info)
         end
+        -- What the chosen feat leaves to choose is a stop of its own, a Tab after the feats: behind
+        -- 41 of them nobody finds it.
+        local featName
+        if levelUp and activeTab == "featTab" then
+            for _, entry in ipairs(choices) do
+                if entry.key == selectedChoice then featName = entry.label end
+                if entry.stop == "choices" and not entry.key:find("^choice/") then entry.stop = "feat" end
+            end
+        end
         local page = (selectedSubtab or activeTab) .. "/" .. subpage
         if abilityResult and abilityResult.popup then page = page .. "/skills" end
         local screen = respec and "CharacterRespec" or levelUp and "CharacterLevelUp" or "CharacterCreation"
@@ -1174,6 +1216,7 @@ function M.new(host)
             or (respec and host.translate("Respec", "Respec"))
             or host.translate("h380aaa99gcf8bg4506gb7a7g547004b51261", "Character creation")
         local back = abilityResult and abilityResult.back
+            or openSpellChoice
             or (respec and bindings["button/OpenClassDetailsButton"] and "button/OpenClassDetailsButton" or nil)
             or (bindings["button/ExitRespec"] and "button/ExitRespec" or nil)
             or (bindings["button/ExitCC"] and "button/ExitCC" or nil)
@@ -1182,7 +1225,8 @@ function M.new(host)
         local snapshot = { key = screen .. "/" .. page,
             context = screenInstance .. ":" .. page .. ":" .. tostring(selectionModel),
             title = abilityResult and abilityResult.popup and abilityResult.title or screenTitle, entries = {},
-            stopTitles = { tabs = host.translate("Sections", "Sections"), choices = host.translate("Choices", "Choices"),
+            stopTitles = { tabs = host.translate("Sections", "Sections"), choices = featsTitle or host.translate("Choices", "Choices"),
+                feat = featName or activeTabTitle,
                 description = host.translate("Description", "Description"),
                 sheet = host.translate("CharacterSheet", "Character sheet"),
                 actions = host.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") },
