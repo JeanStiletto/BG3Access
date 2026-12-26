@@ -385,6 +385,12 @@ function M.new(host)
             local score = named.value or identity(dc, "Value")
             -- The total is not on the row; a change says the score and what is left to spend.
             local used, total = tonumber(read(ctx.model, "UsedAbilityPoints")), tonumber(read(ctx.model, "TotalAbilityPoints"))
+            -- A feat's points (CCLib_c featDetailsPanel) are its own, counted over its rows.
+            local feat = ctx.ancestor(base, function(o) return read(o, "Name") == "abilitySelection" end)
+            if feat then
+                used, total = (ctx.texts(feat).AbilitySelectionValue or ""):match("(%d+)%s*/%s*(%d+)")
+                used, total = tonumber(used), tonumber(total)
+            end
             if score and used and total then
                 score = host.format("AbilityScorePointsLeft", "%s, ability points available, %s", score, total - used)
             end

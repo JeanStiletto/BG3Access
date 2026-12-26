@@ -312,6 +312,20 @@ function M.new(host)
                 group = ctx.ancestor(base, function(o) return class(o):find("ItemsControl", 1, true) ~= nil end),
                 model = dc }
         end
+        -- A feat (CCLib_c featsPanel): a tick marks the chosen one, a lock or a dimmed tick one that
+        -- cannot be taken. Only the rows near the screen exist, so the model gives the place.
+        if dcKind == "ls.VMSelectableFeat" then
+            if not ctx.featPlaces then
+                ctx.featPlaces = {}
+                local feats = read(ctx.model, "SelectableFeats")
+                for i = 1, feats and #feats or 0 do ctx.featPlaces[tostring(feats[i])] = { index = i, count = #feats } end
+            end
+            local item = ctx.ancestor(base, function(o) return class(o):find("ListBoxItem", 1, true) ~= nil end)
+            local title = named.text or modelName(dc)
+            return title and { key = "row/" .. title, label = title, selected = read(item, "IsSelected") == true,
+                enabled = read(dc, "IsRequirementsMet") ~= false and read(dc, "IsAlreadyTaken") ~= true,
+                position = ctx.featPlaces[tostring(dc)], model = dc } or nil
+        end
         if list and list ~= ctx.panel and not PAD_FEATURE_LISTS[read(list, "Name")] then
             local listId = read(list, "Name")
             local tag, inherited = read(list, "Tag"), read(list, "InheritedTag")
@@ -473,6 +487,13 @@ function M.new(host)
         if tag == "raceskills" then return read(read(validity, "RacialSelectors"), "SkillProficiencySelectors") == false end
         if tag == "skills" then return read(read(validity, "ClassSelectors"), "SkillProficiencySelectors") == false end
         if tag == "expertise" then return read(read(validity, "ClassSelectors"), "SkillExpertiseSelectors") == false end
+        if tag == "feat" then return read(model, "SelectedFeat") == nil end
+        if tag == "featdetails" then
+            local feat = read(model, "SelectedFeatDetails")
+            local points, skills = read(feat, "FeatDetails"), read(feat, "FeatSkills")
+            return read(points, "SelectedAbilityCount") ~= read(points, "MaxSelectedAbilityCount")
+                or read(skills, "SelectedSkillCount") ~= read(skills, "MaxSelectedSkillCount")
+        end
         return dc ~= nil and read(dc, "IsComplete") == false
     end
     local function padTabValue(tag, model)
@@ -481,6 +502,7 @@ function M.new(host)
             local used, total = read(model, "UsedAbilityPoints"), read(model, "TotalAbilityPoints")
             if used and total then return tostring(used) .. "/" .. tostring(total) end
         end
+        if tag == "feat" then return (read(model, "SelectedFeat") and "1" or "0") .. "/1" end
         local skills = PAD_SKILL_GROUPS[tag] and read(read(model, "AllSkills"), PAD_SKILL_GROUPS[tag])
         local chosen, most = read(skills, "SelectedSkillCount"), read(skills, "MaxSelectedSkillCount")
         if chosen and most then return tostring(chosen) .. "/" .. tostring(most) end
