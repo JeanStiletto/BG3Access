@@ -1807,6 +1807,39 @@ function M.cameraTick()
     return true
 end
 
+-- The red glow round the minimap ---------------------------------------------------
+--
+-- The minimap glows and pulses red while the selected character stands in one of the story's
+-- danger zones (the hag's lair, the Thayan cellar), where the game refuses a long rest
+-- (Minimap.xaml and Minimap_c.xaml, PlayerCharacterProperties.IsInDangerZone). Said once on
+-- entering and once on leaving.
+M.dangerIn = false      -- what was said last, or taken over without a word
+M.dangerOf = nil        -- and whose it is
+
+function M.dangerTick(ws)
+    local function prop(o, name)
+        if o == nil then return nil end
+        return soft(function() return o:GetProperty(name) end)
+    end
+    local node = nil
+    for i = 1, #ws do
+        if ws[i].visible ~= false and tostring(ws[i].name):find("Minimap", 1, true) then node = ws[i].node end
+    end
+    local character = prop(prop(prop(node, "DataContext"), "CurrentPlayer"), "SelectedCharacter")
+    local properties = prop(character, "PlayerCharacterProperties")
+    local inside = prop(properties, "IsInDangerZone")
+    if type(inside) ~= "boolean" then return false end
+    local who = tostring(prop(character, "EntityUUID"))
+    local same = who == M.dangerOf
+    M.dangerOf = who
+    if inside == M.dangerIn then return false end
+    M.dangerIn = inside
+    -- Choosing a companion who stands outside is no leaving: the glow is gone, nobody moved.
+    if not inside and not same then return false end
+    say(inside and T("DangerZoneEntered", "In a danger zone") or T("DangerZoneLeft", "Out of the danger zone"), false)
+    return true
+end
+
 -- Which objects the player's own quests point at, by uuid.
 --
 -- Built out of the shipped journal table, but never out of the whole of it: it knows every

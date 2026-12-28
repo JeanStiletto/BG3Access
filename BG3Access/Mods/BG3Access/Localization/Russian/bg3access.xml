@@ -41,6 +41,8 @@
   <content contentuid="BG3AccessBoots" version="1">сапоги</content>
   <content contentuid="BG3AccessButtonA" version="1"> — кнопка A</content>
   <content contentuid="BG3AccessCameraIsFarAway0fM" version="1">Камера далеко, [1] м</content>
+  <content contentuid="BG3AccessDangerZoneEntered" version="1">В опасной зоне</content>
+  <content contentuid="BG3AccessDangerZoneLeft" version="1">Вне опасной зоны</content>
   <content contentuid="BG3AccessCampaign" version="1">Кампания </content>
   <content contentuid="BG3AccessCanAddUpTo" version="1">можно добавить до </content>
   <content contentuid="BG3AccessCanBeLowered" version="1">можно понизить</content>

@@ -1837,6 +1837,11 @@ A character's side is asked of the game in the same way (`h.side`): the server's
 (`Osi.IsEnemy`, `Osi.IsAlly`) from the last scan, or for someone the party does not see, asked with
 the next request. Nobody is called an enemy for being in another combat team.
 
+The minimap also glows red while the selected character stands in one of the story's danger zones,
+where a long rest is refused (`IsInDangerZone` in `Minimap.xaml` and `Minimap_c.xaml`): "In a danger
+zone" is said once on entering and "Out of the danger zone" once on leaving. Choosing a companion who
+stands outside says nothing.
+
 ## Who is around, in groups (2026-12-10)
 
 Stepping through the enemies with period, each with its ping, places them one at a time. By

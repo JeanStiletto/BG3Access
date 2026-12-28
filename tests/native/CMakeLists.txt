@@ -157,6 +157,8 @@ add_test(NAME world-radar COMMAND lua-check "${ROOT}/tests/world-radar.lua" "${R
 set_tests_properties(world-radar PROPERTIES TIMEOUT 15)
 add_test(NAME world-jumps COMMAND lua-check "${ROOT}/tests/world-jumps.lua" "${ROOT}")
 set_tests_properties(world-jumps PROPERTIES TIMEOUT 15)
+add_test(NAME nav-danger-zone COMMAND lua-check "${ROOT}/tests/nav-danger-zone.lua" "${ROOT}")
+set_tests_properties(nav-danger-zone PROPERTIES TIMEOUT 15)
 add_test(NAME nav-routes COMMAND lua-check "${ROOT}/tests/nav-routes.lua" "${ROOT}")
 set_tests_properties(nav-routes PROPERTIES TIMEOUT 15)
 add_test(NAME nav-story COMMAND lua-check "${ROOT}/tests/nav-story.lua" "${ROOT}")
