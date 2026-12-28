@@ -464,6 +464,29 @@ function M.new(host, K, T, P)
         n.reason = reason
     end
 
+    local function noteGap(gap)
+        if host.recordGap and not n.gapsNoted[gap] then
+            n.gapsNoted[gap] = true
+            pcall(host.recordGap, gap)
+        end
+    end
+    -- The graph takes each key once: one met twice left the whole screen unbuilt, and the player
+    -- heard nothing. An adapter hands over one binding per key, the one it met last, so the last
+    -- entry is the one kept: what is read is what Enter presses. The other is named in the gaps.
+    local function dropDoubles(snapshot)
+        local last, double = {}, nil
+        for i, entry in ipairs(snapshot.entries) do
+            if last[entry.key] then double = double or entry.key end
+            last[entry.key] = i
+        end
+        if not double then return end
+        local entries = {}
+        for i, entry in ipairs(snapshot.entries) do
+            if last[entry.key] == i then entries[#entries + 1] = entry end
+        end
+        snapshot.entries = entries
+        noteGap("control met twice: " .. tostring(snapshot.key) .. "/" .. tostring(double))
+    end
     -- The graph takes each stop as one run: a stop met again after another one left the whole
     -- screen unbuilt ("empty graph", the character sheet's tabs on 2026-12-03). Entries keep
     -- their order inside a stop and stops the order they first appear in; the adapter that
@@ -483,14 +506,11 @@ function M.new(host, K, T, P)
             for _, entry in ipairs(byStop[stop]) do entries[#entries + 1] = entry end
         end
         snapshot.entries = entries
-        local gap = "stop met twice: " .. tostring(snapshot.key) .. "/" .. tostring(again)
-        if host.recordGap and not n.gapsNoted[gap] then
-            n.gapsNoted[gap] = true
-            pcall(host.recordGap, gap)
-        end
+        noteGap("stop met twice: " .. tostring(snapshot.key) .. "/" .. tostring(again))
     end
 
     local function attach(snapshot)
+        dropDoubles(snapshot)
         groupStops(snapshot)
         local changed = not n.snapshot or n.snapshot.context ~= snapshot.context
         if changed then n.leaving = nil end

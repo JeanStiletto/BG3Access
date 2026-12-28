@@ -925,13 +925,24 @@ local function modWindow(widget)
     return ok and window or nil, adapter
 end
 worldMenuClosed = function() if inventoryAdapter then inventoryAdapter.worldMenuClosed() end end
+-- Two controls of a page under one key: the game does use an x:Name twice (leftBtn on the
+-- level-up, a book's two close buttons). The first keeps the key and its control, so Enter never
+-- presses the other one; the second is left out and named in the gaps, once a session. It used to
+-- be an error, and the whole screen went silent for it (the feat page, 9 s, 2026-12-26).
+local doublesNoted = {}
+local function doubled(page, key)
+    local gap = "control met twice: " .. page .. "/" .. key
+    if doublesNoted[gap] then return end
+    doublesNoted[gap] = true
+    pcall(H.recordGap, gap)
+end
 local function characterAdapterFor()
     if not characterAdapter then
         if not _G.CharacterGraph then return nil end
         characterAdapter = _G.CharacterGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, read = read, text = text, contextText = contextText, renderedText = renderedText, walk = walk,
             class = class, children = children, translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
-            record = record, stat = glossaryEnv.stat, handleText = handleText,
+            record = record, stat = glossaryEnv.stat, handleText = handleText, doubled = doubled,
             speak = function(line) H.speak(line, true) end })
     end
     return characterAdapter
@@ -1095,6 +1106,7 @@ local function inspectUncached(widget)
             if not _G.NewGameGraph then return nil, "new game adapter unavailable" end
             newGameAdapter = _G.NewGameGraph.new({ read = read, text = text, renderedText = renderedText, walk = walk,
                 class = class, label = label, buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, twinClaim = H.twinClaim, sentences = H.sentences,
+                doubled = doubled,
                 translate = function(key, fallback) return H.translate(key, fallback) end,
                 format = function(key, fallback, ...) return H.format(key, fallback, ...) end })
         end
@@ -1149,7 +1161,7 @@ local function inspectUncached(widget)
             or optionId == "Invalid" or optionId == "0" then optionId = itemType .. "/" .. rowText end
         local key = "option/" .. optionId
         if rows[key] then
-            if tostring(bindings[key].model) ~= tostring(dc) then error("Duplicate setting identity: " .. key) end
+            if tostring(bindings[key].model) ~= tostring(dc) then doubled(name, key); return end
             return key
         end
         byModel[tostring(dc)] = key

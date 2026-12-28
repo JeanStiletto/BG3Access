@@ -750,7 +750,7 @@ function M.new(host)
         -- tab, the sub-panel and over each list, and was heard four times in a row (2026-12-13).
         local plainSeen = {}
         local function bind(entry, binding, destination)
-            if bindings[entry.key] then error("Duplicate character creation identity: " .. entry.key) end
+            if bindings[entry.key] then host.doubled("character creation", entry.key); return end
             bindings[entry.key] = binding; destination[#destination + 1] = entry
         end
         local function scanDetails(panel, panelId)

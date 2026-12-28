@@ -385,8 +385,15 @@ both translate to that caption. Several other camera captions also repeat.
 
 Rows without `OptionType` now use the original `Text` identifier in their graph
 key, retaining the translated string only as the spoken label. Pointer addresses
-and realized positions are not persisted as identities. The duplicate identity
-guard remains in place for actual conflicting authored IDs.
+and realized positions are not persisted as identities.
+
+Two controls that still meet under one key no longer stop the page (2026-12-28; until
+then the adapter raised an error or the graph came out empty, and the screen was silent:
+books, the feat page, these key bindings). One of them is read and the other left out,
+with a line "control met twice: page/key" in `graph-gaps.json`, so an adapter that needs
+better keys still shows. The guard's purpose stays: the one that is read is the one Enter
+presses. An adapter that checks its keys keeps the first with its control; for the others
+the navigator keeps the last, whose control their single binding holds.
 
 The regression fixture failed with the reported detachment before the fix. All
 five suites now pass, including 92 UI checks: both equal-caption commands activate

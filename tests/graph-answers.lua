@@ -18,6 +18,7 @@ TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
 Glossary = assert(loadfile(root .. "/lua/a11y-glossary.lua"))()
 GlossaryData = assert(loadfile(root .. "/lua/a11y-glossarydata.lua"))()
 NewGameGraph = assert(loadfile(root .. "/lua/a11y-graph-new-game.lua"))()
+CharacterGraph = assert(loadfile(root .. "/lua/a11y-graph-character.lua"))()
 SaveGraph = assert(loadfile(root .. "/lua/a11y-graph-saves.lua"))()
 local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
 local Kernel = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
@@ -151,6 +152,60 @@ do
     canvas.children = { mainMenu }
     for _ = 1, 4 do tick(nav) end
     check(#spoken > before, "a list left without loading gives the menu back after its usual quarter second")
+    Ext.Graph.FocusControl, Ext.Graph.Activate = nil, nil
+end
+
+-- Two controls of one name on a page: the level-up (CharacterLevelUp.xaml:731,
+-- leftBtn of the class carousel, met twice in the log of 2026-12-26, 385734).
+do
+    LOCA.h6fefa28bg2149g4cacga071gd95b236b2d0b = "Close"
+    local gaps, pressed = {}, nil
+    local recordGap = Host.recordGap
+    function Host.recordGap(what) gaps[#gaps + 1] = what end
+    function Ext.Graph.FocusControl() return true end
+    function Ext.Graph.Activate(control) pressed = game.behind(control); return true end
+    local first, second = node("ls.LSButton", { Name = "leftBtn" }), node("ls.LSButton", { Name = "leftBtn" })
+    local tab = node("ListBoxItem", { Name = "levelupTab", IsSelected = true }, {
+        node("TextBlock", { Name = "label", Text = "New level" }), node("TextBlock", { Name = "selection", Text = "Fighter" }) })
+    canvas.children = { node("ls.UIWidget", { Name = "CharacterLevelUp", ContextName = "CharacterLevelUp",
+        DataContext = node("ls.DCCharacterLevelUp", { IsLevelUpComplete = false }) }, {
+        node("Grid", { Name = "levelUp" }, { node("ListBox", { Name = "gameplayTabs" }, { tab }),
+            node("Control", { Name = "gameplayPanel" }), first, second,
+            node("ls.LSButton", { Name = "CloseLevelUpButton", CommandParameter = "CloseWidget" }) }) }) }
+    local levelUp, reason = game.update(Host.snapshot)
+    check(levelUp, "a page with one name twice is still read: " .. tostring(reason))
+    local count = 0
+    for _, e in ipairs(levelUp.entries) do if e.key == "button/leftBtn" then count = count + 1 end end
+    check(count == 1, "one of the two is offered: " .. count)
+    check(game.update(Host.perform, levelUp.context, "button/leftBtn", "activate") and pressed == first,
+        "and Enter presses that one, never the one left out")
+    game.update(Host.snapshot)
+    check(#gaps == 1 and gaps[1]:find("character creation/button/leftBtn", 1, true),
+        "the gap names page and control, once: " .. table.concat(gaps, "; "))
+
+    -- What an adapter without a check hands over: two entries, and the binding of the later one.
+    gaps = {}
+    local taken
+    local snapshot, perform = Host.snapshot, Host.perform
+    function Host.snapshot()
+        local s, bindings = { key = "Shelf", context = "shelf", title = "Shelf", entries = {} }, {}
+        for _, name in ipairs({ "Rope", "Torch" }) do
+            s.entries[#s.entries + 1], bindings["item/same"] = { key = "item/same", label = name, stop = "items", activate = true }, name
+        end
+        s.entries[#s.entries + 1] = { key = "takeAll", label = "Take all", stop = "actions", activate = true }
+        Host.perform = function(_, wanted, action) if action == "activate" then taken = bindings[wanted] end return true end
+        return s
+    end
+    local nav, before = Navigator.new(Host, Kernel), #spoken
+    nav.start(); tick(nav)
+    check(nav.active, "nor does an unchecked key leave the screen silent: " .. tostring(nav.status().reason))
+    key(nav, "RETURN")
+    check(taken == "Torch" and said(before):find("Torch", 1, true) and not said(before):find("Rope", 1, true),
+        "what was read is what Enter takes: " .. said(before) .. " / " .. tostring(taken))
+    tick(nav); tick(nav)
+    check(#gaps == 1 and gaps[1] == "control met twice: Shelf/item/same", "that gap is noted once too: " .. table.concat(gaps, "; "))
+    Host.snapshot, Host.perform = snapshot, perform
+    Host.recordGap = recordGap
     Ext.Graph.FocusControl, Ext.Graph.Activate = nil, nil
 end
 
