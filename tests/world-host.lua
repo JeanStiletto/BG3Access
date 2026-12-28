@@ -787,6 +787,18 @@ do
     Osi.QuestUpdateIsUnlocked=function(_,q,s) return (q=="RES" and s=="FoundRune") and 1 or 0 end
     local steps=snap(player,65536,request.sequence,false,{{id="RES",steps={"FindCaptive","FoundRune"}}})
     check(steps and #steps.questSteps==1 and steps.questSteps[1]=="RES/FoundRune","the server answers which asked steps are reached")
+    -- A sub quest is known by one of two names (its parent's or its own); once one has answered,
+    -- only that one is asked.
+    local names={}
+    Osi.QuestUpdateIsUnlocked=function(_,q,s) names[q]=(names[q] or 0)+1; return q=="DEN" and s=="LearnedBear" and 1 or 0 end
+    steps=Server.questSteps(player,{{id="DEN_SUB",parent="DEN",steps={"LearnedPit","LearnedBear","Freed"}}})
+    check(#steps==1 and steps[1]=="DEN_SUB/LearnedBear","a sub quest's step is answered under its own name, though the story knows its parent's")
+    check(names.DEN==3 and names.DEN_SUB==1,"and the name that answered is the one asked from then on")
+    -- With the sub quests, an Act 1 journal asks some 900 steps: the last quest is answered too.
+    local many={}
+    for i=1,899 do many[i]="Step"..i end
+    many[900]="LearnedBear"
+    check(#Server.questSteps(player,{{id="DEN",steps=many}})==1,"a long journal is asked to its end")
     Osi.QuestUpdateIsUnlocked=unlocked
     reply.storyItems={{id="rune",position={1,0,1}}}
     check(h.accept(reply) and h.storyItems and h.storyItems.level==h.level and h.storyItems.list[1].id=="rune",
@@ -1294,6 +1306,35 @@ local journal=h.readJournal(mapNode)
 check(#journal==2 and journal[1].title=="hquest" and journal[1].main and journal[1].objectives[1].handle=="hfind"
     and journal[1].objectives[1].done and not journal[1].objectives[2].done,
     "the HUD's journal gives the open quests with their objectives, earliest first; finished quests are left out")
+-- Sub quests hang in their parent's view (JournalQuests.xaml, the template of ls:QuestView binds
+-- SubQuestViews), in views of the same kind. GetAllProperties hands out a plain table of the
+-- view's fields (the extender's NsHelpers.inl); a title is its handle.
+local game=assert(loadfile(root.."/tests/game-fixture.lua"))().new()
+local function vm(name,props)
+    local d=game.view(name,props)
+    d.GetAllProperties=function(object)
+        local out={}
+        for key,value in pairs(game.behind(object).props) do out[key]=game.hand(value) end
+        return out
+    end
+    return d
+end
+local function vmList(...) return game.list("Noesis::BaseCollection",{...}) end
+do
+    local function view(title,objective,running,...)
+        return vm("ls.QuestView",{QuestIsInProgress=running,SubQuestViews=vmList(...),
+            Quest=vm("ls.Quest",{Title=title,IsMainQuest=true,Objectives=vmList(vm("ls.QuestObjective",
+                {Description=objective,IsCompleted=false,ObjectivePriority=1000,Steps=vmList()}))})})
+    end
+    local page=vm("ls.Minimap",{DataContext=vm("ls.DCMinimap",{CurrentPlayer=vm("ls.Player",{JournalItemContainers=vmList(
+        vm("ls.QuestCategoryContainer",{QuestViews=vmList(
+            view("hrefugees","hkagha",true,view("hgoblins","hleaders",true),view("hritual","hidol",false)),
+            view("hover","hnothing",false,view("hoversub","hnothing",true)))}))})})})
+    local titles={}
+    for _,q in ipairs(h.readJournal(game.hand(page))) do titles[#titles+1]=q.title.."/"..q.objectives[1].handle end
+    check(table.concat(titles," ")=="hrefugees/hkagha hgoblins/hleaders",
+        "a quest's open sub quests are read with it, finished ones and those of a finished quest are not: "..table.concat(titles," "))
+end
 -- The people on the minimap, by entity (2026-12-08): a character marker with its GameObject's
 -- EntityUUID joins the sight snapshot with the marker's side; a trader at any distance, as its
 -- marker shows, for the scan to keep within its range (2026-12-20); what the server already

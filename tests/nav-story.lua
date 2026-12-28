@@ -84,6 +84,21 @@ local after = nav.questStoreLoad()
 check(after.quests.DEN_SnakeCourt == nil and after.last == "CHA_Chapel", "a closed quest leaves the store, the one before it is the last again")
 check(heard() == nil, "which is no news")
 
+-- A step of a sub quest comes under its parent's name, which has no such step, and its own
+-- (Osiris log 2026-12-07 15-48-24, DEN_Conflict and DEN_Conflict_SUB_Halsin).
+accept("DEN_Conflict"); accept("DEN_Conflict_SUB_Halsin")
+for _, character in ipairs(PARTY) do
+    event("QuestUpdateUnlocked", character, "DEN_Conflict", "LearnedBear")
+    event("SubQuestUpdateUnlocked", character, "DEN_Conflict_SUB_Halsin", "LearnedBear")
+end
+local halsin = heard()
+local bear
+for _, row in ipairs(QuestData.steps.DEN_Conflict_SUB_Halsin) do if row[1] == "LearnedBear" then bear = row[3] end end
+check(halsin and halsin:find(objective(bear), 1, true), "a sub quest's step says its objective: " .. tostring(halsin))
+check(nav.stepsHeard["DEN_Conflict_SUB_Halsin/LearnedBear"], "and is known under the sub quest's own name")
+close("DEN_Conflict")
+check(nav.questStoreLoad().last == "CHA_Chapel" and heard() == nil, "a quest that closes takes its sub quests along")
+
 -- A load: the client starts anew, and the store holds a quest since closed and, from before this
 -- change, one the player never had, as the last. The game is asked before anything is said.
 local function reload()

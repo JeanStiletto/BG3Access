@@ -1448,8 +1448,8 @@ same treatment. When the story moves
 on, the objective and the targets change with it. Quest rows are left out of Everything.
 
 - The quests come from the HUD's own journal list (`CurrentPlayer.JournalItemContainers` ->
-  `QuestViews` -> `Quest.Title`, `IsMainQuest`, `Objectives` with `Description` handle and
-  `IsCompleted`), which is current whether or not the journal was opened. The quest id comes
+  `QuestViews`, and the sub quests in each view's `SubQuestViews` -> `Quest.Title`,
+  `IsMainQuest`, `Objectives` with `Description` handle and `IsCompleted`), which is current whether or not the journal was opened. The quest id comes
   through an objective handle (`QuestData.oh`), and falls back to the title.
 - The game has no tracked quest: the HUD holds only the journal's selection and the "Show on
   map" command. Ctrl+Shift+F (free in the game and NVDA) follows or unfollows the selected
@@ -1471,7 +1471,8 @@ on, the objective and the targets change with it. Quest rows are left out of Eve
     once the story closed it. The server answers `DB_QuestIsClosed` with the step query.
 - A script target drops out in any of these cases:
   - every step it moves is reached. The server answers this every 3 s for all steps of the
-    open quests, by the game's `Osi.QuestUpdateIsUnlocked(character, quest, step)`. The steps
+    open quests, by the game's `Osi.QuestUpdateIsUnlocked(character, quest, step)` (a sub
+    quest's under its parent's name or its own, whichever is found to answer). The steps
     heard live (`Nav.stepsHeard`, the game's event `QuestUpdateUnlocked`) and the journal entries
     the HUD holds count too;
   - the party carries the item (for take);

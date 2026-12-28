@@ -612,6 +612,9 @@ end
 ---
 --- The event comes once for every character of the party, so a step already sent is left out.
 ---
+--- A sub quest's step comes twice, under its parent's name and, as `SubQuestUpdateUnlocked`, under
+--- its own (Osiris log, 2026-12-07 15-48-24). The journal table files it under its own.
+---
 --- Registered once per session and never unregistered, which is deliberate. The extender has
 --- no way to drop an Osiris listener, and a reload builds a second module whose listener would
 --- stack on the first. The guard is a global so the reload finds it: the closure left behind
@@ -637,6 +640,7 @@ function M.questListen()
         _P("[nav-srv] quest " .. quest .. " -> " .. step .. (open and "" or " (not open)"))
     end
     listen("QuestUpdateUnlocked", 3, onStep)
+    listen("SubQuestUpdateUnlocked", 3, onStep)
     listen("QuestClosed", 1, function(quest)
         M.reply({ cmd = "questClosed", quest = tostring(quest) })
         _P("[nav-srv] quest " .. tostring(quest) .. " closed")

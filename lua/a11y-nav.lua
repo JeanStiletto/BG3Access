@@ -3668,9 +3668,14 @@ end
 --- A quest is over. The one that takes its place as the last heard is no news, so it is not said.
 function M.questClosed(quest)
     local store = M.questStoreLoad()
-    local wasLast = store.last == quest
-    questsDrop({ quest })
-    if wasLast then
+    local before, gone = store.last, { quest }
+    -- Its sub quests end with it.
+    for id in pairs(store.quests) do
+        local q = _G.QuestData ~= nil and _G.QuestData.q[id] or nil
+        if q ~= nil and q[4] == quest then gone[#gone + 1] = id end
+    end
+    questsDrop(gone)
+    if store.last ~= before then
         local s = M.questRecall()
         M.questAnnounced = s and s.text or nil
     end

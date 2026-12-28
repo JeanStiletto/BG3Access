@@ -3443,12 +3443,22 @@ function M.new()
         local function walk(list,depth)
             for i=1,count(list) do
                 local c=uiProps(soft(function() return list[i] end))
-                local views=c.QuestViews
-                for j=1,count(views) do
-                    local view=uiProps(soft(function() return views[j] end))
+                -- A quest's sub quests hang one deeper, in its view's SubQuestViews, as the
+                -- journal's tree shows them (JournalQuests.xaml): most of Act 1's main line.
+                local open={}
+                local function gather(views)
+                    for j=1,count(views) do
+                        local view=uiProps(soft(function() return views[j] end))
+                        if view.QuestIsInProgress~=false then
+                            open[#open+1]=view; gather(view.SubQuestViews)
+                        end
+                    end
+                end
+                gather(c.QuestViews)
+                for _,view in ipairs(open) do
                     local q=uiProps(view.Quest)
                     local title=type(q.Title)=="string" and q.Title or nil
-                    if title and view.QuestIsInProgress~=false and not seen[title] then
+                    if title and not seen[title] then
                         seen[title]=true
                         local objectives={}
                         local list2=q.Objectives
@@ -3726,7 +3736,8 @@ function M.new()
                     local at=tonumber(heard[key])
                     if at and at>newestAt then newest,newestAt=s,at end
                 end
-                ask[#ask+1]={id=r.questId,steps=ids}
+                local data=qd.q and qd.q[r.questId]
+                ask[#ask+1]={id=r.questId,parent=data and data[4],steps=ids}
                 if h.questSteps and h.questSteps[r.questId.."/#closed"] then r.finished=true end
                 -- A step heard this session is newer than the HUD's journal: its objective is the
                 -- current one (journal order cannot tell, alternatives sit side by side in it).
