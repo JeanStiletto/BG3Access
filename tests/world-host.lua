@@ -527,6 +527,22 @@ do
         check(find("item").lift=="moving","a platform that moved sideways is moving")
         platform.Transform.Transform.Translate={0,0.2,2}
         later(); find("item"); later()
+        -- The grove's lift as logged (lift-state, 2026-12-20 699785.409): the platform 2.6 m east,
+        -- 0.7 m up and 3.9 m south of the lower lever, the middle of its bound 137.3 and 102.8 m off
+        -- with a reach of 137.4. Between two ends that is here; a lever without a place still
+        -- tells across from here.
+        local bound=platform.LevelInstanceState.WorldBound
+        platform.LevelInstanceState.WorldBound={Min={-0.1,0,-32.5},Max={274.7,0,242.3}}
+        platform.Transform.Transform.Translate={2.6,0.7,-1.9}
+        later(); find("item"); later()
+        check(find("item").lift=="here","level with the lower lever the platform is here, whatever its bound: "..tostring(find("item").lift))
+        Host.LIFT_LEVERS.item={"platform-1","high"}
+        check(find("item").lift=="here","and with the upper one")
+        Host.LIFT_LEVERS.item={"platform-1"}
+        check(find("item").lift=="across","a lever without a place still says across")
+        platform.LevelInstanceState.WorldBound=bound; platform.Transform.Transform.Translate={0,0.2,2}
+        later(); find("item"); later()
+        check(find("item").lift=="here","and here beside it")
         Host.LIFT_LEVERS.item={"platform-1","on"}
         check(find("item").liftEnd=="on" and not find("item").lift,"the lever on the platform says its place and no state")
         -- A platform not loaded yet is asked for again after a few seconds, not given up on.

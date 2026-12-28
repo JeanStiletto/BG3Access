@@ -2080,7 +2080,10 @@ function M.new()
         lifts.sample[platform]=sample
         return sample
     end
-    -- The platform's place from the lever: here, above, below, across, or moving.
+    -- The platform's place from the lever: here, above, below, across, or moving. A lever at the
+    -- lower or upper end has no "across": level with it, the platform is at that end. The grove's
+    -- WorldBound is 275 m wide with its middle 170 m off, and its platform 4.7 m beside the lower
+    -- lever was "across" (2026-12-20).
     local function liftState(id,position)
         local lever=id and LIFT_LEVERS[id]
         local platform=lever and lever[1]
@@ -2093,7 +2096,7 @@ function M.new()
         if sample.moving then state="moving"
         elseif dy>2.5 then state="above"
         elseif dy<-2.5 then state="below"
-        elseif math.sqrt((center[1]-position[1])^2+(center[3]-position[3])^2)>reach+6 then state="across"
+        elseif not lever[2] and math.sqrt((center[1]-position[1])^2+(center[3]-position[3])^2)>reach+6 then state="across"
         else state="here" end
         if lifts.said[id]~=state then
             lifts.said[id]=state

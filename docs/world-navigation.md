@@ -870,7 +870,7 @@ constellation scripts (`Mods/Shared/Scripts/constellations`) and the story goals
   so the platform is read where it is instead: a moving platform is a level instance
   (`LevelInstanceState.MovingPlatform`) with a transform. Its lever says "platform here",
   "above", "below", "across" (level with the lever but away from it, the hanging platforms of
-  the Underdark city) or "moving" (its place changed on any axis since the sample before, so a
+  the Underdark city; never at a lever of a lower or upper end, where level means at that end) or "moving" (its place changed on any axis since the sample before, so a
   raft or a hanging platform that moves level is heard moving too; each platform is sampled at
   most four times a second, and that sample serves every lever of it in view). Which lever
   belongs to which platform only the story files say, so `M.LIFT_LEVERS` in
