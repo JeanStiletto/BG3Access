@@ -466,6 +466,10 @@ initial attachment. It chooses the first enabled main action on a fresh visit
 and preserves remembered focus on returns. This does not delay already active
 menu updates or settings navigation.
 
+A save chosen in the list closes the list before the loading screen is up, and the menu
+under it stands still for longer than those 250 ms: "Main menu, Load game" was said in
+every load from the main menu (logs to 2026-12-28). After such a press the menu waits up
+to 2 s for the loading screen, and is read when none comes; any other screen is read at once.
 A return is a screen uncovered again. The navigator keeps the list of screens each opened
 from the one before (`n.open`): a menu, a split or a page of options closed gives the screen
 below it back where the cursor stood. A screen the game closed is forgotten and opens on its

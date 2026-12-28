@@ -17,7 +17,41 @@ Tooltips = assert(loadfile(root .. "/lua/a11y-tooltips.lua"))()
 TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
 Glossary = assert(loadfile(root .. "/lua/a11y-glossary.lua"))()
 GlossaryData = assert(loadfile(root .. "/lua/a11y-glossarydata.lua"))()
+NewGameGraph = assert(loadfile(root .. "/lua/a11y-graph-new-game.lua"))()
+SaveGraph = assert(loadfile(root .. "/lua/a11y-graph-saves.lua"))()
 local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
+local Kernel = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
+local Navigator = assert(loadfile(root .. "/lua/a11y-graph-nav.lua"))()
+
+-- A navigator over the canvas: the clock, the keys and the speech are the test's.
+local now, published, queue, spoken = 0, nil, {}, {}
+function Ext.Graph.IsKeyboardMode() return true end
+function Ext.Graph.CanOwnInput() return true end
+function Host.time() return now end
+function Host.speak(line) spoken[#spoken + 1] = line end
+function Host.log() end
+function Host.trace() end
+function Host.publish(context, keys) published = { context = context, keys = keys }; return true end
+function Host.release() published, queue = nil, {} end
+function Host.poll() local e = table.remove(queue, 1); if e then return e.context, e.key end end
+function Host.subscribe() return 1 end
+function Host.unsubscribe() end
+local function tick(nav, ms) now = now + (ms or 100); game.update(nav.tick) end
+local function key(nav, name)
+    check(published ~= nil, "the screen holds the keys before " .. name)
+    queue[#queue + 1] = { context = published.context, key = name }
+    tick(nav, 10)
+end
+local function said(from) return table.concat(spoken, " | ", from + 1) end
+local function words(value) return node("TextBlock", { Text = value }) end
+local function button(name, label, extra)
+    local props = { Name = name, IsEnabled = true }
+    for k, v in pairs(extra or {}) do props[k] = v end
+    return node("ls.LSButton", props, { words(label) })
+end
+-- MainMenu.xaml: the main buttons, each by its x:Name.
+local mainMenu = node("ls.UIWidget", { Name = "MainMenu" },
+    { button("ContinueButton", "Continue"), button("LoadGameButton", "Load Game") })
 
 -- A link to a condition whose text has gaps. Names, handles and parameters are the game's
 -- (Status_KNOCKED_DOWN.txt, Status_BOOST.txt), the texts those of english.xml, shortened.
@@ -55,6 +89,69 @@ do
         "damage that needs the character's modifier is not called the weapon's")
     check(Pad.paramWord("DealDamage(MainMeleeWeapon/2, MainMeleeWeaponDamageType)") == "half melee weapon damage",
         "the weapon's own damage still is")
+end
+
+-- Loading from the main menu (LoadGame.xaml, as in tests/graph-saves.lua; the order of the screens
+-- is the log's of 2026-12-28 01-36, 508088.332 on): the list closes, the menu shows through for
+-- about half a second, then the loading screen comes.
+do
+    local save = node("ls.VMSavegame", { Title = "Before the fight", LevelName = "Blighted Village",
+        TimeString = "23/9/2026 18:30", Validity = "Valid" })
+    local tav = node("ls.VMPlaythrough", { ProtagonistName = "Tav", PlaythroughString = "tav-1",
+        Saves = game.list("Array", { save }) })
+    local model = node("ls.DCSavegames", { ExistingPlaythroughs = game.list("Array", { tav }), SelectedSave = save })
+    local row = node("ListBoxItem", { DataContext = save }, {})
+    local expander = node("Expander", { DataContext = tav, IsExpanded = true }, {
+        node("ls.LSListBox", { Name = "PlaythroughSavegames" }, { row }),
+        node("ls.LSButton", { CommandParameter = tav }, { words("Tav") }) })
+    local load = button("LoadSaveBtn", "Load game")
+    local list = node("ls.UIWidget", { Name = "LoadGame", ContextName = "LoadSaveGames", DataContext = model }, {
+        node("ListBox", { Name = "PlaythroughHolder" }, { node("ListBoxItem", { DataContext = tav }, { expander }) }),
+        node("StackPanel", { Name = "ButtonsContainer" },
+            { button("CloseBtn", "Cancel", { CommandParameter = "CloseWidget" }), load }) })
+    local loadingScreen = node("ls.UIWidget", { Name = "LoadingScreen" })
+    local missingMods = node("ls.UIWidget", { Name = "Dialog_box", ContextName = "MessageBox",
+        DataContext = node("ls.DCMessageBox") }, { words("Mods are missing."), button("Ok", "OK") })
+    function Ext.Graph.FocusControl() return true end
+    function Ext.Graph.Activate(control)
+        if game.behind(control) == load then canvas.children = { mainMenu } end
+        return true
+    end
+    local function choose()
+        canvas.children = { mainMenu, list }
+        local nav = Navigator.new(Host, Kernel)
+        nav.start(); tick(nav)
+        check(nav.status().focus == "save/tav-1/Before the fight", "the list opens on the game's selected save: "
+            .. tostring(nav.status().focus) .. " " .. tostring(nav.status().reason))
+        local before = #spoken
+        key(nav, "RETURN")
+        return nav, before
+    end
+    local nav, before = choose()
+    for _ = 1, 6 do tick(nav) end
+    check(#spoken == before, "the menu under the list is not read while the save loads: " .. said(before))
+    canvas.children = { loadingScreen }
+    tick(nav)
+    canvas.children = { mainMenu }
+    for _ = 1, 4 do tick(nav) end
+    check(said(before):find("Load Game", 1, true) or said(before):find("Continue", 1, true),
+        "after the loading screen the menu is read as ever")
+    nav, before = choose()
+    for _ = 1, 30 do tick(nav) end
+    check(nav.active and #spoken > before, "without a loading screen the menu is read after the wait")
+    nav, before = choose()
+    canvas.children = { mainMenu, missingMods }
+    for _ = 1, 4 do tick(nav) end
+    check(said(before):find("Mods are missing.", 1, true) ~= nil, "a message that comes instead is read at once: " .. said(before))
+    -- The neighbour: Escape out of the list reads the menu as quickly as before.
+    canvas.children = { mainMenu, list }
+    nav = Navigator.new(Host, Kernel)
+    nav.start(); tick(nav)
+    before = #spoken
+    canvas.children = { mainMenu }
+    for _ = 1, 4 do tick(nav) end
+    check(#spoken > before, "a list left without loading gives the menu back after its usual quarter second")
+    Ext.Graph.FocusControl, Ext.Graph.Activate = nil, nil
 end
 
 print(string.format("%d answer checks passed", checks))

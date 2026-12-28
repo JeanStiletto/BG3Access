@@ -28,6 +28,11 @@ local EMPTY_GRACE = 300
 -- landing on another entry is said (Escape from a spell's variants stays on the action bar,
 -- review of #16, 2026-12-22), and an entry still unavailable afterwards is said then.
 local LEAVE_QUIET = 1000
+-- The save list closes over a chosen save before the loading screen is up, and the menu it was
+-- opened from shows through: "Main menu, Load game" was said for 0.2 to 0.4 s, in every load from
+-- the main menu (logs to 2026-12-28; the loading screen came 0.55 to 0.70 s after the press). That
+-- menu waits for the loading screen this long, and is read after all when none comes.
+local LOAD_WAIT = 2000
 local SKILLS_OPEN_WAIT = 500
 local SKILLS_OPEN_KEYS = { "ESCAPE" }
 
@@ -451,6 +456,7 @@ function M.new(host, K, T, P)
         n.pendingAttach = nil
         n.pendingBrowse = nil
         n.focusUnheard = nil
+        if reason:find("startup screen", 1, true) then n.loading = nil end
         if reason == "no supported screen" or reason:find("startup screen", 1, true) or reason == "stopped" then
             n.passiveSpeech = {}
         end
@@ -1165,6 +1171,9 @@ function M.new(host, K, T, P)
             if dispatched and action == "activate" and before == n.snapshot.back then
                 n.leaving = { context = n.snapshot.context, deadline = host.time() + LEAVE_QUIET }
             end
+            if dispatched and action == "activate" and entry.loads then
+                n.loading = { context = n.snapshot.context, deadline = host.time() + LOAD_WAIT }
+            end
             -- The live test's journal: every press and whether the game took it (focus moves are
             -- not presses and are left out).
             if host.playtest and action ~= "focus" then
@@ -1321,6 +1330,16 @@ function M.new(host, K, T, P)
                 local snapshot, reason = host.snapshot()
                 n.lastScan = now
                 if not snapshot then detach(reason); return end
+                -- Only the menu under the save list waits for the load; anything else that comes up
+                -- (a message about missing mods) is read at once.
+                if n.loading and (now >= n.loading.deadline
+                    or not snapshot.underSaves and snapshot.context ~= n.loading.context) then n.loading = nil end
+                if n.loading and snapshot.underSaves then
+                    n.active = false
+                    host.release()
+                    releasePad()
+                    return
+                end
                 local attachDelay = snapshot.attachDelay
                 -- A dismissed confirmation can expose the old parent for a
                 -- few frames before loading replaces it. Settle that parent

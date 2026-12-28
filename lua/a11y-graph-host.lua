@@ -1475,6 +1475,7 @@ local function inspectUncached(widget)
         -- The game's main buttons appear 100 ms apart. Wait for their entry
         -- set to settle before taking input or choosing initial focus.
         snapshot.attachDelay = 250
+        snapshot.underSaves = true
         snapshot.stopTitles = { account = text("hc019bff0g8d60g4131gb9dag0c716bfaf7f6") or H.translate("hc019bff0g8d60g4131gb9dag0c716bfaf7f6", "Larian account"),
             information = H.translate("Information", "Information"), menu = (gameMenu and H.translate("GameMenu", "Game menu") or H.translate("h7c03e707g0f8cg4bf2g8772g315774fc4fa4", "Main menu")),
             multiplayer = H.translate("h908649e6gdfe9g4a44g8bf3ga66cc295f28e", "Multiplayer") }
