@@ -778,7 +778,7 @@
   <content contentuid="BG3AccessSavesEmpty" version="1">저장된 게임 없음</content>
   <content contentuid="BG3AccessPadHold" version="1">[1] 길게 누르기</content>
   <content contentuid="BG3AccessTextField" version="1">입력란</content>
-  <content contentuid="BG3AccessPadCameraBack" version="1">. 왼쪽 스틱 버튼이나 왼쪽 트리거를 누르면 시점이 돌아옵니다</content>
+  <content contentuid="BG3AccessPadCameraBack" version="1">. 왼쪽 스틱 버튼을 두 번 누르면 시점이 돌아옵니다</content>
   <content contentuid="BG3AccessPadLeftStickPress" version="1">왼쪽 스틱 버튼</content>
   <content contentuid="BG3AccessPadRightStickPress" version="1">오른쪽 스틱 버튼</content>
   <content contentuid="BG3AccessPadPrompt" version="1">[1], [2]</content>
@@ -1361,4 +1361,7 @@
   <content contentuid="BG3AccessKeySignDollar" version="1">달러 기호</content>
   <content contentuid="BG3AccessKeySignRightParen" version="1">닫는 소괄호</content>
   <content contentuid="BG3AccessKeySignAsterisk" version="1">별표</content>
+  <content contentuid="BG3AccessPadCameraBackCursorMode" version="1">. 왼쪽 스틱 버튼을 누르면 시점이 돌아오고 커서 모드가 꺼집니다</content>
+  <content contentuid="BG3AccessPadCursorModeOn" version="1">커서 모드 켜짐</content>
+  <content contentuid="BG3AccessPadCursorModeOff" version="1">커서 모드 꺼짐</content>
 </contentList>
