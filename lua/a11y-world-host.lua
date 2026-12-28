@@ -219,7 +219,7 @@ function M.unwatch()
 end
 function M.new()
     local api=Ext.Navigation
-    local h={visible={},known={},sightAt=-math.huge,requestedAt=-math.huge,sequence=0,
+    local h={visible={},traps={},known={},sightAt=-math.huge,requestedAt=-math.huge,sequence=0,
         lastSequence=0,clips={},warnings={},actor=nil,scene=nil,pending={},knownCount=0,loopState={},surfaces={},markers={}}
     function h.time() return Ext.Utils.MonotonicTime()/1000 end
     -- Milliseconds to a microsecond, for timing the parts of a tick (a11y-world, SLOW_MS).
@@ -593,6 +593,8 @@ function M.new()
         h.addCameraPeople(snapshot)
         h.states=type(snapshot.states)=="table" and snapshot.states or {}
         h.game=type(snapshot.minigame)=="table" and snapshot.minigame or nil
+        h.traps={}
+        for _,trap in ipairs(type(snapshot.traps)=="table" and snapshot.traps or {}) do h.traps[trap]=true end
         if type(snapshot.storyItems)=="table" then h.storyItems={level=h.level,list=snapshot.storyItems} end
         if type(snapshot.questSteps)=="table" then
             local set={}
@@ -1015,7 +1017,7 @@ function M.new()
         local scene=level.."/"..id
         if h.scene~=scene then
             local sameLevel=(h.level or h.scene and h.scene:match("^(.*)/[^/]*$"))==level
-            h.scene=scene; h.level=level; h.visible={}; h.sides={}; h.forgetGone(); h.states={}; h.known={}; h.knownCount=0; h.sightAt=-math.huge
+            h.scene=scene; h.level=level; h.visible={}; h.sides={}; h.forgetGone(); h.states={}; h.traps={}; h.known={}; h.knownCount=0; h.sightAt=-math.huge
             if not sameLevel then
                 h.playtest("level",{level=level})
                 if h.noteLevel then h.noteLevel(level) end
@@ -1854,7 +1856,7 @@ function M.new()
     local READ={}
     for _,name in ipairs({"eoc::inventory::MemberComponent","InventoryMember","ecl::Item","ClientItem","Health",
         "CanBeTargeted","eoc::item_template::CanMoveComponent","InteractionDisabled","eoc::item_template::DestroyedComponent",
-        "UseAction","Ladder","IsDoor","Door","eoc::item::PortalComponent","ItemPortal","LevelTransition","Trap","CanInteract",
+        "UseAction","Ladder","IsDoor","Door","eoc::item::PortalComponent","ItemPortal","LevelTransition","CanInteract",
         "eoc::inventory::OwnerComponent","InventoryOwner","ecl::Character","ClientCharacter","HasOpened",
         "eoc::item::HasOpenedComponent","eoc::item::MapMarkerStyleComponent","MapMarkerStyle"}) do READ[name]=true end
     local function changed(old,new)
@@ -1941,7 +1943,7 @@ function M.new()
                 now={name=fresh.name,kind=fresh.kind,contents=fresh.contents,downed=fresh.downed}})
         end
         for _,key in ipairs({"name","kind","contents","health","downed","open","closed","locked","clutter","position","breakable",
-            "lit","glow","effect","effects","switch","facing","steal","forbidden","lift","liftEnd","statuses","concentration"}) do
+            "lit","glow","effect","effects","switch","facing","steal","forbidden","trap","lift","liftEnd","statuses","concentration"}) do
             item[key]=fresh[key]
         end
         return item
@@ -2182,6 +2184,8 @@ function M.new()
         if not position then return nil end
         local kept=facts(entity,id)
         local components=kept.components
+        -- One of the traps the party has found (the server's M.foundTraps), never merely armed.
+        local trap=h.traps[id]
         if components["eoc::inventory::MemberComponent"] and component(entity,"InventoryMember")
             and soft(function() return entity.InventoryMember.Inventory end)~=nil then return nil end
         if kind=="visible" then
@@ -2201,14 +2205,15 @@ function M.new()
             if isItem and (components.InteractionDisabled or components["eoc::item_template::DestroyedComponent"]
                 or not (breakable or components.UseAction or components["eoc::item_template::CanMoveComponent"] or components.Ladder
                     or components.IsDoor or components.Door or components["eoc::item::PortalComponent"] or components.ItemPortal
-                    or components.LevelTransition or components.Trap or components.CanInteract
+                    or components.LevelTransition or trap or components.CanInteract
                     or components["eoc::inventory::OwnerComponent"] or components.InventoryOwner)) then
                 return nil
             end
             if components.IsDoor or components.Door then kind="doors"
             elseif components["eoc::item::PortalComponent"] or components.ItemPortal or components.LevelTransition
                 or components.Ladder then kind="exits"
-            elseif components.Trap then kind="traps"
+            -- A door, a way out or a chest with a trap stays what it is and says the trap as a state.
+            elseif trap and not (components["eoc::inventory::OwnerComponent"] or components.InventoryOwner) then kind="traps"
             -- A character before an inventory: a body has one too, and read as a container it
             -- waited for HasOpened, which a body never gets (live 2026-12-03: the fisher on the
             -- beach, looted and empty, came back "container, not searched" once out of sight).
@@ -2273,12 +2278,12 @@ function M.new()
             locked=type(state)=="table" and state.locked==true or nil,contents=contents,
             story=type(state)=="table" and state.story==true or nil,
             storyInside=type(state)=="table" and state.storyInside==true or nil,
-            clutter=clutter,
+            clutter=clutter,trap=trap,
             -- One of the player's own party (the client's PartyMember, as partyHolds reads it),
             -- not any ally: the player knows the party by name, an allied stranger they do not.
             party=kind=="allies" and component(entity,"PartyMember")~=nil or nil,
             poi=components["eoc::item::MapMarkerStyleComponent"]==true or components.MapMarkerStyle==true,
-            breakable=kind=="objects" and components.Health and components.CanBeTargeted
+            breakable=(kind=="objects" or kind=="traps") and components.Health and components.CanBeTargeted
                 and not (components.UseAction or components.CanInteract or components["eoc::item_template::CanMoveComponent"]) or nil,
             -- Anything with hit points that the game lets be targeted, a barrel that opens too: a
             -- readied spell can be aimed at it (Fire Bolt at an oil barrel). Unlike breakable, it
@@ -4557,6 +4562,9 @@ function M.new()
                     -- forgotten: a summon that expired would otherwise stay "seen earlier" for
                     -- good, and one only out of the client's range comes back once loaded.
                     if entity==nil and PERSON_KINDS[row.kind] then gone=true end
+                    -- A trap is one only while the server says so: the row can be from a later
+                    -- save, or from another game on this level, in which the party had found it.
+                    if entity==nil and row.kind=="traps" and not h.traps[id] then gone=true end
                     local item=entity and not gone and record(entity,id,"visible")
                     -- A remembered person (the player's rule, 2026-12-19) stays "seen earlier" while
                     -- they are where they were seen, as a sighted player keeps someone they passed
@@ -4578,7 +4586,7 @@ function M.new()
                     if entity and not item and not gone then remember({"objects",memoryLevel,"rows",id},nil)
                     elseif not gone then
                         item=item or {id=id,name=row.name,kind=row.kind,position=copy(row.position),visible=true,
-                            clutter=row.clutter}
+                            clutter=row.clutter,trap=h.traps[id]}
                         item.remembered=true; item.marker=true; item.near=3
                         item.story=item.story or row.story; item.storyInside=item.storyInside or row.storyInside
                         -- Out of sight a flame or glow is not seen, as a door's state is not.

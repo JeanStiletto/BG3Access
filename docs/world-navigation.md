@@ -822,6 +822,19 @@ The scanner speaks the state a sighted player sees, in the game's own words:
   never opened. This mirrors the game's `ContainerState` in `WorldTooltips.xaml`, which shows
   "Name - Empty" and "Name*". The client reads `HasOpened` and the contents; contents of a
   never-opened container are not trusted, because they may not be replicated yet.
+- **Traps the party has found:** each is said once when it comes into sight within 20 m of the
+  character ("Trap: Tripwire, north, 4 metres"), which also stops a walk the mod started. One
+  that is nothing else, a tripwire, a mine or a vent, is listed under Hazards, traps; a door, way
+  out or chest stays in its own list and says "trap", in the game's word, after its name. The game
+  has no trap component. The server asks the story as the story's own trap tutorial does
+  (`GLO_Tutorials`): `DB_PerceptionSkillCheck(character, item, 1)`, written for each check that
+  succeeds, at the moment the game shows the thing, and `Osi.IsTrapArmed(item)`, which is 0 once
+  it is disarmed. The first is asked of everything, since a trap nobody has noticed is armed all
+  the same and can sit on a thing in plain sight; such a trap is never told, sent to the client or
+  logged. The ids go in the sight snapshot as `traps`. `IsTrapArmed` answers nothing for the
+  goblin tunnel's turrets and the grove prison's mushrooms (Osiris logs, December 2026): these
+  stay what they are by name. A remembered trap is one only while the server says so, since the
+  memory file is older or newer than the save.
 
 Levers and switches have no state in their templates (all of them are `StoryUse`), and many
 lever puzzles keep their meaning in a story database of their own (for example

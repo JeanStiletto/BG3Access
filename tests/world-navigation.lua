@@ -1977,6 +1977,19 @@ do
     local again=0
     for _,line in ipairs(d.spoken) do if line:find("Trap: Pressure plate",1,true) then again=again+1 end end
     check(trapSaid==1 and again==1,"a found trap is said once with its place: "..tostring(d.spoken[#d.spoken]))
+    -- A character switch beside it is no new find, another level is a new one.
+    local function said(text) local count=0; for _,line in ipairs(d.spoken) do if line:find(text,1,true) then count=count+1 end end; return count end
+    d.actor({context="A/other",position={0,0,0},entity="other",name="Other",combat=false}); d.tick(0.5); d.tick(0.5)
+    check(said("Trap: Pressure plate")==1,"changing the character does not say a known trap again")
+    d.actor({context="B/other",position={0,0,0},entity="other",name="Other",combat=false}); d.tick(0.5)
+    check(said("Trap: Pressure plate")==2,"on another level it would")
+    d.actor({context="B/player",position={0,0,0},entity="player",name="Player",combat=false}); d.tick(0.5)
+    -- On a door or chest the trap is a state after the name; one without a trap says none.
+    d.items[#d.items+1]={id="crate",entity="crate",name="Crate",kind="containers",trap=true,position={0,0,3},visible=true}
+    d.tick(0.5)
+    check(said("Trap: Crate, north, 3.0 metres")==1,"a trap found on a chest is said as any other")
+    for _=1,6 do d.key("PAGEDOWN") end
+    check(said("Crate, containers, trap, north")>=1 and said("Door, doors, north")>=1 and said("Door, doors, trap")==0,"the chest says its trap, the door has none")
     check(d.nav.whereIs("Statue shoots Player for 7")=="Statue, south, 6.0 metres","the attacker is placed: "..tostring(d.nav.whereIs("Statue shoots Player for 7")))
 end
 -- Parser coverage uses the game's Lua dialect, including injected bootstrap chunks.

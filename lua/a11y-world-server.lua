@@ -306,6 +306,22 @@ function M.gone(ids)
     end
     return out
 end
+-- The traps the party has found and that are still armed, by the story's own rule (GLO_Tutorials,
+-- "Traps tutorial"): a perception check that succeeded, whoever of the party made it, which is
+-- also when the game shows the trap, and IsTrapArmed. Both are needed. A trap nobody has noticed
+-- is just as armed, and a door or chest stands in plain sight with it: asked for IsTrapArmed
+-- alone, the scanner would give it away.
+function M.foundTraps()
+    local out,asked={},{}
+    for _,row in ipairs(soft(function() return Osi.DB_PerceptionSkillCheck:Get(nil,nil,1) end) or {}) do
+        local id=type(row[2])=="string" and (#row[2]>36 and row[2]:sub(-36) or row[2]) or nil
+        if id and not asked[id] then
+            asked[id]=true
+            if soft(function() return Osi.IsTrapArmed(id)==1 end) then out[#out+1]=id end
+        end
+    end
+    return out
+end
 local function storyFor(actor)
     local level=levelOf(actor)
     local now=clock()
@@ -388,6 +404,7 @@ function M.snapshot(actor,user,sequence,story,quests,regions,sides,gone)
         -- marked, and the client says so (h.accept), rather than losing the rest in silence.
         if count>=4096 then out.cut={kept=count,of=#visible}; break end
     end
+    out.traps=M.foundTraps()
     if story then out.storyItems=storyFor(actor) end
     if quests then out.questSteps=M.questSteps(actor,quests) end
     if regions then out.regions=M.regions(regions) end

@@ -337,9 +337,11 @@ function M.new(host,keys,audio,combat,field,minigames)
         -- A trap the party has just found (the game shows one once a check spots it), said once
         -- with its place; a walk the mod started stops (n.danger), as a sighted player stops at
         -- the red outline.
-        n.trapsSaid=n.trapsSaid or {}
+        -- Kept for the level: a change of character beside a known trap is no find.
+        local level=n.actor and tostring(n.actor.context):match("^(.*)/[^/]*$")
+        if not n.trapsSaid or n.trapsLevel~=level then n.trapsSaid,n.trapsLevel={},level end
         for _,item in ipairs(n.items) do
-            if item.kind=="traps" and not item.remembered and not n.trapsSaid[item.id] and n.actor and n.danger
+            if (item.kind=="traps" or item.trap) and not item.remembered and not n.trapsSaid[item.id] and n.actor and n.danger
                 and distance(item.position,n.actor.position)<=20 then
                 n.trapsSaid[item.id]=true
                 local stopped=n.danger(now)
@@ -465,6 +467,8 @@ function M.new(host,keys,audio,combat,field,minigames)
         -- own checks (a11y-world-host, h.illegal).
         if item.steal then text=text..", "..T("h884b6c13g5338g497dga91bg582640938cf9", "steal")
         elseif item.forbidden then text=text..", "..T("ForbiddenUse", "forbidden") end
+        -- A trap the party has found on a door or chest, in the game's own word.
+        if item.trap and item.kind~="traps" then text=text..", "..T("h10851057g7f2cg4e3cgb301ge9b112e27554", "trap") end
         -- What else a sighted player sees on it (docs/world-navigation.md, object state): where a
         -- lever, button or plate stands, a flame (only with sayLit: every torch would have it),
         -- a visible effect in the game's name or ours, and the facing of what the story turned.
@@ -3019,7 +3023,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         if not n.actor or actor.context~=n.actor.context then
             dropSearch()
             if n.map then leaveMap("scene changed") end
-            release(); dropPadAim(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil; n.trapsSaid={}
+            release(); dropPadAim(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil
             n.useOnArrival=nil; n.asking=nil
             -- Back from the map, or on to it, on the same level and character: the world cursor
             -- where it was (the map keeps it for Escape). Any other return recenters.

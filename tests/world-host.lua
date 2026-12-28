@@ -1650,6 +1650,104 @@ check(h.resolve("chest",actor)==remembered,"a remembered object resolves for wal
 local noMemory=true
 for _,entry in ipairs(h.scan({0,0,0},10,actor,{})) do if entry.id=="chest" then noMemory=false end end
 check(noMemory,"with the setting off nothing out of sight is remembered")
+-- Traps, from the server's answer to the list. The things are the game's own: component names from
+-- the object census of WLD_Main_A (2026-12-09, S_CHA_TrapRoom_Gaspit1 and the tripwire of the bandit
+-- cave, "ecl::Item" for the server's "esv::Item"), the story's answers from the Osiris logs
+-- (2026-12-14 09-47-06 and 2026-12-19: DB_PerceptionSkillCheck(character, item, 1 or 0) with the
+-- names in front of the ids; IsTrapArmed 1 for the tripwire, the vent, the cage door and the
+-- chest of the tunnel, no value for a buried mound).
+do
+    local game=assert(loadfile(root.."/tests/game-fixture.lua"))().new()
+    local function id(n) return "00000000-0000-4000-8000-00000000000"..n end
+    local ids={wire=id(1),vent=id(2),mound=id(3),cage=id(4),chest=id(5),portrait=id(6)}
+    local function thing(key,x,names,components)
+        names[#names+1]="ecl::Item"; names[#names+1]="ls::LevelComponent"
+        components=components or {}
+        components.GetAllComponentNames=function() return names end
+        components.Uuid=game.struct("ls::uuid::Component",{EntityUuid=ids[key]})
+        components.Transform=game.struct("ls::TransformComponent",{Transform=game.struct("ls::Transform",{Translate=game.raw({x,0,1})})})
+        entities[ids[key]]=game.hand(game.entity(components))
+        aggregate.ServerSightAggregatedData.Entities[key.."-sight"]={Entity=entities[ids[key]]}
+    end
+    local disarm={"eoc::CanBeDisarmedComponent","eoc::DisarmableComponent","eoc::spell_cast::CanBeTargetedComponent"}
+    local function with(...) local out={table.unpack(disarm)}; for _,name in ipairs({...}) do out[#out+1]=name end; return out end
+    local use="eoc::item_template::UseActionComponent"
+    thing("wire",1,with(use)); thing("vent",2,with()); thing("mound",3,{use})
+    thing("cage",4,with(use,"eoc::item::DoorComponent")); thing("chest",5,with(use,"eoc::inventory::OwnerComponent"))
+    thing("portrait",6,with(use))
+    local keep={compSet=_G.Nav.compSet,nameOf=_G.Nav.nameOf,viewshed=player.SightEntityViewshed,visible=h.visible,states=h.states,
+        load=Ext.IO.LoadFile}
+    local plain=keep.compSet
+    _G.Nav.compSet=function(e)
+        if type(e)=="table" then return plain(e) end
+        local set={}
+        for _,full in ipairs(e:GetAllComponentNames()) do
+            set[full]=true; set[(full:match("([^:]+)$"):gsub("Component$",""))]=true
+        end
+        return set
+    end
+    player.SightEntityViewshed={Viewshed={"wire-sight","vent-sight","mound-sight","cage-sight","chest-sight","portrait-sight"}}
+    local armed={[ids.wire]=1,[ids.vent]=1,[ids.cage]=1,[ids.chest]=1,[ids.portrait]=1}
+    local checked={}
+    Osi.IsTrapArmed=function(thing) return armed[thing] end
+    Osi.DB_PerceptionSkillCheck={Get=function(_,who,what,result)
+        check(who==nil and what==nil and result==1,"only checks that succeeded are asked for, whoever made them")
+        local rows={}
+        for _,row in ipairs(checked) do if row[3]==result then rows[#rows+1]=row end end
+        return rows
+    end}
+    local function noticed(name,key,result) checked[#checked+1]={"S_Player_Wyll_c774d764-4a17-48dc-b470-32ace9ce447d",name.."_"..ids[key],result} end
+    local function look()
+        local answer=Server.snapshot(player,65536,h.sequence)
+        h.pending[h.sequence]={scene=h.scene,at=h.time()}
+        check(h.accept(answer),"the answer is taken")
+        local byKey,rows={},{}
+        for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do rows[entry.id]=entry end
+        for key,thingId in pairs(ids) do byKey[key]=rows[thingId] end
+        return byKey,answer
+    end
+    local function untold(row) return not row or row.kind~="traps" and not row.trap end
+    -- Armed, in plain sight, and nobody has noticed: not a word, whatever the game would answer.
+    noticed("S_GOB_GoblinHeretic_CageDoor","cage",0)
+    local seenNow,answer=look()
+    check(next(answer.traps)==nil,"a trap nobody has noticed never leaves the server")
+    for _,state in pairs(answer.states) do check(state.trap==nil,"nor as a state") end
+    check(seenNow.cage and seenNow.cage.kind=="doors" and untold(seenNow.cage),"an unnoticed trap on a door is not told")
+    check(seenNow.chest and seenNow.chest.kind=="containers" and untold(seenNow.chest),"nor one on a chest")
+    check(seenNow.portrait and seenNow.portrait.kind=="objects" and untold(seenNow.portrait),"nor one on a thing in plain sight")
+    check(untold(seenNow.wire) and untold(seenNow.vent),"nor a trap that is nothing else")
+    -- Noticed: each is told as what it is.
+    noticed("S_GOB_Checkpoint__Tripwire_A_000","wire",1); noticed("S_CHA_TrapRoom_Gaspit1","vent",1)
+    noticed("S_GOB_BuriedMound_05","mound",1); noticed("S_GOB_GoblinHeretic_CageDoor","cage",1); noticed("S_DEN_TunnelChest","chest",1)
+    seenNow=look()
+    check(seenNow.wire and seenNow.wire.kind=="traps","a found tripwire is a trap")
+    check(seenNow.vent and seenNow.vent.kind=="traps","a found vent is listed, though it offers nothing to use")
+    check(seenNow.cage.kind=="doors" and seenNow.cage.trap,"a found trap on a door is a state of the door")
+    check(seenNow.chest.kind=="containers" and seenNow.chest.trap,"and on a chest one of the chest")
+    check(seenNow.mound and untold(seenNow.mound),"a buried mound found by the same check is no trap")
+    check(untold(seenNow.portrait),"what was not noticed stays untold beside those that were")
+    check(h.recheck(seenNow.chest).trap,"read anew before it is said, the state is still there")
+    -- Out of sight the row stays a trap; one disarmed is none.
+    player.SightEntityViewshed={Viewshed={}}
+    seenNow=look()
+    check(seenNow.vent and seenNow.vent.remembered and seenNow.vent.kind=="traps","a found trap out of sight is remembered as one")
+    armed[ids.chest]=0
+    check(untold(look().chest),"a disarmed one is no trap any more")
+    -- The memory's file outlives the save: in one from before the find the row must tell nothing.
+    checked={}
+    seenNow=look()
+    check(untold(seenNow.wire) and untold(seenNow.vent) and untold(seenNow.cage),"an earlier save does not know the trap")
+    noticed("S_GOB_Checkpoint__Tripwire_A_000","wire",1)
+    player.SightEntityViewshed={Viewshed={"wire-sight"}}; look()
+    player.SightEntityViewshed={Viewshed={}}; entities[ids.wire]=nil
+    check(look().wire,"a found one the client no longer holds is still remembered")
+    checked={}
+    check(look().wire==nil,"and in the earlier save it is not listed at all")
+    for _,thingId in pairs(ids) do entities[thingId]=nil; h.forgetFacts(thingId) end
+    Osi.IsTrapArmed,Osi.DB_PerceptionSkillCheck=nil,nil
+    _G.Nav.compSet=keep.compSet; player.SightEntityViewshed=keep.viewshed
+    h.visible,h.states,h.traps=keep.visible,keep.states,{}
+end
 -- One the game takes out of the world is not listed (2026-12-08: the windmill's rope, taken off
 -- stage once used, stayed "seen earlier"): the game holds it invisible. It is kept in memory: a
 -- save from before puts it back, and it is "seen earlier" again.
