@@ -124,6 +124,19 @@ for id in pairs(accepted) do accepted[id] = nil end
 check(heard() == nil and nav.questStoreLoad().quests.CHA_Chapel, "a story still loading makes nothing forgotten")
 accepted.CHA_Chapel = true
 
+-- A ready check: the game's own question is its box's to say, which the graph reads; a mod's
+-- question (Trials of Tav, notes/trials.md) comes as its text and is still said here.
+do
+    ReadyData = assert(loadfile(root .. "/lua/a11y-rcdata.lua"))()
+    local before = #spoken
+    event("ReadyCheckGlobal", "ReadyCheck_EndNight", "ReadyCheck_EndNight_TalksLeft", 1, "S_Player_Gale")
+    check(#spoken == before and nav.readyPending == "ReadyCheck_EndNight", "the game's question is left to its box")
+    event("ReadyCheckFailed", "ReadyCheck_EndNight")
+    check(#spoken == before + 1 and nav.readyPending == nil, "a refusal is still said, another player's too")
+    event("ReadyCheckSpecific", "TOT_Start", "Start playing?", 1, "host", "", "", "")
+    check(spoken[#spoken]:find("Start playing?", 1, true), "a mod's question is said: " .. spoken[#spoken])
+end
+
 -- The place the party is in, as the minimap writes it (Minimap.xaml binds CurrentPlayer
 -- .SelectedCharacter.PlayerCharacterProperties.CurrentSubregionName; a translated string reaches
 -- Lua as its handle, NsHelpers.inl). The game's banner says a place entered, ours only what no

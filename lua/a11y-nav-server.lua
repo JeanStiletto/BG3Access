@@ -750,12 +750,10 @@ end
 --- - an id, and the key of the message the modal shows. There are about fifteen of them in the
 --- game, and between them they are every point of no return there is: the crossing out of an
 --- act, the boat that does not come back, the last door of the story. Sighted players read that
---- box. In the controller interface it is one of the easiest things to walk past.
+--- box, and the graph reads it out.
 ---
---- The message key is all that crosses the wire; the client turns it into a sentence through the
---- shipped table, the same way it does with quests and places. Which also means the layer says
---- exactly what Larian wrote, in the language the game is being played in, rather than a warning
---- invented here that would have to be kept true across patches.
+--- The message key is all that crosses the wire; the client knows the game's own keys by the
+--- shipped table and leaves those to the box. A mod's question it says itself.
 ---
 --- **Passed and failed are reported too, and neither is ever answered from here.** Reading the
 --- question out is help; pressing the button for the player is not, and a wrong press here would

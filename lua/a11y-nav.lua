@@ -2979,25 +2979,26 @@ end
 -- this level, and one at the end of a day that says somebody in camp still wants to talk -
 -- which is the whole of what a player misses by resting on and never listening.
 --
--- All of that already exists, written and translated. It is simply never heard from here,
--- because it arrives as a modal box in an interface that is read by eye. So: the server hears
--- the check being raised and sends the message key, and this turns the key into the game's own
--- sentence. Nothing is invented and nothing is translated by the layer.
+-- All of that exists, written and translated, in the box the game shows, and the graph reads the
+-- box with its answers. From here the same sentence came a tenth of a second earlier and was cut
+-- off by it (heard 2026-12-07 and 2026-12-13), so the game's own questions are left to the box.
+-- What this says is a mod's question, which no log yet shows the graph reading: the server hears
+-- the check being raised and sends its text.
 --
 -- **It never answers.** Reading the question out is the whole job; pressing the button would be
 -- the most expensive mistake this layer could make.
 M.readyPending = nil
 
---- Say the ready check the game has just raised, in the game's own words.
+--- Say the ready check a mod has just raised.
 function M.readySay(id, key)
     M.readyPending = id
     local rd = _G.ReadyData
     local pad = _G.Pad
-    local h = (rd ~= nil and type(rd.msg) == "table") and rd.msg[key] or nil
-    local text = nil
+    if rd ~= nil and type(rd.msg) == "table" and rd.msg[key] ~= nil then return nil end
+    local h, text = nil, nil
     -- A mod's own question (Trials of Tav) carries a handle or the text itself, not a key of
     -- the game's table.
-    if h == nil and _G.Lang ~= nil and _G.Lang.isHandle(key) then h = key end
+    if _G.Lang ~= nil and _G.Lang.isHandle(key) then h = key end
     if h ~= nil and pad ~= nil and pad.loca ~= nil then
         local t = soft(function() return pad.loca(h) end)
         if type(t) == "string" and t ~= "" and t ~= h then text = t end
