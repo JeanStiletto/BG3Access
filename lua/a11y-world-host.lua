@@ -2602,14 +2602,18 @@ function M.new()
         if not v or not (v.LeftX or v.LeftY) then return nil end
         return v.LeftX or 0,v.LeftY or 0,pad.leftStickPushed and pad.leftStickPushed()==true
     end
-    -- The radar stops asking once the cursor rests (a11y-world-audio). A flip not yet confirmed
-    -- or a walk the time budget left out at that moment would go unheard: logged, to learn
-    -- whether the rest it waits for is long enough.
-    function h.radarRest()
+    -- The radar stops asking once the cursor rests and nothing waits (a11y-world-audio): no flip
+    -- unconfirmed, no walk the time budget left out. How many do is counted here.
+    function h.radarWaiting()
         local S=h.radarState and h.radarState.radar.state
-        if not S then return end
+        if not S then return 0 end
         local waiting=#(S.carry or {})
         for i=1,4 do if S[i] and S[i].cand then waiting=waiting+1 end end
+        return waiting
+    end
+    -- What still waits when the longest rest is over goes unheard: logged.
+    function h.radarRest()
+        local waiting=h.radarWaiting()
         if waiting>0 then h.diagnostic("radar-rest-waiting",{waiting=waiting,radar=h.radarState.radar.describe()}) end
     end
     -- The game's explored layer (about 20 KB per read on the Nautiloid, 160 KB on WLD_Main_A).

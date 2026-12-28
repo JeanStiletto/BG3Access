@@ -1716,8 +1716,9 @@ tiles, so such a miss is next to impossible) and the pathfinder, and
 `tests/world-radar.lua` runs it on drawn maps. It follows a point: the exploration cursor now,
 and any other point, such as a camera's aim, needs only a different argument. It is asked every
 50 ms while that point moves or the listener turns, and for half a second after, the time its
-own rule needs to confirm a change once the point stands; then not again until it moves. What
-it still waited on when it went quiet is logged as `radar-rest-waiting`.
+own rule needs to confirm a change once the point stands; longer, up to 1.5 s, while a change is
+still unconfirmed or a side unread; then not again until it moves. What it still waited on when it
+went quiet is logged as `radar-rest-waiting`.
 
 A walk with the stick in the "changes" mode on 2026-12-07 stuck 171 times in 37 minutes, and
 the log could say where but not what was heard: the radar wrote none of its verdicts. It now
