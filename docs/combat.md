@@ -402,7 +402,9 @@ said first, before the hit chance, so a target that cannot be hit is known at th
     `AdjustedTarget` within 1 m). No guessed wait. A point the game never answers for in a
     second is only logged, as the set then still belongs to an earlier aim. The answer: "hits allies: Lae'zel, you, catches Goblin, Goblin archer", or
     "catches nobody". WrathAccess's readout on the stop, not on every step. Allies come first
-    and always by name; more than four others are counted ("catches 6 others"). The same set
+    and always by name, then every other creature by name, then the things; more than four
+    things are counted ("catches Zurk, Tale, catches 5 others": until 2026-12-27 the two goblins
+    were in the number). The same set
     at the next rest is not said again. On the pad the game's cursor is already there. Resting
     on the creature aimed at keeps that aim: its preview and the others its area catches are the
     answer there (the point's aim had cleared Ice Knife's hit chance on the goblin, 2026-12-10).
@@ -416,7 +418,17 @@ said first, before the hit chance, so a target that cannot be hit is known at th
     "No preview for this target" on every target (2026-12-10). The game pulls a point beyond the
     zone's reach in along the same line, so its answer counts when its aim lies within 10
     degrees of that direction from the caster. Who the zone catches is said on each creature
-    chosen, "No preview for this target" when the game gives no answer, and I uses the zone at
+    chosen, "No preview for this target" when the game gives no answer, and the question before
+    the use names them again, "catches nobody" as well (2026-12-27: a Cleave known to catch
+    nobody was asked about as "No preview for this target" and spent). The game keeps a zone's set
+    for the way the character faces, and it turns to a new aim over some frames: the set of the
+    first update said "catches nobody" of a goblin 1.1 m away (2026-12-27). So the answer waits
+    until the character has turned to the game's own aim and two updates agree; Enter
+    before that asks without it, and it follows. Read in bg3_dx11.exe (2026-12-28): the client's
+    steering (0x14193b5c0) turns the character each frame by its speed toward
+    `SteeringComponent.TargetRotation` and lands on that angle itself; the longest turn logged took
+    0.53 s. Without the turn there is no answer, where the last direction's was given after 0.8 s
+    before. I uses the zone at
     the creature's place. A zone chosen in the bar, not readied, is clicked once the game's
     preview is that zone at that place (its target within 1 m, or that way within 10 degrees),
     not on the creature, which it never names: every chosen zone was refused (2026-12-10).

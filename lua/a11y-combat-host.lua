@@ -631,7 +631,8 @@ function M.new()
         local _, sides = overlay()
         local function add(e, id)
             listed[id] = true
-            out[#out + 1] = { name = entityName(e), side = id == meId and "self" or h.relation(e, sides), at = _G.Nav.positionOf(e) }
+            out[#out + 1] = { name = entityName(e), side = id == meId and "self" or h.relation(e, sides), at = _G.Nav.positionOf(e),
+                creature = soft(function() return e.IsCharacter end) ~= nil }
         end
         for key, value in pairs(soft(function() return set.Highlights end) or {}) do
             local e = type(key) == "number" and value or key
@@ -741,6 +742,9 @@ function M.new()
     -- the aim: the creature, or a point within AIM_NEAR of ours (its Target or AdjustedTarget,
     -- the game may set the point on the ground). Then the set is that update's answer, and
     -- done(list, raw, info) is called with it, once. A later watch replaces this one; nil stops it.
+    -- want.turn, for a zone: the answer is taken once the character has turned to the game's aim
+    -- (turnedTo) and the set is the same as an update before, never earlier: until then it is the
+    -- last direction's. One that does not turn gives no answer (a11y-combat, PREVIEW_GIVE_UP).
     -- info: the game's aimed point and how far it lay from ours, for the log.
     local AIM_NEAR = 1.0
     local ZONE_TURN = 10
@@ -751,6 +755,19 @@ function M.new()
         local function bearing(q) return math.deg(math.atan(q[3] - from[3], q[1] - from[1])) end
         local turn = math.abs((bearing(at) - bearing(p) + 180) % 360 - 180)
         return turn <= ZONE_TURN and turn or nil
+    end
+    -- Whether the character has turned to the point: a cone or a square goes the way it faces, and
+    -- it turns to a new aim over some frames. Read in the first frame, the set was the last
+    -- direction's: "catches nobody" of a Cleave at a goblin 1.1 m away, and five seconds later it
+    -- caught him (2026-12-27; Wyll faced 127 degrees elsewhere). A model looks along its own -z
+    -- (the aims of 2026-12-10: exactly 180 from +z once turned). The game turns it by its speed
+    -- each frame and onto the angle itself at the end (0x14193b5c0). True without a direction to tell.
+    local TURNED = 5
+    local function turnedTo(me, p)
+        local at, r = _G.Nav.positionOf(me), soft(function() return me.Transform.Transform.RotationQuat end)
+        if not at or not r or not tonumber(r[4]) or math.sqrt((at[1] - p[1]) ^ 2 + (at[3] - p[3]) ^ 2) < 0.3 then return true end
+        local faces, wanted = 2 * math.atan(r[2], r[4]) + math.pi, math.atan(p[1] - at[1], p[3] - at[3])
+        return math.abs((math.deg(wanted - faces) + 180) % 360 - 180) <= TURNED
     end
     local areaWatch
     local function stopWatch()
@@ -784,13 +801,24 @@ function M.new()
         stopWatch()
         if not want then return true end
         if not (Ext.Entity and Ext.Entity.OnSystemPostUpdate) then return false end
-        local watch = {}
+        local watch, since, last = {}, h.time(), nil
         watch.sub = soft(function()
             return Ext.Entity.OnSystemPostUpdate("ClientSpellPreview", function()
                 if areaWatch ~= watch then return end
                 local ok, matched, info = pcall(aimedAt, want)
                 if not ok or not matched then return end
                 local list, raw = h.caught(want.entity)
+                if want.turn and want.point then
+                    local turned = turnedTo(select(3, selected()), info and info.at or want.point)
+                    local names = {}
+                    for _, who in ipairs(list or {}) do names[#names + 1] = who.side .. who.name end
+                    table.sort(names)
+                    local set = turned and tostring(raw) .. table.concat(names, "|") or nil
+                    local settled = set ~= nil and set == last
+                    last = set
+                    if not settled then return end
+                    if info then info.after = h.time() - since end
+                end
                 stopWatch()
                 pcall(done, list, raw, info)
             end)

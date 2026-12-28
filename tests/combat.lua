@@ -1099,6 +1099,18 @@ end
 -- An answer heard for a planned spot: Enter says what the click will really do, and asks first
 -- even with the question switched off.
 -- An action meant for a creature, used at bare ground, says so; one meant for a place does not.
+do
+    local b = fixture({ creatureSpell = function(s) return s == "Projectile_FireBolt" end })
+    b.combat.asks = function() return true end
+    b.state.inCombat, b.state.acting, b.state.myTurn = true, { "Tav" }, true
+    local function enter() b.combat.action("interactCursor", { cursor = { 4, 0, 1 } }); b.tick(0.1); b.tick(0.1) end
+    b.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }; b.tick()
+    enter(); check(b.last() == "Fire Bolt on the ground at the cursor, press again to confirm", "the question names the ground: " .. b.last())
+    enter(); check(#b.used == 1 and b.last() == "Fire Bolt on the ground at the cursor", "and it can still be cast there: " .. b.last())
+    b.armed = { key = "Projectile_Jump/0", name = "Jump", spell = "Projectile_Jump" }; b.tick(0.3)
+    enter(); check(b.last() == "Jump at the cursor, press again to confirm", "a jump is meant for a place: " .. b.last())
+end
+
 -- An enemy selected, then an action readied, then Enter: it is still the selection.
 do
     local b = fixture()
@@ -1117,6 +1129,7 @@ do
     check(b.last() == "No target", "an exit is no target: " .. b.last())
 end
 
+-- Enter's question names the caster's own side the area catches, and only them.
 -- A shot that is only blocked: Enter says what is in the way, asks nothing and clicks nothing. One
 -- too far as well is still the game's to walk to, and out of a fight the click goes as ever.
 -- A new planned spot is heard as sounds: what can be attacked from there first, then the
@@ -1198,9 +1211,17 @@ do
     a.combat.restAt({ 9, 0, 9 }); a.answer({}); a.tick(0.02)
     check(a.last() == "catches nobody", "an empty area says so: " .. a.last())
     local many = {}
-    for i = 1, 6 do many[i] = { name = "Goblin " .. i, side = "enemies" } end
+    for i = 1, 6 do many[i] = { name = "Candle " .. i, side = "neutrals" } end
     a.combat.restAt({ 9, 0, 10 }); a.answer(many); a.tick(0.02)
-    check(a.last() == "catches 6 others", "many are counted: " .. a.last())
+    check(a.last() == "catches 6 others", "many objects are counted: " .. a.last())
+    -- The creatures among them are named, however many things there are (2026-12-27: "catches 7
+    -- others" was two goblins among candles and fish).
+    table.insert(many, 2, { name = "Zurk", side = "enemies" }); many[#many + 1] = { name = "Tale", side = "enemies" }
+    many[#many + 1] = { name = "Sheep", side = "neutrals", creature = true }
+    a.combat.restAt({ 9, 0, 11 }); a.answer(many); a.tick(0.02)
+    check(a.last() == "catches Zurk, Tale, Sheep, catches 6 others", "creatures by name, objects counted: " .. a.last())
+    a.combat.restAt({ 9, 0, 13 }); a.answer({ { name = "Candle", side = "neutrals" }, { name = "Zurk", side = "enemies" } }); a.tick(0.02)
+    check(a.last() == "catches Zurk, Candle", "few objects are named, after the creatures: " .. a.last())
     -- No answer from the game (no preview there): nothing is said, the old set is not read.
     said = #a.spoken
     a.combat.restAt({ 9, 0, 12 }); a.tick(0.5); a.tick(0.6)
@@ -1275,6 +1296,38 @@ do
     a.taskMatch = nil
 end
 
+-- Enter on a creature with a cone readied (Cleave) asks with whoever it catches, nobody too: the
+-- question said "No preview for this target", and the action was spent on air (2026-12-27).
+do
+    local b
+    b = fixture({ areaKind = function() return "zone" end, caught = function() return b.caught end,
+        aimArea = function() return true end, watchArea = function(want, done) if want then b.watched = done end; return true end })
+    b.combat.asks = function() return true end
+    b.state.inCombat, b.state.acting, b.state.myTurn = true, { "Tav" }, true
+    local zurk = { id = "zurk", entity = "ZURK", name = "Zurk", kind = "enemies", position = { 9, 0, 9 } }
+    b.preview = { canExecute = true, info = {} }
+    b.armed = { key = "Zone_Cleave/0", name = "Cleave", spell = "Zone_Cleave" }; b.tick(); b.combat.review(zurk)
+    b.caught = {}; b.watched({}, 0, {}); b.tick(0.02)
+    b.combat.action("interactReview", { item = zurk })
+    check(b.last() == "Cleave on Zurk, catches nobody, press again to confirm" and #b.used == 0, "nobody: " .. b.last())
+    b.tick(0.1); b.combat.action("aimDetails"); b.combat.review(zurk)
+    b.caught = { { name = "lenar", side = "allies" }, { name = "Zurk", side = "enemies" } }
+    b.watched(b.caught, 2, {}); b.tick(0.02)
+    b.combat.action("interactReview", { item = zurk })
+    check(b.last() == "Cleave on Zurk, hits allies: lenar, catches Zurk, press again to confirm", "each once: " .. b.last())
+    b.combat.action("interactReview", { item = zurk })
+    check(#b.used == 1, "the second press uses it")
+    b.preview = { canExecute = false, info = { "Not enough actions" } }
+    b.combat.action("interactReview", { item = zurk })
+    check(#b.used == 1 and b.last() == "Not enough actions", "a refusal stays the game's: " .. b.last())
+    -- Enter while the character still turns: no old answer in the question, the new one follows.
+    b.preview, b.caught = { canExecute = true, info = {} }, {}
+    b.combat.review(zurk); b.combat.action("interactReview", { item = zurk })
+    check(b.last() == "Cleave on Zurk, press again to confirm", "nothing is claimed yet: " .. b.last())
+    b.watched({ { name = "Zurk", side = "enemies" } }, 1, {}); b.tick(0.02)
+    check(b.last() == "catches Zurk", "who it catches is said once known: " .. b.last())
+end
+
 -- A target of several that is too far is refused at once: the click walks nowhere (Bless on Wyll,
 -- 2026-12-27). The neighbour, an action with one target, still walks there.
 do
@@ -1291,6 +1344,50 @@ do
     tg = { max = 1, chosen = 0, names = {} }
     b.combat.action("interactReview", { item = wyll })
     check(b.last():find("press again to confirm", 1, true), "one target is asked about, as ever: " .. b.last())
+end
+
+-- A cone's set is taken once the character has turned to the aim: read before, "catches nobody" was
+-- said of a goblin a step away (2026-12-27, the facings of that log).
+do
+    local function vm(props) return { GetProperty = function(_, key) return props[key] end } end
+    local saved = { Ext = _G.Ext, Nav = _G.Nav }
+    local now, post, vrak = 0, nil, { Uuid = { EntityUuid = "vrak" }, Health = { Hp = 23, MaxHp = 27 }, IsCharacter = {} }
+    local set, aimed = {}, { 393.25, 33, -31.75 }
+    local function facing(y, w) return { 0, y, 0, w } end
+    local me = { Uuid = { EntityUuid = "wyll" }, Transform = { Transform = { RotationQuat = facing(0.5296, 0.8482) } },
+        SpellCastIsCasting = { Cast = { ClientSpellCastTargeting = { Target = { Position = aimed } },
+            ClientSpellPreviewHighlights = { Highlights = set } } } }
+    local player = vm({ SelectedCharacter = vm({ EntityUUID = "wyll", Name = "Wyll" }), UIData = vm({}) })
+    local hud = { Type = "ls::UIWidget", GetProperty = function(_, key) return ({ Name = "HotBar", DataContext = vm({ CurrentPlayer = player }) })[key] end }
+    _G.Ext = { UI = { GetRoot = function() return { Type = "Canvas", VisualChildrenCount = 1, VisualChild = function() return hud end } end },
+        Entity = { Get = function(id) return id == "wyll" and me or nil end, Unsubscribe = function() post = nil end,
+            OnSystemPostUpdate = function(name, fn) assert(name == "ClientSpellPreview"); post = fn; return 1 end },
+        Utils = { MonotonicTime = function() return now end, PrintError = function(line) error(line) end } }
+    _G.Nav = { nameOf = function(e) return e.Uuid.EntityUuid end, positionOf = function(e) return e == me and { 392.25, 33, -31.25 } or { 393.25, 33, -31.75 } end }
+    local h = module("a11y-combat-host").new()
+    local answer
+    local function frame(dt) now = now + (dt or 16); if post then post() end end
+    local function watch(want) answer = nil; h.watchArea(want, function(list, raw, info) answer = { n = #list, info = info } end) end
+    watch({ point = aimed, zone = true, turn = true }); frame()
+    check(answer == nil, "not while it faces elsewhere")
+    me.Transform.Transform.RotationQuat = facing(0.8, 0.6); frame(); check(answer == nil, "nor half-way")
+    -- Turned: facing = the bearing of the aim, 116.6 degrees, on the model's -z.
+    local yaw = math.rad(116.565 - 180) / 2
+    me.Transform.Transform.RotationQuat = facing(math.sin(yaw), math.cos(yaw)); frame()
+    check(answer == nil, "the set of the first turned frame may still be the last one's")
+    set[1] = vrak; frame(); check(answer == nil, "a set that changed is looked at again"); frame()
+    check(answer and answer.n == 1, "then the goblin is caught")
+    -- One still turning, however long, names nobody of the last direction (answered as it stood
+    -- after 0.8 s until 2026-12-28); a11y-combat gives the watch up.
+    me.Transform.Transform.RotationQuat = facing(0.5296, 0.8482)
+    watch({ point = aimed, zone = true, turn = true }); for _ = 1, 90 do frame() end; check(answer == nil, "never before it has turned")
+    -- The game's own aim, up to a metre beside ours, is what it turns to: 27 degrees apart here.
+    me.Transform.Transform.RotationQuat = facing(math.sin(yaw), math.cos(yaw))
+    watch({ point = { 393.25, 33, -31.25 }, zone = true, turn = true }); frame(); frame()
+    check(answer and answer.n == 1, "turned to the game's aim, not to our point beside it")
+    -- The neighbour: a blast at a point does not depend on the facing.
+    watch({ point = aimed }); frame(); check(answer and answer.n == 1, "an area at a point answers at once")
+    _G.Ext, _G.Nav = saved.Ext, saved.Nav
 end
 
 -- The threat key: who can attack the planned spot next turn, else the character's own, by name.

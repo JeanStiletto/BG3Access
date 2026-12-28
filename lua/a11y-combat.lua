@@ -150,27 +150,45 @@ function M.new(host)
     c.previewText = previewText
 
     -- Who the readied spell's area catches, from the game's own outline set (host.caught):
-    -- allies first and always by name, friendly fire never folded into a number; then the
-    -- rest by name while there are few, else how many. empty: say "catches nobody" for an
-    -- empty set (a point aimed at), else nothing (a creature's preview already names it).
+    -- allies first and always by name, friendly fire never folded into a number; then every
+    -- other creature by name; then the objects by name while there are few, else how many
+    -- (2026-12-27: "catches 7 others" was two goblins among candles and fish). empty: say
+    -- "catches nobody" for an empty set (a point aimed at), else nothing (a creature's preview
+    -- already names it).
     local AREA_NAMES = 4
     local function caughtText(list, empty)
         if not list then return nil end
-        local allies, others = {}, {}
+        local allies, creatures, others = {}, {}, {}
         for _, who in ipairs(list) do
             if who.side == "self" then allies[#allies + 1] = T("CombatAreaYou", "you")
             elseif who.side == "allies" then allies[#allies + 1] = who.name
+            elseif who.side == "enemies" or who.creature then creatures[#creatures + 1] = who.name
             else others[#others + 1] = who.name end
         end
         local parts = {}
         -- A thrown object that bursts (host.caught's list.blast) says so first, with its reach.
         if list.blast then parts[1] = F("CombatAreaBurst", "bursts, %s m", string.format("%.0f", list.blast)) end
         if #allies > 0 then parts[#parts + 1] = F("CombatAreaAllies", "hits allies: %s", table.concat(allies, ", ")) end
-        if #others > AREA_NAMES then parts[#parts + 1] = F("CombatAreaCount", "catches %s others", #others)
-        elseif #others > 0 then parts[#parts + 1] = F("CombatAreaCatches", "catches %s", table.concat(others, ", ")) end
+        local many = #others > AREA_NAMES
+        if not many then for _, name in ipairs(others) do creatures[#creatures + 1] = name end end
+        if #creatures > 0 then parts[#parts + 1] = F("CombatAreaCatches", "catches %s", table.concat(creatures, ", ")) end
+        if many then parts[#parts + 1] = F("CombatAreaCount", "catches %s others", #others) end
         if #parts == (list.blast and 1 or 0) and (empty or list.blast) then parts[#parts + 1] = T("CombatAreaNobody", "catches nobody") end
         if #parts == 0 then return nil end
         return join(parts)
+    end
+    -- Who of the caster's own side the readied area catches as it is aimed now, for the press that
+    -- asks first: "hits allies: lenar" was said at the step, and the question left it out
+    -- (2026-12-26). The game keeps its outline while the aim stands.
+    local function alliesCaught()
+        if not (c.armed and host.areaKind and host.areaKind(c.armed.spell) and host.caught) then return nil end
+        -- A zone aimed at a creature's place has named everyone it catches (c.aimSays).
+        if c.aim and c.aim.point then return nil end
+        local ours = {}
+        for _, who in ipairs(host.caught(c.aim and not c.aim.point and c.aim.entity or nil) or {}) do
+            if who.side == "self" or who.side == "allies" then ours[#ours + 1] = who end
+        end
+        return caughtText(ours, false)
     end
     -- The same caught set twice in a row is said once (change-only, as the radar).
     local function caughtKey(list)
@@ -186,6 +204,7 @@ function M.new(host)
     -- the same spot for the same action finds the game's preview already the point's
     -- (newPointAim).
     local function aimGame(point)
+        if c.areaKnown and c.areaKnown.spot ~= spotOf(point) then c.areaKnown = nil end
         if host.aimArea and host.aimArea(point) then c.areaAim = true end
         c.aimedSpot = { spot = spotOf(point), key = c.armed and c.armed.key }
     end
@@ -236,7 +255,7 @@ function M.new(host)
             c.aim = { id = item.id, entity = item.entity, name = item.name, point = point }
             c.pending = nil
             aimGame(point)
-            if watchArea({ point = point, zone = true }) then c.area.zone = true
+            if watchArea({ point = point, zone = true, turn = true }) then c.area.zone = true
             else say(T("CombatNoPreview", "No preview for this target"), false) end
             return
         end
@@ -255,7 +274,7 @@ function M.new(host)
     -- (no preview for that point) is given up after PREVIEW_GIVE_UP and only logged: the set
     -- then still belongs to an earlier aim.
     function watchArea(want)
-        local a = { at = host.time(), point = want.point, entity = want.entity }
+        local a = { at = host.time(), point = want.point, entity = want.entity, turn = want.turn }
         c.area = a
         if not (host.watchArea and host.watchArea(want, function(list, raw, info)
             if c.area == a then a.ready = { list = list, raw = raw, info = info } end
@@ -314,7 +333,7 @@ function M.new(host)
         aimGame(point)
         -- The game's aim is the point now, not a creature chosen before.
         c.aim, c.pending = nil, nil
-        watchArea({ point = { point[1], point[2], point[3] } })
+        watchArea({ point = { point[1], point[2], point[3] }, turn = host.areaKind(c.armed.spell) == "zone" })
     end
 
     -- Use is the player's click on the aimed target; the game decides costs, range and the rest.
@@ -1113,8 +1132,19 @@ function M.new(host)
     -- goes from where the character stands or the game's firing spot, never from a planned spot, so
     -- it is answered for that (2026-12-26: "Von dort, 70%" was asked about a cast from elsewhere).
     function c.aimSays(item, p)
-        if c.aim and c.aim.point then return previewText(p, false) end
-        return aimSentence(aimAnswer(host.aimReadings and host.aimReadings(item.entity, c.armed.spell) or { preview = p }))
+        -- A cone or a square aimed at a creature's place: whoever it catches, nobody too. The
+        -- game's preview names no creature there, so the question said "No preview for this
+        -- target" of a Cleave known to catch nobody, and the action was spent (2026-12-27).
+        if c.aim and c.aim.point then
+            -- The character still turns: who it catches follows by itself (tick, c.area).
+            if c.area and c.area.turn and not c.area.ready then
+                return p and p.canExecute == false and previewText(p, false) or nil
+            end
+            local caught = caughtText(host.caught and host.caught(nil), true)
+            if caught and not (p and (p.canExecute == false or p.hit or p.aoo)) then return caught end
+            return join({ previewText(p, false), caught })
+        end
+        return aimSentence(aimAnswer(host.aimReadings and host.aimReadings(item.entity, c.armed.spell) or { preview = p }, true))
     end
     local function aimText(r, areaAnswer)
         local a = aimAnswer(r)
@@ -1382,7 +1412,7 @@ function M.new(host)
     -- The question before a use at a point in a fight (c.confirm).
     local function confirmAt(point)
         return c.confirm(string.format("at %.1f/%.1f/%.1f", point[1], point[2], point[3]),
-            function() return F("CombatUsingAtCursor", "%s at the cursor", c.armed.name) end)
+            function() return join({ atCursorText(), alliesCaught() }) end)
     end
     -- Enter at a point (a Jump, a ground action, an area), decided on the game's answer there
     -- as I decides on a creature's (useTarget). match: the game's preview was for the point and
@@ -1394,11 +1424,21 @@ function M.new(host)
     -- after all (the Jump at the character's own place, three times under "Not enough space |
     -- Path is interrupted!", 2026-12-13). With no input controller nothing is checked or
     -- followed, as before.
-    local function usePoint(point, match, why)
+    -- A cone or a square is asked about once the character has turned to the point: the outline shown
+    -- before is the last direction's, and named its allies, or none (review, 2026-12-28). seen: waited.
+    local function turning(point, seen)
+        if seen or not host.caught or not host.areaKind or host.areaKind(c.armed.spell) ~= "zone" then return false end
+        local spot = spotOf(point)
+        if c.areaKnown and c.areaKnown.spot == spot and c.areaKnown.key == c.armed.key then return false end
+        if c.area and c.area.point and spotOf(c.area.point) == spot then return true end
+        return watchArea({ point = { point[1], point[2], point[3] }, turn = true })
+    end
+    local function usePoint(point, match, why, seen)
         if notMyTurn() then return end
         local p = match == true and host.preview() or nil
         local walking = walksFirst(p)
         if p and p.canExecute == false and not walking then say(refusalText(p)); return end
+        if turning(point, seen) then c.area.use = function() usePoint(point, match, why, true) end; return end
         if not confirmAt(point) then return end
         local away = not walking and firingWalk()
         local unsure = match == false
@@ -2006,7 +2046,9 @@ function M.new(host)
                 host.logArea({ spell = c.armed.spell, point = a.point, raw = answer and answer.raw, caught = answer and answer.list,
                     game = answer and answer.info, said = fresh and text or nil, waited = now - a.at, gaveUp = answer == nil or nil })
             end
-            if fresh then c.areaSaid = key; say(text, false)
+            c.areaKnown = answer and { spot = spotOf(a.point), key = c.armed.key } or nil
+            if a.use then c.areaSaid = key or c.areaSaid; a.use()
+            elseif fresh then c.areaSaid = key; say(text, false)
             elseif a.zone and not answer then say(T("CombatNoPreview", "No preview for this target"), false) end
         end
         local q = c.pointAim
