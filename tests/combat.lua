@@ -908,27 +908,33 @@ do
         "a creature is not aimed at with it, and no preview is waited for: " .. j.last())
     j.pointMatch = true
     j.preview = { canExecute = false, info = { "Not enough space" } }
-    j.combat.restAt({ 4, 0, 4 }); j.tick(0.05); j.tick(0.05)
+    -- The match, the answer standing still, then the three updates the game's warning takes.
+    local function answered() for _ = 1, 5 do j.tick(0.05) end end
+    j.combat.restAt({ 4, 0, 4 }); answered()
     check(j.last() == "Not enough space", "a refused point says the game's reason: " .. j.last())
     j.preview = { canExecute = true, info = {} }
-    j.combat.restAt({ 5, 0, 5 }); j.tick(0.05); j.tick(0.05)
+    j.combat.restAt({ 5, 0, 5 }); answered()
     check(j.last() == "can be used here" and #traced == 2, "a point it takes says so: " .. j.last())
     j.preview = { canExecute = true, aoo = true, info = {} }
-    j.combat.restAt({ 6, 0, 6 }); j.tick(0.05); j.tick(0.05)
+    j.combat.restAt({ 6, 0, 6 }); answered()
     check(j.last() == "can be used here, provokes attacks of opportunity",
         "and the game's warning when the way there provokes: " .. j.last())
+    -- Still the last point's when the answer has settled, gone two updates later.
+    j.combat.restAt({ 6, 0, 7 }); j.tick(0.05); j.tick(0.05); j.tick(0.05); j.preview = { canExecute = true, info = {} }; answered()
+    check(j.last() == "can be used here", "not the last point's warning: " .. j.last())
+    j.preview = { canExecute = true, aoo = true, info = {} }
     -- Beyond the jump's own reach the game walks to a take-off spot first: the walk is said
     -- instead, with the hazard on it, and no jump reach (Gale through a burning web, 2026-12-20).
     j.off = { point = { 7, 0, 3 }, distance = 2.5, walk = 2.9, hazard = { name = "Fire", at = 1.1 } }
-    j.combat.restAt({ 7, 0, 7 }); j.tick(0.05); j.tick(0.05)
+    j.combat.restAt({ 7, 0, 7 }); answered()
     check(j.last() == "walk 2.9 m, then jump, on the way: Fire, in 1.1 m, provokes attacks of opportunity",
         "a jump that walks first says the walk and the fire on it: " .. j.last())
     j.preview = { canExecute = true, info = {} }
     j.off = { point = { 8, 0, 3 }, distance = 3, hazard = { name = "Fire", at = 3, ends = true } }
-    j.combat.restAt({ 8, 0, 8 }); j.tick(0.05); j.tick(0.05)
+    j.combat.restAt({ 8, 0, 8 }); answered()
     check(j.last() == "walk 3 m, then jump, ends in Fire", "without a route, the straight line: " .. j.last())
     j.preview = { canExecute = false, info = { "Not enough movement." } }
-    j.combat.restAt({ 9, 0, 9 }); j.tick(0.05); j.tick(0.05)
+    j.combat.restAt({ 9, 0, 9 }); answered()
     check(j.last() == "Not enough movement.", "a refused point keeps the game's reason alone: " .. j.last())
     j.off = nil
 end
@@ -953,13 +959,13 @@ do
     j.target, j.preview = { 0, 0, 0 }, { canExecute = true, info = {} }
     j.combat.restAt(ledge); frames(1)
     j.target, j.preview = { 4, 0, 4 }, { canExecute = false, info = { "Not enough space" } }
-    frames(2)
+    frames(5)
     check(j.last() == "Not enough space", "the ledge's foot is refused: " .. j.last())
     local said = #j.spoken
     j.combat.restAt(floor); frames(3)
     check(#j.spoken == said, "the floor above is not answered with the ledge's refusal: " .. j.last())
     j.target, j.preview = { 4.4, 2, 4.3 }, { canExecute = true, info = {} }
-    frames(2)
+    frames(5)
     check(j.last() == "can be used here", "it is answered once the game's preview is there: " .. j.last())
     -- The other way round: Enter on the refused ledge while the preview is still the floor's.
     local used = #j.used
@@ -1112,7 +1118,7 @@ do
     local said = #p.queued
     p.tick(0.05)
     check(#p.queued == said, "the warning waits for the game's preview")
-    p.tick(0.1)
+    for _ = 1, 3 do p.tick(0.02) end
     check(p.queued[#p.queued] == "provokes attacks of opportunity", "the game's warning follows, queued: " .. tostring(p.queued[#p.queued]))
     p.tick(0.3)
     check(#p.queued == said + 1, "and is said once")
@@ -1120,7 +1126,7 @@ do
     check(walks[#walks] == false, "giving the spot up gives the hover back")
     -- No warning from the game, nothing said.
     p.preview = { task = true, aoo = false, info = {} }
-    p.combat.planSpot({ 6, 0, 1 }); p.tick(0.2)
+    p.combat.planSpot({ 6, 0, 1 }); for _ = 1, 5 do p.tick(0.05) end
     check(#p.queued == said + 1, "a walk the game does not warn about adds nothing")
     -- With an action readied the walk is not previewed; readying one gives the hover back.
     p.armed = { key = "Target_MainHandAttack/0", name = "Main Hand Attack" }; p.tick(0.3)
@@ -1129,20 +1135,53 @@ do
     p.combat.planSpot({ 7, 0, 1 })
     check(#walks == count, "with an action readied the spot is not previewed as a walk")
     -- The warning is read when the game's move preview is for the spot and its path worked out,
-    -- a tick after, not after a fixed wait; a preview that never comes says nothing.
+    -- three updates after, not after a fixed wait; a preview that never comes says nothing.
     p.armed = nil; p.tick(0.3)
     p.preview = { task = true, aoo = true, info = {} }
     p.walkMatch = false
     said = #p.queued
     p.combat.planSpot({ 8, 0, 1 }); p.tick(0.5)
     check(#p.queued == said, "the warning waits for the game's move preview of the spot, however long")
-    p.walkMatch = true; p.tick(0.02)
-    check(#p.queued == said, "and is given a tick once it is there")
+    p.walkMatch = true; p.tick(0.02); p.tick(0.02); p.tick(0.02)
+    check(#p.queued == said, "and is given three updates once it is there")
     p.tick(0.02)
     check(p.queued[#p.queued] == "provokes attacks of opportunity", "then read: " .. tostring(p.queued[#p.queued]))
     p.walkMatch = false; said = #p.queued
     p.combat.planSpot({ 9, 0, 1 }); p.tick(0.5); p.tick(0.6); p.tick(0.5)
     check(#p.queued == said, "a move preview that never comes says nothing")
+end
+
+-- The warning a planned walk hears, frame by frame as the game gave it (aim-frames of 2026-12-10,
+-- log-109): the preview task has finished its search for the point while the interface still shows the
+-- last point's warning for two updates. Until 2026-12-28 it was read one update after the search: a
+-- warning said that the game took back, and one left out.
+do
+    -- 67747.341: finished with the last goal's warning still on, gone two updates later; the point is safe.
+    -- 67748.199: the mirror, off when the search ended, on two updates later; the walk provokes.
+    -- 67762.608: a search still open for the point, then finished, and the warning two updates on.
+    local W = "provokes attacks of opportunity"
+    local function heard(frames)
+        local p = fixture(); p.tick()
+        p.state.inCombat = true; p.state.myTurn = true; p.state.acting = { "Tav" }; p.tick()
+        p.walkMatch = false
+        p.combat.planSpot({ 3, 0, 4 })
+        local before, at = #p.queued, nil
+        for i = 1, 12 do
+            local f = frames[math.min(i, #frames)]
+            p.walkMatch, p.preview = f[1], { task = true, aoo = f[2], info = {} }
+            p.tick(0.015)
+            if #p.queued > before and not at then at = i end
+        end
+        return p.queued[before + 1], at
+    end
+    local said = heard({ { false, true }, { true, true }, { true, true }, { true, false } })
+    check(said == nil, "a warning the game takes back is not said: " .. tostring(said))
+    local late, at = heard({ { false, false }, { true, false }, { true, false }, { true, true } })
+    check(late == W and at == 5, "one that comes two updates after the search is: " .. tostring(late) .. " " .. tostring(at))
+    late, at = heard({ { false, false }, { false, false }, { true, false }, { true, false }, { true, true } })
+    check(late == W and at == 6, "counted from the end of the search: " .. tostring(at))
+    check(heard({ { true, true }, { false, true }, { true, true }, { true, true }, { true, false } }) == nil,
+        "and anew when the game searches again")
 end
 
 -- A spot no walk of this turn reaches (a jump away): answers come from there, no walk to it is
@@ -1788,6 +1827,23 @@ end
 
 -- A jump's preview that never moves is the answer after a moment: beside a door or a creature the
 -- game keeps the place it has, and the rest ended in "No preview for this target" (2026-12-27).
+do
+    local j
+    j = fixture({ groundOnly = function() return true end, aimArea = function() return true end,
+        pointPreviewMatches = function() return true, nil, { 4, 0, 4 } end })
+    j.armed = { key = "Projectile_Jump/0", name = "Jump", spell = "Projectile_Jump" }; j.tick()
+    j.preview = { canExecute = true, info = {} }
+    local said = #j.spoken
+    j.combat.restAt({ 4.4, 0, 4.3 })
+    for _ = 1, 4 do j.tick(0.05) end
+    check(#j.spoken == said, "not at once, the preview may still be the last point's")
+    for _ = 1, 9 do j.tick(0.05) end
+    check(j.last() == "can be used here", "then it is said: " .. j.last())
+    -- Slow frames: the time alone is not enough.
+    said = #j.spoken; j.combat.restAt({ 4.3, 0, 4.4 }); j.tick(0.2); j.tick(0.2)
+    check(#j.spoken == said, "two slow frames do not make it settled")
+end
+
 -- A cone's set is taken once the character has turned to the aim: read before, "catches nobody" was
 -- said of a goblin a step away (2026-12-27, the facings of that log).
 do
@@ -1832,6 +1888,38 @@ do
     _G.Ext, _G.Nav = saved.Ext, saved.Nav
 end
 
+-- The opportunity attack warning of the walk to a firing spot comes late from the game, and may
+-- still be the last target's at first: it is said once it has stood for the three updates the game
+-- needs to work it out, however slow they are, and only for a walk (2026-12-27:
+-- three walks that provoked had none at the step, two shots with no walk had one).
+do
+    local W = "provokes attacks of opportunity"
+    local b = fixture({ firingSpot = function() return nil end }); b.position = { 0, 0, 0 }; b.combat.asks = function() return true end
+    b.state.inCombat, b.state.acting, b.state.myTurn = true, { "Tav" }, true
+    local zurk = { id = "zurk", entity = "ZURK", name = "Zurk", kind = "enemies" }
+    b.armed = { key = "Projectile_EldritchBlast/0", name = "Eldritch Blast", spell = "Projectile_EldritchBlast" }; b.tick()
+    b.preview = { canExecute = true, hit = 42, info = {} }
+    b.firing = { point = { 2, 0, 0 }, distance = 2, walk = 2.2, rise = 0 }
+    local function step() b.combat.review(zurk); b.tick(0.25); b.tick(0.25) end
+    step(); check(b.last() == "firing spot route 2.2 m, 42% to hit", "the answer: " .. b.last())
+    b.preview.aoo = true; b.tick(0.25); b.tick(0.01); b.tick(0.01); check(b.last() ~= W, "not before three updates")
+    b.tick(0.01); check(b.last() == W and b.queued[#b.queued] == W, "then it follows: " .. b.last())
+    local said = #b.spoken; for _ = 1, 6 do b.tick(0.25) end; check(#b.spoken == said, "once")
+    b.combat.action("interactReview", { item = zurk })
+    check(b.last():find(W, 1, true), "the question names it as ever: " .. b.last())
+    -- Left over from the target before: gone before it has held.
+    step(); check(not b.last():find(W, 1, true), "not in the step's own answer: " .. b.last())
+    said = #b.spoken; b.preview.aoo = nil; for _ = 1, 4 do b.tick(0.25) end
+    check(#b.spoken == said, "one that goes away is not said: " .. b.last())
+    -- With no walk nothing provokes, nor with an action the game refuses.
+    b.firing, b.preview.aoo = nil, true; step(); said = #b.spoken; for _ = 1, 4 do b.tick(0.25) end
+    check(#b.spoken == said and b.last() == "42% to hit", "no walk, no warning: " .. b.last())
+    b.firing = { point = { 9, 0, 0 }, distance = 9, walk = 9.5, rise = 0 }
+    b.preview = { canExecute = false, aoo = true, info = { "Not enough movement" } }; step(); said = #b.spoken
+    for _ = 1, 4 do b.tick(0.25) end
+    check(#b.spoken == said and not b.last():find(W, 1, true), "nor when refused: " .. b.last())
+end
+
 -- A landing the game moves aside, off a creature, is answered; one still far off is not taken for it.
 do
     local j
@@ -1842,6 +1930,7 @@ do
     local said = #j.spoken
     j.combat.restAt({ 383.9, 33, -24.2 }); for _ = 1, 4 do j.tick(0.05) end
     check(#j.spoken == said, "not at once")
+    for _ = 1, 9 do j.tick(0.05) end; check(j.last() == "can be used here", "1.1 m aside, resting there: " .. j.last())
     j.combat.restAt({ 387, 33, -24.2 }); for _ = 1, 24 do j.tick(0.05) end
     check(j.last() == "No preview for this target", "4 m off is another spot's: " .. j.last())
     j.target = { 387, 36, -24.2 }; j.combat.restAt({ 388.5, 33, -24.2 }); said = #j.spoken; for _ = 1, 15 do j.tick(0.05) end
@@ -3165,14 +3254,14 @@ do
     check(r.last() == "Choose destination." and r.combat.aimsAtGround() and r.combat.status().aim == nil,
         "the second step is said with the game's prompt, and aims at the ground: " .. r.last())
     local used = #r.used
-    r.combat.restAt({ 2, 0, 2 }); r.tick(0.05); r.tick(0.05)
+    r.combat.restAt({ 2, 0, 2 }); for _ = 1, 5 do r.tick(0.05) end
     check(r.last() == "Target is blocked!", "a place the game refuses says its reason alone: " .. r.last())
     check(r.combat.action("interactCursor", { cursor = { 2, 0, 2 } }) and #r.used == used and r.last() == "Target is blocked!",
         "and Enter there clicks nothing: " .. r.last())
     check(r.combat.action("interactReview", { item = body }) and #r.used == used and r.last() == "Choose destination.",
         "I in the second step says what the game asks for: " .. r.last())
     r.preview = { canExecute = true, info = { "Choose destination." } }
-    r.combat.restAt({ 3, 0, 2 }); r.tick(0.05); r.tick(0.05)
+    r.combat.restAt({ 3, 0, 2 }); for _ = 1, 5 do r.tick(0.05) end
     check(r.last() == "can be used here", "a free place: " .. r.last())
     check(r.combat.action("interactCursor", { cursor = { 3, 0, 2 } }) and #r.used == used + 1
         and r.last() == "Scroll of Revivify at the cursor", "Enter uses it there: " .. r.last())
@@ -3257,7 +3346,7 @@ do
         route = function() return { reached = true, cost = 20, nodes = { { 20, 0, 0 } } } end,
         ground = function(p) return p, p[1] end })
     check(j.last():find("^Too far"), "the plan first: " .. j.last())
-    j.tick(); j.tick()
+    for _ = 1, 4 do j.tick() end
     check(j.last() == "provokes attacks of opportunity", "then the game's warning: " .. j.last())
     check(j.walks[#j.walks] == false, "and the preview is let go")
 end
@@ -3300,7 +3389,7 @@ do
     w.key("RETURN")
     check(#w.acted == 0 and w.j.last():find("^Cave exit, Path length, 5.0") and not w.j.last():find("press again", 1, true),
         "Enter on a way out asks in a fight: " .. w.j.last())
-    w.tick(); w.tick()
+    for _ = 1, 4 do w.tick() end
     check(w.j.last() == "provokes attacks of opportunity, press again to confirm", "the warning, then what to press: " .. w.j.last())
     w.key("RETURN"); check(#w.acted == 1, "the second press goes: " .. w.j.last())
     w = both({ confirmBattle = false }, { exit })

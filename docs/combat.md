@@ -305,7 +305,9 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   item (Jump), takes no creature as its target, and where the cursor rests is where it goes:
   no walking route and no planned spot there, but the game's own answer for that point once
   its preview is the action there ("Not enough space", "Target is too far!", else "can be used
-  here", with "provokes attacks of opportunity" when the game warns of it; traced as "point
+  here", with "provokes attacks of opportunity" when the game warns of it (at a step to a creature
+  the warning follows the answer, and only with a walk to a firing spot; in both cases it is read
+  three updates after the answer, see "provokes attacks of opportunity" below); traced as "point
   preview"). Until 2026-12-09 a jump aimed at each spider said "No preview for this target" and
   every rest said the walking route. The answer is taken once it has settled (see "Targeting"
   above); until 2026-12-10 it was taken a tick after the match, and two jumps of seven said a
@@ -536,7 +538,11 @@ the player hears exactly what the game shows, and nothing when the game shows no
 exemptions (Disengage, hiding, an enemy without its reaction) that flag already honours is being
 read from the game, not assumed. It is read once the game's answer has settled (as above) after its preview task is a move
 (`CharacterTask_MoveTo`) whose `Target.Position` lies within 1 m of the spot, so the warning is
-that walk's; before 2026-12-07 it was read a fixed 0.12 s after the hover. The first version
+that walk's; before 2026-12-07 it was read a fixed 0.12 s after the hover. The flag itself comes
+later than the way: the game notes that a way leaves an enemy's reach (`0x14079c9c0`), applies the
+note and lets the interface copy it (`0x1416f0890`), one client update each, and marks nothing as
+new. So it is read three updates after the finished search, counted in updates and not in seconds
+(2026-12-28); one update after it, four of 53 recorded walks heard a warning the game took back. The first version
 also waited for the task's `PreviewPathCalculated`, and the fight that afternoon took it back:
 four planned walks, the task's target exactly on the spot each time, and the flag never set, so
 no warning could ever have been said. It is only traced now, with `PathDistance`, until someone

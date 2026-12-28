@@ -303,7 +303,7 @@ function M.new(host)
         host.aim(item.entity)
         -- The game aims at the creature now, no longer at the point the cursor rested on.
         c.aimedSpot = nil
-        c.pending = { id = item.id, at = host.time() }
+        c.pending, c.warned = { id = item.id, at = host.time() }, nil
         if c.area and host.watchArea then host.watchArea(nil) end
         c.area, c.areaAim = nil, nil
     end
@@ -1195,6 +1195,13 @@ function M.new(host)
             local q = host.previewFrom(c.aim.entity, spell, c.spot.point, p)
             if q then return { from = "planned", point = c.spot.point, p = withBlock(q, q.shot, c.spot.point) } end
         end
+        -- At a step the game's opportunity attack warning may still be the last target's: said of a
+        -- shot with no walk, and missing from three walks that provoked (2026-12-27). It follows
+        -- once it has held (followWarning); the question before the use says it as it stands.
+        if not real and p and p.aoo then
+            local copy = {}; for k, v in pairs(p) do copy[k] = v end
+            copy.aoo = nil; p = copy
+        end
         local firing, shot = r.firing, r.shot
         local point = firing and firing.point or (host.position and host.position())
         return { from = firing and "firing" or "here", point = point, firing = firing, p = withBlock(p, shot, point) }
@@ -1298,7 +1305,10 @@ function M.new(host)
             if pending.matchedAt and now > pending.matchedAt then
                 if quiet then return true end
                 if now - pending.matchedAt < PREVIEW_GIVE_UP then return nil end
-                if host.trace then host.trace("the game's answer was still changing when it was read") end
+                if host.trace and not pending.traced then
+                    pending.traced = true
+                    host.trace("the game's answer was still changing when it was read")
+                end
                 return true
             end
             pending.matchedAt = pending.matchedAt or now
@@ -1307,6 +1317,19 @@ function M.new(host)
         pending.matchedAt = nil
         if now - pending.at < PREVIEW_GIVE_UP then return nil end
         return false
+    end
+    -- The opportunity attack warning (ActiveTask.AoOWarning) follows the game's search for the way by a
+    -- fixed chain of steps, one client update each, and nothing marks it as new: the search finishes,
+    -- the game notes which reach the way leaves (bg3_dx11.exe 0x14079c9c0), the note is applied, the
+    -- interface copies it (0x1416f0890). Until then it is the last way's. So it is read this many
+    -- updates after the search, the length of that chain and no tuned time: in the aim-frames records
+    -- it came two updates after for 16 of 18 walks, one after for the other two.
+    local WARNING_UPDATES = 3
+    -- Asked once a tick, which is once a client update. done: what the warning belongs to stands.
+    -- True from WARNING_UPDATES ticks after the first of those on; anything else begins anew.
+    local function warningReady(pending, done)
+        pending.updates = done and (pending.updates or -1) + 1 or nil
+        return done and pending.updates >= WARNING_UPDATES or false
     end
     -- nil while waiting; true once the preview is the target's; false when it never became so.
     local function previewReady(pending, entity, spell, now)
@@ -1350,6 +1373,24 @@ function M.new(host)
     end
     local function rememberAnswer(readings)
         c.said = c.aim and c.armed and { id = c.aim.id, key = c.armed.key, verdict = verdict(readings and readings.preview) } or nil
+    end
+    -- The opportunity attack warning for the walk to a creature's firing spot, said after the aim's
+    -- answer once it has stood for the length of the game's chain (warningReady), once an aim. Only a
+    -- walk provokes, and a refused action walks nowhere.
+    local function watchWarning(readings)
+        local p = readings and readings.preview
+        c.warning = readings and readings.firing and p and p.canExecute ~= false and c.aim and c.armed
+            and { id = c.aim.id, key = c.armed.key } or nil
+    end
+    local function followWarning()
+        local w = c.warning
+        if not w then return end
+        if not c.aim or not c.armed or c.aim.id ~= w.id or c.armed.key ~= w.key or c.walkFirst then c.warning = nil; return end
+        if c.pending or c.area then w.updates = nil; return end
+        local p = (not host.previewMatches or host.previewMatches(c.aim.entity, c.armed.spell) == true) and host.preview() or nil
+        if not warningReady(w, p ~= nil and p.aoo and p.canExecute ~= false) then return end
+        c.warned, c.warning = w, nil
+        say(T("CombatProvokes", "provokes attacks of opportunity"), false)
     end
     local function followAnswer(now)
         local s = c.said
@@ -2157,6 +2198,8 @@ function M.new(host)
             local match, kind, at, path
             if host.walkPreviewMatches then match, kind, at, path = host.walkPreviewMatches(c.walk.point) end
             local ready = settled(c.walk, match, now)
+            -- The match is the finished search: its warning is written a moment after.
+            if not warningReady(c.walk, match) and ready then ready = nil end
             if ready ~= nil then
                 -- Read once; the hover stays on the spot while it is planned.
                 c.walk.at = nil
@@ -2212,6 +2255,8 @@ function M.new(host)
             end
             if match == false and restsAside(q, target, now) then match, why = true, "moved aside" end
             local ready = settled(q, match, now)
+            -- What is said of a point names the warning, so it waits for it; Enter's press does not.
+            if not q.use and not warningReady(q, ready) and ready then ready = nil end
             if ready ~= nil then
                 c.pointAim = nil
                 local p = ready and host.preview() or nil
@@ -2257,18 +2302,21 @@ function M.new(host)
                 elseif area and watchArea({ entity = c.aim.entity }) then c.area.preview = true; c.area.readings = readings
                 else
                     say(ready and aimText(readings) or T("CombatNoPreview", "No preview for this target"), false)
-                    if ready then rememberAnswer(readings) end
+                    if ready then rememberAnswer(readings); watchWarning(readings) end
                 end
             end
         end
         -- An answer that changes has to hold for VERDICT_HOLD before it is said, so the slower
         -- poll is often enough to read the game's preview for it.
         if polled then followAnswer(now) end
+        -- Looked for at that pace too, then counted update by update once it is there.
+        if polled or c.warning and c.warning.updates then followWarning() end
         a = c.area
         if a and a.preview and (a.ready or now - a.at >= PREVIEW_GIVE_UP) then
             c.area = nil
             if not a.ready then host.watchArea(nil) end
             say(aimText(a.readings, a.ready), false)
+            watchWarning(a.readings)
         end
     end
 
