@@ -815,7 +815,10 @@
   <content contentuid="BG3AccessSavesEmpty" version="1">Keine Spielstände</content>
   <content contentuid="BG3AccessPadHold" version="1">[1] halten</content>
   <content contentuid="BG3AccessTextField" version="1">Textfeld</content>
-  <content contentuid="BG3AccessPadCameraBack" version="1">. Linker Stick drücken oder linker Trigger holt die Ansicht zurück</content>
+  <content contentuid="BG3AccessPadCameraBack" version="1">. Zweimal den linken Stick drücken holt die Ansicht zurück</content>
+  <content contentuid="BG3AccessPadCameraBackCursorMode" version="1">. Den linken Stick drücken holt die Ansicht zurück und beendet den Mauszeiger-Modus</content>
+  <content contentuid="BG3AccessPadCursorModeOn" version="1">Mauszeiger-Modus an</content>
+  <content contentuid="BG3AccessPadCursorModeOff" version="1">Mauszeiger-Modus aus</content>
   <content contentuid="BG3AccessPadLeftStickPress" version="1">Linken Stick drücken</content>
   <content contentuid="BG3AccessPadRightStickPress" version="1">Rechten Stick drücken</content>
   <content contentuid="BG3AccessPadPrompt" version="1">[1], [2]</content>

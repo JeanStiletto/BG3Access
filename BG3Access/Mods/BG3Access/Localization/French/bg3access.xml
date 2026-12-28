@@ -815,7 +815,10 @@
   <content contentuid="BG3AccessSavesEmpty" version="1">Aucune sauvegarde</content>
   <content contentuid="BG3AccessPadHold" version="1">maintenir [1]</content>
   <content contentuid="BG3AccessTextField" version="1">champ de texte</content>
-  <content contentuid="BG3AccessPadCameraBack" version="1">. Un clic du stick gauche ou la gâchette gauche ramène la vue</content>
+  <content contentuid="BG3AccessPadCameraBack" version="1">. Deux clics du stick gauche ramènent la vue</content>
+  <content contentuid="BG3AccessPadCameraBackCursorMode" version="1">. Un clic du stick gauche ramène la vue et quitte le mode curseur</content>
+  <content contentuid="BG3AccessPadCursorModeOn" version="1">Mode curseur activé</content>
+  <content contentuid="BG3AccessPadCursorModeOff" version="1">Mode curseur désactivé</content>
   <content contentuid="BG3AccessPadLeftStickPress" version="1">Clic du stick gauche</content>
   <content contentuid="BG3AccessPadRightStickPress" version="1">Clic du stick droit</content>
   <content contentuid="BG3AccessPadPrompt" version="1">[1], [2]</content>

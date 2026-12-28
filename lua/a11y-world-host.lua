@@ -960,11 +960,14 @@ function M.new()
         h.plain,h.hud=plain,hud
         part("hud")
         -- On the pad: the camera gives the listener's facing and, panned, the cursor.
-        local camera,aim,yaw
+        local camera,aim,yaw,cursorMode
         if not keyboard then
             local now=h.time()
             if not h.cameraAt or now-h.cameraAt>=CAMERA_EVERY then h.cameraAt=now; h.camera=soft(readCamera) end
             camera=h.camera
+            -- Whether the game's cursor mode is on, for a11y-world to say; nil when unread.
+            local mode=camera and camera.fields.TargetMode
+            if mode~=nil then cursorMode=mode==1 end
         end
         if camera and camera.aim then
             local dx,dz=camera.aim[1]-p[1],camera.aim[3]-p[3]
@@ -975,7 +978,7 @@ function M.new()
             -- (138 s on 2026-12-21, TargetMode 0 throughout). An action readied out of a fight
             -- leaves TargetMode at 0 too: the cursor stays on the character while a target is chosen,
             -- as the keyboard's stays where it is.
-            local pan=camera.fields.TargetMode==1
+            local pan=cursorMode==true
             if pan~=(h.pan==true) then
                 h.diagnostic("pan-mode",{pan=pan,distance=away})
             end
@@ -1084,6 +1087,7 @@ function M.new()
             context=scene,keyboard=keyboard,map=mapMode or nil,mapLookat=mapLookat,plain=plain,aim=aim,selector=selector,yaw=yaw,target=target,hovered=hovered,selectable=selectable,confirm=confirm,stick=not keyboard and _G.Pad and _G.Pad.leftStickPushed and _G.Pad.leftStickPushed() or nil,armed=hud.armed,radials=hud.radials==true,combat=combat and soft(function() return combat.CombatHandle end)~=nil,movement=movement(entity),
             stepHeight=tonumber((soft(function() return entity.ClientCharacter.Template.MovementStepUpHeight end))) or 0.6}
         h.actor.climbHeight=climbHeight(entity,h.actor)
+        h.actor.cursorMode=cursorMode
         part("actor")
         -- A jump of more than 15 m between two ticks is a door or ladder that carries the party
         -- (h.noteJump finds which, and its way back).

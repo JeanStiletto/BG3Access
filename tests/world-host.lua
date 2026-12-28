@@ -2106,11 +2106,13 @@ do
     local left=read()
     check(left.aim==nil and not padHost.status().pan,"a view left 10 m behind on a walk is no cursor: the character is")
     check(math.abs(left.yaw)<0.001,"the listener faces where the camera looks: north")
+    check(left.cursorMode==false,"and the game's cursor mode is known to be off")
     behavior.props.SelectMode=true
     check(read().aim==nil,"an action readied out of a fight leaves the cursor on the character")
     behavior.props.TargetMode=1
     local panned=read()
     check(panned.aim and panned.aim[3]==10 and padHost.status().pan==true,"in cursor mode the look-at point is the cursor")
+    check(panned.cursorMode==true,"and the mode is known to be on")
     local logged=lastPan()
     check(logged and logged.data.pan==true and type(logged.data.distance)=="number","the pan is logged with how far it went")
     controller.props.LookAt=spot(1,0); behavior.props.RotationY=135.0
@@ -2149,7 +2151,7 @@ check(b.XRotationSpeed==3 and b.XRotationSpeedMouse==2,"turned off, the camera t
 b.RotationY=80; padHost.keepNorth(false)
 check(b.RotationY==80,"and is left where the player turns it")
 Ext.Entity.GetAllEntitiesWithComponent=entitiesWith; now=clockBefore
-keyboard=true; check(padHost.context().keyboard==true and padHost.context().aim==nil,"the keyboard still owns when it is in use, with no camera read")
+keyboard=true; check(padHost.context().keyboard==true and padHost.context().aim==nil and padHost.context().cursorMode==nil,"the keyboard still owns when it is in use, with no camera read")
 Ext.Graph=nil
 keyboard=true; player.Level.LevelName="B"; h.context(); check(not h.surface({0,0,0}),"scene change forgets old terrain")
 check(not h.accept(snapshot),"delayed reply cannot cross a scene even for the same actor")

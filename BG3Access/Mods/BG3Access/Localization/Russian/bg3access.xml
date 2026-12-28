@@ -815,7 +815,10 @@
   <content contentuid="BG3AccessSavesEmpty" version="1">Сохранений нет</content>
   <content contentuid="BG3AccessPadHold" version="1">удерживать [1]</content>
   <content contentuid="BG3AccessTextField" version="1">текстовое поле</content>
-  <content contentuid="BG3AccessPadCameraBack" version="1">. Нажатие левого стика или левый курок возвращает камеру</content>
+  <content contentuid="BG3AccessPadCameraBack" version="1">. Двойное нажатие левого стика возвращает камеру</content>
+  <content contentuid="BG3AccessPadCameraBackCursorMode" version="1">. Нажатие левого стика возвращает камеру и выключает режим курсора</content>
+  <content contentuid="BG3AccessPadCursorModeOn" version="1">Режим курсора включён</content>
+  <content contentuid="BG3AccessPadCursorModeOff" version="1">Режим курсора выключен</content>
   <content contentuid="BG3AccessPadLeftStickPress" version="1">Нажатие левого стика</content>
   <content contentuid="BG3AccessPadRightStickPress" version="1">Нажатие правого стика</content>
   <content contentuid="BG3AccessPadPrompt" version="1">[1], [2]</content>

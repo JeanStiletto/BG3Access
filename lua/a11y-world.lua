@@ -3125,6 +3125,17 @@ function M.new(host,keys,audio,combat,field,minigames)
                 n.padSteering=nil
             end
             if actor.yaw then n.facing=actor.yaw end
+            -- The game's cursor mode (left stick click on, the same or B off): the stick then steers
+            -- a cursor and the character stands still, which a sighted player sees at once. In a
+            -- fight the stick steers a cursor anyway and the game takes the mode off by itself, so
+            -- that is only noted.
+            if actor.cursorMode~=nil and actor.cursorMode~=(n.cursorMode==true) then
+                n.cursorMode=actor.cursorMode
+                diagnose("cursor-mode",{on=n.cursorMode,combat=actor.combat==true})
+                if not actor.combat then
+                    speak(n.cursorMode and T("PadCursorModeOn", "Cursor mode on") or T("PadCursorModeOff", "Cursor mode off"))
+                end
+            end
             -- Walking with the left stick out of a fight moves and looks at once, and the party
             -- follows: the game's target passes from one companion to the next, and their earcons
             -- would play over the walk. The stick pushed with the camera on the

@@ -2156,6 +2156,21 @@ do
     pan.tick(0.5)
     local said=pan.spoken[#pan.spoken] or ""
     check(said:find("Door",1,true),"panning onto an object names it when the view settles: "..said)
+    -- The game's cursor mode is said when it goes on or off, once; in a fight it is only noted.
+    do
+        local mode=fixture()
+        local function set(on,combat)
+            mode.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=combat or false,keyboard=false,cursorMode=on})
+            local from=#mode.spoken; mode.tick(); mode.tick()
+            return table.concat(mode.spoken,"|",from+1)
+        end
+        check(set(false)=="","the mode off to begin with is no news")
+        check(set(true)=="Cursor mode on","switched on, it is said once: "..mode.spoken[#mode.spoken])
+        check(set(nil)=="","an unread camera says nothing")
+        check(set(true)=="" and set(false)=="Cursor mode off","and off again")
+        set(true)
+        check(set(false,true)=="" and set(false)=="","a fight that takes the mode off says nothing, then or after")
+    end
     -- In a fight, on our turn, the cursor follows the game's selector, and the path is said
     -- once, when the stick rests, as when the keyboard's cursor settles.
     local sel=fixture()

@@ -483,7 +483,10 @@ Otherwise it stays on the character, however far the view is: on a walk the laye
 stays behind, and until 2026-12-28 a look-at point 3 m off the character counted as a pan, so
 distances and wall tones were told from a spot behind the character for as long as the walk took.
 An action readied out of a fight does not switch the mode on, so there the cursor stays on the
-character too. The navigation listener faces the camera's way, read from
+character too. The mode is said when it goes on or off ("Cursor mode on"), since with it on the
+stick steers the cursor and the character stands still; not in a fight, where the stick always
+steers a cursor. The camera distance warning names the way back once: the left stick pressed
+twice, or once when the mode is on. The navigation listener faces the camera's way, read from
 its eye or, when that cannot be read, from its rotation. "Keep the camera facing north" (on by
 default, both devices) holds the camera north as Mazzle's Whispering Eye does, so the stick, the
 listener and the wall tones' four directions mean the compass; turned off, the camera gets back the
