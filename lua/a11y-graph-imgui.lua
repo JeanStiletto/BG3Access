@@ -430,7 +430,7 @@ function M.new(ui)
                 local count = (type(options) == "table" or type(options) == "userdata") and #options or 0
                 if type(index) ~= "number" or count == 0 then return false end
                 local nextIndex = index + direction
-                if nextIndex < 0 or nextIndex >= count then return false end
+                if nextIndex < 0 or nextIndex >= count then return false, "end" end
                 pcall(function() object.SelectedIndex = nextIndex end)
                 call(field(object, "OnChange"), object, nextIndex)
                 return true
@@ -449,7 +449,7 @@ function M.new(ui)
             local nextValue = number + direction * step
             if type(low) == "number" then nextValue = math.max(low, nextValue) end
             if type(high) == "number" then nextValue = math.min(high, nextValue) end
-            if nextValue == number then return false end
+            if nextValue == number then return false, "end" end
             local written
             if isVector then
                 written = { nextValue, value[2] or 0, value[3] or 0, value[4] or 0 }

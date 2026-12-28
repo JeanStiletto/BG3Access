@@ -363,6 +363,8 @@ binding, and filters unresolved `ResStr_`/`ls::` identifiers. Slider speech pref
 the visible `PART_ValueLabel.Text`, preserving the game's rounding, units, and
 named scales. The numeric model value remains a fallback when no displayed label
 is available; adjustment still uses the actual numeric control properties.
+At the first or last value of a slider or list the arrow says the value again;
+"unavailable" is only for a control the game switched off or a change it refused.
 
 The shared `A11y.say` adapter now writes `[speech]` records into the enabled SE
 runtime log: monotonic time, request number, interrupt flag, queue acceptance,

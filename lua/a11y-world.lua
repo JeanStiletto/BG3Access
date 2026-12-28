@@ -2060,14 +2060,19 @@ function M.new(host,keys,audio,combat,field,minigames)
         end
         return ""
     end
-    -- Left and Right on a setting (dir -1 or 1); an on/off one flips either way.
+    -- Left and Right on a setting (dir -1 or 1); an on/off one flips either way. A number at its
+    -- limit answers false, "end", as the graph's own sliders do.
     function settings.change(row,dir)
         if not row.key then return false end
         if row.boolean then n.config[row.key]=not n.config[row.key]
         elseif row.values then
             local index=1; for i,v in ipairs(row.values) do if v==n.config[row.key] then index=i; break end end
             n.config[row.key]=row.values[(index-1+dir)%#row.values+1]
-        else n.config[row.key]=math.max(row.min,math.min(row.max,n.config[row.key]+dir*row.delta)) end
+        else
+            local value=math.max(row.min,math.min(row.max,n.config[row.key]+dir*row.delta))
+            if value==n.config[row.key] then return false,"end" end
+            n.config[row.key]=value
+        end
         if row.key=="primary" then n.overlay=n.config.primary end
         save(); return true
     end

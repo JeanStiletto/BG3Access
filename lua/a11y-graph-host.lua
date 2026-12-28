@@ -2257,6 +2257,7 @@ function H.tooltip(context, key, target)
     return page, reason
 end
 
+-- Whether the press was done; when not, "end" says that a slider or list has nothing further that way.
 function H.perform(context, key, action, direction, large)
     -- What the graph does on the game's screen is a press too: the screen is read whole after it.
     -- The key's own whole read came before this, so the read it left is of the page as it was.
@@ -2290,8 +2291,8 @@ function H.perform(context, key, action, direction, large)
     H.blackbox("ui", { action = action, key = key, screen = widget.name, direction = type(direction) ~= "table" and direction or nil })
     -- An entry of the layer's own (the BG3Access tab): its answer, or nil to go on as the game's.
     if binding.layer then
-        local done = binding.layer(action, direction)
-        if done ~= nil then return done end
+        local done, why = binding.layer(action, direction)
+        if done ~= nil then return done, why end
     end
     if binding.combat then return combatAdapterFor().perform(binding, action, key, direction) end
     if binding.inventory and not binding.passive then
@@ -2401,7 +2402,8 @@ function H.perform(context, key, action, direction, large)
             if type(step) ~= "number" then return false end
             if step <= 0 then return false end
             local nextValue = math.max(minimum, math.min(maximum, value + direction * step))
-            return nextValue ~= value and api().SetControlValue(control, "Value", nextValue)
+            if nextValue == value then return false, "end" end
+            return api().SetControlValue(control, "Value", nextValue)
         elseif kind == "ComboBox" then
             local list = binding.choiceList or control
             -- A Noesis collection has no length, only its Count: the reader that knows the list
@@ -2413,7 +2415,7 @@ function H.perform(context, key, action, direction, large)
             end
             if type(index) ~= "number" or not count then return false end
             local nextIndex = index + direction
-            if nextIndex < 0 or nextIndex >= count then return false end
+            if nextIndex < 0 or nextIndex >= count then return false, "end" end
             return api().SetControlValue(list, "SelectedIndex", nextIndex)
         end
     end

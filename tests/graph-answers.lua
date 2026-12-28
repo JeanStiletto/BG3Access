@@ -209,4 +209,50 @@ do
     Ext.Graph.FocusControl, Ext.Graph.Activate = nil, nil
 end
 
+-- The end of a slider and of a list (OptionTemplates.xaml; the numbers are those of a volume slider,
+-- 0 to 100 in steps of 3, as measured 2026-12-12). A control the game switched off keeps its word.
+do
+    local volume = node("ls.VMSliderSetting", { ListItemType = "Slider", OptionType = "MasterVolume", Text = "Master volume",
+        Value = 3, Enabled = true })
+    local modes = { node("ls.VMComboItem", { Name = "Fullscreen" }), node("ls.VMComboItem", { Name = "Windowed" }) }
+    local display = node("ls.VMComboBoxSetting", { ListItemType = "ComboBox", OptionType = "DisplayMode", Text = "Display mode",
+        ComboItems = game.list("Array", modes), SelectedItem = modes[1], Enabled = true })
+    local slider = node("ls.LSSlider", { DataContext = volume, Value = 3, Minimum = 0, Maximum = 100, SmallChange = 3, LargeChange = 10,
+        IsEnabled = true })
+    local combo = node("ls.LSComboBox", { DataContext = display, SelectedIndex = 0, Text = "Fullscreen", IsEnabled = true })
+    canvas.children = { node("ls.UIWidget", { Name = "AudioOptions", DataContext = node("ls.DCOptions", { ActiveOptionsID = "AudioOptions" }) }, {
+        node("ListBoxItem", { DataContext = volume }, { slider }), node("ListBoxItem", { DataContext = display }, { combo }) }) }
+    local refuse = false
+    function Ext.Graph.FocusControl() return true end
+    function Ext.Graph.SetControlValue(control, property, value)
+        if refuse then return false end
+        control = game.behind(control)
+        control.props[property] = value
+        if control == slider then volume.props.Value = value end
+        if control == combo then display.props.SelectedItem = modes[value + 1]; combo.props.Text = modes[value + 1].props.Name end
+        return true
+    end
+    local nav = Navigator.new(Host, Kernel)
+    nav.start(); tick(nav)
+    check(nav.status().focus == "option/MasterVolume", "the page opens on its slider: " .. tostring(nav.status().focus) .. " " .. tostring(nav.status().reason) .. tostring(nav.status().error))
+    key(nav, "LEFT"); tick(nav)
+    check(slider.props.Value == 0, "Left turns the volume down")
+    local before = #spoken
+    key(nav, "LEFT"); tick(nav)
+    check(said(before) == "0", "at the end the value is said again: " .. said(before))
+    refuse, before = true, #spoken
+    key(nav, "RIGHT"); tick(nav)
+    check(said(before) == "unavailable", "a change the game refuses is still unavailable: " .. said(before))
+    refuse = false
+    key(nav, "DOWN"); tick(nav)
+    before = #spoken
+    key(nav, "LEFT"); tick(nav)
+    check(said(before) == "Fullscreen", "nor is the first entry of a list unavailable: " .. said(before))
+    combo.props.IsEnabled = false; tick(nav)
+    before = #spoken
+    key(nav, "LEFT"); tick(nav)
+    check(not said(before):find("Fullscreen", 1, true), "a list switched off does not answer with its value: " .. said(before))
+    Ext.Graph.FocusControl, Ext.Graph.SetControlValue = nil, nil
+end
+
 print(string.format("%d answer checks passed", checks))

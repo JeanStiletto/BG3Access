@@ -1181,7 +1181,7 @@ function M.new(host, K, T, P)
                 else host.release() end
             else host.release() end
             if action == "activate" and entry.stop == "tabs" and before == entry.key then n.pendingFocus = before end
-            local dispatched = host.perform(n.snapshot.context, before, action, direction, shift)
+            local dispatched, why = host.perform(n.snapshot.context, before, action, direction, shift)
             if n.skillsOpening and not dispatched then
                 n.skillsOpening = nil
                 publish()
@@ -1202,7 +1202,10 @@ function M.new(host, K, T, P)
                     label = pressed and pressed.label, ok = dispatched and true or false })
             end
             n.lastScan = -math.huge
-            if not dispatched then
+            if not dispatched and why == "end" then
+                -- The first or last value of a slider or list is no control switched off: it is said again.
+                host.speak(entry.value ~= nil and spokenValue(entry.value) or entry.label, true)
+            elseif not dispatched then
                 host.log("Action unavailable: " .. before)
                 host.speak(host.translate("Unavailableba691ba0", "unavailable"), true)
             end

@@ -1074,6 +1074,10 @@ do
     check(s.title == "Navigation" and primary and primary.adjust and primary.value == "continuous", "Navigation holds the settings")
     check(Host.perform(s.context, primary.key, "adjust", 1) and saved and saved.primary == "steps"
         and find(Host.snapshot(), primary.key).value == "steps", "Right changes a setting and saves it")
+    for _ = 1, 10 do Host.perform(s.context, "mod/BG3Access/navigation/volume", "adjust", 1) end
+    local done, atEnd = Host.perform(s.context, "mod/BG3Access/navigation/volume", "adjust", 1)
+    check(done == false and atEnd == "end" and saved.volume == 1, "a number of the mod's own at its limit says that it is the end")
+    check(Host.perform(s.context, "mod/BG3Access/navigation/volume", "adjust", -1) and saved.volume < 1, "and goes back down from it")
     Host.perform(s.context, "mod/back", "activate")
     s = Host.snapshot()
     check(s.title == "BG3Access" and find(s, "mod/BG3Access/pages/keys"), "Escape goes back to the pages")
