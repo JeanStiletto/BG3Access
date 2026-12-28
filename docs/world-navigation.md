@@ -1649,7 +1649,9 @@ through which a body of one tile must fit, so a half-metre slit is not an openin
 doorway is. Within the lane, a simulated walk, as grimdark (ahicks92's Grim Dawn access mod) does it, asks the game's pathfinder how far pushing
 that way carries a body, step by step from the walk's own point. A wall the body would slide
 along, or a pillar it would be steered round, is therefore open. A straight walkable step asks
-no route. After a poll's first walk, routes stop once 12 ms have been spent, and each route
+no route. After a poll's first walk, routes stop once 12 ms have been spent; a direction
+left out waits, and the first walk goes to the one that has waited longest and to the direction of
+travel in turn, so that every side is read and the way ahead at least every other poll. Each route
 searches no further than 500 (the horizon MazzleLib, a BG3 mod library, uses for distance checks;
 `SearchHorizon` counts the 0.5 m search tiles a search opens, the game's default is 32000, and
 in our logs a spent 32000 cost 19 to 46 ms where 500 stays under 1 ms). Reach 2 m or less is blocked, 3 m or more

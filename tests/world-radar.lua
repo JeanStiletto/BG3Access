@@ -348,6 +348,28 @@ do
         "the next poll reads the first that waited, and the others keep their turn")
 end
 do
+    -- Running at a wall with another along the right, each side's walk costing a whole poll's time:
+    -- the way ahead does not keep the right from its turn, nor the right the way ahead.
+    local hall={"####################"}; for r=2,24 do hall[r]="...............#####" end
+    local g=drawn(hall); local nav=R.gridNav(g,R.new().config); local path,spent=nav.path,false
+    nav.path=function(...) spent=true; return path(...) end
+    nav.exhausted=function() return spent end
+    local radar=R.new(); local from=g.at(14,12); local longest,since={0,0,0,0},{0,0,0,0}
+    for k=0,25 do
+        spent=false
+        -- The last ten standing, where a finished walk is not asked again.
+        radar.poll(g,nav,{from[1],0,from[3]+math.min(k,15)*0.2},0,k*0.05)
+        for i=1,4 do
+            since[i]=radar.state.skipped[i] and since[i]+1 or 0
+            longest[i]=math.max(longest[i],since[i])
+        end
+        if k==1 then check(radar.leftOut()~=nil,"what a poll left out is named for the log") end
+    end
+    check(radar.state[3].confirmed=="wall","the wall on the right is read: "..radar.describe())
+    check(longest[1]<=1 and longest[3]<=1,"no side waits longer than one poll: ahead "..longest[1]..", right "..longest[3])
+    check(longest[2]==0 and longest[4]==0 and radar.leftOut()==nil,"open sides cost no route and never wait")
+end
+do
     -- Stopped (the layer off, a menu, a screen), the radar starts over and comes back.
     local clock,asked,resets=0,0,0
     local host={time=function() return clock end,audioActive=function() end,stopAudio=function() end,loop=function() end,

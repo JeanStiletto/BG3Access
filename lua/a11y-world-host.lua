@@ -2570,6 +2570,7 @@ function M.new()
                     r and string.format(" %.1f m%s",r.reach,r.stop and " "..r.stop or "") or "",
                     j and string.format(", jump %s m to %.1f,%.1f,%.1f",tostring(j.gap),j.landing[1],j.landing[2],j.landing[3]) or "")
             end
+            if s.radar.leftOut() then parts[#parts+1]="left out: "..s.radar.leftOut() end
             h.radarLog(string.format("poll at %.1f,%.1f,%.1f facing %.0f: %s",point[1],point[2],point[3],facing,table.concat(parts,"; ")))
         end
         if now-s.sweptAt>5 then
@@ -2582,7 +2583,7 @@ function M.new()
         s.lastPoll={at=now,ms=ms,routes=nav.routes}
         if ms>RADAR_SLOW_MS and now-(s.slowAt or -math.huge)>5 then
             s.slowAt=now
-            h.diagnostic("radar-slow-poll",{ms=ms,routes=nav.routes})
+            h.diagnostic("radar-slow-poll",{ms=ms,routes=nav.routes,leftOut=s.radar.leftOut()})
         end
         return events
     end
