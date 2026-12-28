@@ -1107,10 +1107,12 @@ function M.new(host)
         host.previewWalk(point)
         c.walk = { at = host.time(), point = { point[1], point[2], point[3] }, passing = true, asking = asking }
     end
-    function c.planSpot(point)
+    -- beyond: no walk of this turn goes there, so there is none to preview.
+    function c.planSpot(point, beyond)
         if type(point) ~= "table" then c.spot = nil; dropWalk(); return end
         c.spot = { point = { point[1], point[2], point[3] }, from = host.position and host.position(), turn = c.turnKey }
-        if not c.armed and host.previewWalk then
+        if beyond then dropWalk()
+        elseif not c.armed and host.previewWalk then
             host.previewWalk(c.spot.point)
             c.walk = { at = host.time(), point = c.spot.point }
         end
@@ -1134,8 +1136,10 @@ function M.new(host)
     -- What blocks the flight, in place of the game's "Path is interrupted!" (the user's rule,
     -- 2026-12-05): "blocked by" and the creature or object in the way (the name alone sounded like
     -- a status of the target, heard 2026-12-10 as "Spinnennetz, 35% to hit"); else "blocked", the metres
-    -- from where the flight starts to where it is cut off, and how far up or down. No
-    -- direction: the target's ping gives it.
+    -- from where the flight starts to where it is cut off, and how far up or down from the
+    -- height it starts at (shot.launch, 1.3 m over the feet for a spell: measured from the feet, a
+    -- wall level with the caster was "1.2 m higher", 2026-12-26). No direction: the target's
+    -- ping gives it.
     local INTERRUPTED, ROOF = "h5596cd8ega626g4d6fg9c49ge6e1e293ad48", "ha9c46cfbg407fg43b0g994cg054ef0335ad4"
     local function blockText(shot, from)
         if not shot or not shot.interrupted or shot.roof then return nil end
@@ -1143,7 +1147,7 @@ function M.new(host)
         local at = from or (host.position and host.position())
         if not at or not shot.finish then return nil end
         local d = math.sqrt((shot.finish[1] - at[1]) ^ 2 + (shot.finish[3] - at[3]) ^ 2)
-        return join({ F("CombatBlockedAt", "blocked, %s", metres(d)), rise(shot.finish[2] - at[2]) })
+        return join({ F("CombatBlockedAt", "blocked, %s", metres(d)), rise(shot.finish[2] - (shot.launch or at)[2]) })
     end
     -- p with a blocked flight said: in place of the game's own line for it, else first; the
     -- action then counts as not usable from there.
@@ -1200,7 +1204,9 @@ function M.new(host)
             -- A cone or a square from the caster turns with where it stands; the game's outline
             -- is from where it stands now, so it is not said for a planned spot.
             local zone = host.areaKind and c.armed and host.areaKind(c.armed.spell) == "zone"
-            return join({ T("CombatFromThere", "From there") .. ", " .. previewText(a.p, false),
+            -- Allowed with no chance to name (the game shows none for it): that is an answer.
+            local plain = a.p.canExecute and not a.p.hit and not a.p.lethal and not a.p.aoo
+            return join({ T("CombatFromThere", "From there") .. ", " .. (plain and T("CombatCanUseHere", "can be used here") or previewText(a.p, false)),
                 not zone and areaPart(areaAnswer) or nil })
         end
         local text = previewText(a.p, false)
@@ -1227,7 +1233,7 @@ function M.new(host)
         if not q then return nil end
         local game = { valid = r.preview.canExecute, hit = r.preview.hit, blocked = r.shot and r.shot.interrupted }
         local ours = { valid = q.canExecute and not (q.shot and q.shot.interrupted), hit = q.hit,
-            blocked = q.shot and q.shot.interrupted }
+            blocked = q.shot and q.shot.interrupted, beside = q.shot and q.shot.beside }
         -- The game shows no hit chance for an action it refuses, so the chances are compared
         -- only where both allow it.
         local differs = {}

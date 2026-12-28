@@ -202,12 +202,14 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   Mari", or "No enemy can reach". The same check as the safe tock below, by name; the ranged
   half is the same estimate.
 - The planned spot (Rogue Trader Access's "desired position"). In a fight, with an action
-  readied or not (since 2026-12-06), where the cursor comes to rest within the movement left (the pad's stick, W, A, S, D) or where
+  readied or not (since 2026-12-06), where the cursor comes to rest (the pad's stick, W, A, S, D; since 2026-12-26 also
+  beyond this turn's walk, for a spot a jump away; the path said tells which), where Home puts it on
+  the scanner's object (since 2026-12-28, with no word more than Home's own), or where
   the first Delete plants a move is the planned spot. While it stands, a target's preview is
   the game's own answer from there, said as "From there": its targeting verdict (too far, out
   of sight, too high ...) and its hit chance with Advantage / Disadvantage, through the fork's
   `Ext.Navigation.ValidateFrom` and `GetHitChance`. It goes when the character moves, the turn
-  passes or the fight ends; resting the cursor on the character gives it up. While it stands, places (a
+  passes or the fight ends; resting the cursor on the character, or bringing it back there, gives it up. While it stands, places (a
   target's direction and distance, the scanner's) are said from it too. The game itself only ever
   previews from where the character stands or from the spot it would walk to first; the stick
   does not move that spot (logged 2026-12-05).
@@ -236,10 +238,16 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   own (`tools/cut-combat-cues.py`, which names each source): the game's events, played by name,
   chose a variant at random, and the bow's plays nothing without a weapon switch the layer
   does not set. Every spot's answer is logged as `[combat] <seconds> reach {json}`.
+- The flight from another spot (2026-12-27): where the exact spot is blocked, the game has the
+  character take a free place beside it and shoots, so `flightFrom` (a11y-combat-host) asks the tiles
+  within 0.75 m that can be stood on as well. The extender's check flies to the point the hover
+  holds (`GetAimPoint`), no longer to one up to 0.6 m above it. Before, "From there, blocked" could
+  be said where the game shot: 6 of about 100 aims. Our answer and the game's stand side by side in
+  the aim log (`check`, with `beside`).
 - A shot the game calls "Path is interrupted!" says what blocks it instead, from the game's own
   flight preview (the fork's `ClientSpellPreviewProjectilePath` on the cast entity): the creature
   or object in the way as "blocked by Spider Web", else "blocked", the metres to where the flight
-  is cut off and how far up or down. The name stood alone until 2026-12-10, and "Spinnennetz, 35%
+  is cut off and how far up or down from the height the flight starts at. The name stood alone until 2026-12-10, and "Spinnennetz, 35%
   to hit" sounded like a state of the target, not what is in the way. No direction: the target's ping gives it. From a planned spot the
   flight is checked the same way, through the fork's `Ext.Navigation.ProjectilePathFrom` (the
   preview writer's own steps, from a given standing spot), and what blocks it is measured from

@@ -2306,10 +2306,10 @@ do
     selectorAt(4,true); am.tick(); selectorAt(4); am.tick(0.5)
     check(#am.spoken==heard+1 and (am.spoken[#am.spoken] or ""):find("^Path length"),"the stick's next move is said again")
     -- The stick at rest in a fight with nothing readied plants the planned spot (a11y-combat's
-    -- planSpot): a reachable one is kept, one beyond the movement left is given up.
-    local planned,cleared={},0
+    -- planSpot), marked when no walk of this turn reaches it.
+    local planned,cleared,beyond={},0,nil
     local rests={}
-    local planCombat={action=function() return false end,review=function() end,planSpot=function(p) planned[#planned+1]=p end,clearSpot=function() cleared=cleared+1 end,
+    local planCombat={action=function() return false end,review=function() end,planSpot=function(p,far) planned[#planned+1]=p; beyond=far end,clearSpot=function() cleared=cleared+1 end,
         restAt=function(p) rests[#rests+1]=p end}
     local ps=fixture(planCombat)
     ps.route({reached=true,cost=3,straight=true})
@@ -2318,16 +2318,44 @@ do
             selector={0,0,z},stick=stick,movement=9,yaw=0})
     end
     stickTo(0); ps.tick(); stickTo(4,true); ps.tick(); stickTo(4); ps.tick(0.5)
-    check(#planned==1 and planned[1][3]==4,"the stick at rest plants the planned spot there")
+    check(#planned==1 and planned[1][3]==4 and beyond==false,"the stick at rest plants the planned spot there")
     ps.route({reached=true,cost=12,straight=true})
     stickTo(7,true); ps.tick(); stickTo(7); ps.tick(0.5)
-    check(#planned==1 and cleared>=1,"a spot beyond the movement left is no planned spot")
+    check(#planned==2 and planned[2][3]==7 and beyond==true,"a spot beyond the movement left is planned as well, as beyond a walk")
+    ps.route({reached=false})
+    stickTo(8,true); ps.tick(); stickTo(8); ps.tick(0.5)
+    check(#planned==3 and beyond==true and ps.spoken[#ps.spoken]=="No path to cursor","so is one with no path, which is still said")
+    cleared=0; ps.nav.action("recenter")
+    check(cleared==1,"the cursor brought back to the character gives the planned spot up")
     planCombat.armed={name="Fire Bolt"}
     local before=#planned
     ps.route({reached=true,cost=3,straight=true})
     stickTo(2,true); ps.tick(); stickTo(2); ps.tick(0.5)
     check(#planned==before+1 and planned[#planned][3]==2,"with an action readied the stick at rest plants the spot too")
     check(rests[#rests] and rests[#rests][3]==2,"and each rest is handed to combat for an area readied (restAt)")
+    -- Home puts the cursor on the scanner's object, and that place is the planned spot too, with
+    -- no word beyond its own (2026-12-28); aiming a jump it is not, nor out of a fight.
+    do
+        local at,far={},nil
+        local ground=false
+        local hc={action=function() return false end,review=function() end,clearSpot=function() end,restAt=function() end,
+            planSpot=function(p,b) at[#at+1]=p; far=b end,aimsAtGround=function() return ground end}
+        local hm=fixture(hc)
+        local function stand(fight) hm.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=fight,keyboard=true,movement=9,yaw=0}); hm.tick() end
+        stand(true); hm.route({reached=true,cost=3,straight=true,destination={0,0,2}})
+        hm.nav.action("next")
+        local said=#hm.spoken
+        hm.nav.action("reviewToCursor")
+        local cursor=hm.nav.status().cursor
+        check(#at==1 and near(at[1][1],cursor[1]) and near(at[1][3],cursor[3]) and far==false,"Home plants the planned spot at the cursor")
+        check(#hm.spoken==said+1 and hm.spoken[#hm.spoken]:find("^Cursor on"),"and says no more than before: "..tostring(hm.spoken[#hm.spoken]))
+        hm.route({reached=true,cost=25,straight=true,destination={0,0,2}}); hm.nav.action("reviewToCursor")
+        check(#at==2 and far==true,"beyond this turn's movement it is planned as beyond a walk")
+        ground=true; hm.nav.action("reviewToCursor")
+        check(#at==2,"not while a jump is aimed"); ground=false
+        stand(false); hm.nav.action("reviewToCursor")
+        check(#at==2,"nor out of a fight")
+    end
     -- The key a fight's hint names: the one bound; on the pad the game's own held A (ForceCastButton in
     -- ActionResources_c.xaml, UIAccept), but not while A is ours, after a scanner step.
     local keyCombat={action=function() return false end,review=function() end}

@@ -238,6 +238,13 @@ check(f.last() == "blocked by Crate, 30% to hit", "the thing in the way, in plac
 f.shot = { interrupted = true, blockers = {}, finish = { 3, 2, 0 } }
 f.combat.review(imp); f.tick(0.2); f.tick(0.02)
 check(f.last() == "blocked, 3 m, 2 m higher, 30% to hit", "a wall or ledge by distance and height: " .. f.last())
+-- The height is from where the flight starts, not from the feet.
+f.shot = { interrupted = true, blockers = {}, launch = { 0, 1.5, 0 }, finish = { 3, 1.25, 0 } }
+f.combat.review(imp); f.tick(0.2); f.tick(0.02)
+check(f.last() == "blocked, 3 m, 30% to hit", "a wall level with the caster is not higher: " .. f.last())
+f.shot.finish = { 3, 3.5, 0 }
+f.combat.review(imp); f.tick(0.2); f.tick(0.02)
+check(f.last() == "blocked, 3 m, 2 m higher, 30% to hit", "one above the start of the flight is: " .. f.last())
 f.shot = { interrupted = false, blockers = {}, finish = { 3, 2, 0 } }
 f.preview = { canExecute = true, hit = 85, base = 85, min = 2, max = 7, info = {} }
 f.fromThere, f.position, f.armed.spell, f.shot = nil, nil, nil, nil
@@ -1119,6 +1126,91 @@ do
     check(#p.queued == said, "a move preview that never comes says nothing")
 end
 
+-- A spot no walk of this turn reaches (a jump away): answers come from there, no walk to it is
+-- previewed, and the last spot's walk is let go.
+do
+    local b = fixture(); b.position = { 0, 0, 0 }
+    b.state.inCombat, b.state.acting, b.state.myTurn = true, { "Tav" }, true; b.tick()
+    b.combat.planSpot({ 3, 0, 3 }); check(#b.walks == 1 and b.walks[1], "a reachable spot previews the walk")
+    b.combat.planSpot({ 20, 0, 3 }, true)
+    check(b.walks[#b.walks] == false and b.combat.walk == nil, "one beyond it previews none")
+    b.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }; b.tick()
+    b.fromThere = { canExecute = true, info = {}, hit = 70 }
+    b.combat.review({ id = "imp", entity = "IMP", name = "Imp", kind = "enemies" }); b.tick(0.1); b.tick(0.1)
+    check(b.last() == "From there, 70% to hit" and b.askedFrom.point[1] == 20, "and a target answers from it: " .. b.last())
+end
+
+-- The host's answer from a planned spot: the fork's hit chance, left out only where the game allows
+-- the action and shows no chance itself; an enemy too far from where the character stands shows
+-- none, and has one from the spot. And which area spells strike their target, by their own roll.
+do
+    local saved = { Ext = _G.Ext, Nav = _G.Nav }
+    local tav = { Uuid = { EntityUuid = "tav" } }
+    local function vm(props) return { GetProperty = function(_, key) return props[key] end } end
+    local player = vm({ SelectedCharacter = vm({ EntityUUID = "tav" }), UIData = vm({}) })
+    local bar = { Type = "ls::UIWidget", VisualChildrenCount = 0, GetProperty = function(_, key)
+        return ({ Name = "HotBar", DataContext = vm({ CurrentPlayer = player }) })[key] end }
+    local root = { Type = "Canvas", VisualChildrenCount = 1, VisualChild = function() return bar end }
+    local rolls = { Projectile_IceKnife = "Attack(AttackType.RangedSpellAttack)",
+        Projectile_Fireball = "not SavingThrow(Ability.Dexterity, SourceSpellDC()) " }
+    _G.Ext = { UI = { GetRoot = function() return root end }, Entity = { Get = function() return tav end },
+        StaticData = { GetAll = function() return {} end },
+        Stats = { Get = function(id) return { SpellRoll = { Default = rolls[id] } } end },
+        Navigation = { GetHitChance = function() return { Total = 70, Advantage = false, Disadvantage = false } end,
+            ValidateFrom = function() return { Valid = true, Code = 1 } end } }
+    _G.Nav = { nameOf = function(e) return e.Uuid.EntityUuid end, positionOf = function() return { 0, 0, 0 } end }
+    local h = module("a11y-combat-host").new()
+    local function hit(base) local p = h.previewFrom({}, "Projectile_EldritchBlast", { 5, 0, 5 }, base); return p and p.canExecute and p.hit end
+    local far, silent, shows = hit({ canExecute = false, info = {} }), hit({ canExecute = true, info = {} }), hit({ canExecute = true, hit = 40 })
+    _G.Ext.Navigation.ValidateFrom = function() return { Valid = false, Code = 6 } end
+    local corpse = h.previewFrom({}, "Projectile_EldritchBlast", { 5, 0, 5 }, { canExecute = false, info = {} })
+    local ice, fire = h.strikesTarget("Projectile_IceKnife"), h.strikesTarget("Projectile_Fireball")
+    -- Meant for a creature or for a place, by the stats of Patch 8 (Spell_Target.txt, Spell_Zone.txt).
+    do
+        local get, stats = _G.Ext.Stats.Get, { Target_Bless = { SpellType = "Target", TargetConditions = "Character() and not Dead() and not Enemy()" },
+            Target_MistyStep = { SpellType = "Target", TargetConditions = "CanStand('') and not Character() and not Self()" },
+            Zone_Cleave = { SpellType = "Zone", SpellRoll = { Default = "Attack(AttackType.MeleeWeaponAttack)" } } }
+        _G.Ext.Stats.Get = function(id) return stats[id] end
+        check(h.creatureSpell("Target_Bless") and not h.creatureSpell("Target_MistyStep") and not h.creatureSpell("Zone_Cleave"),
+            "only what is meant for a creature is said to go to the ground")
+        _G.Ext.Stats.Get = get
+    end
+    -- A flight blocked from the spot itself is asked again from the places beside it, as the game
+    -- moves the character there itself; never from one that cannot be stood on, on another floor
+    -- or further off (2026-12-27: blocked at an edge, clear 2 cm beside it).
+    local nav, flags, height, asked = _G.Ext.Navigation, {}, 0, 0
+    nav.ValidateFrom = function() return { Valid = true, Code = 1 } end
+    local open = function() return false end
+    nav.ProjectilePathFrom = function(_, _, _, p) asked = asked + 1; return { Interrupted = not open(p), BlockedByRoof = false } end
+    nav.SampleTile = function(p) return { Flags = flags, MaxHeight = height } end
+    local function shot() asked = 0; return h.previewFrom({}, "Projectile_EldritchBlast", { 5.1, 0, 5.1 }, nil).shot end
+    open = function() return true end; local clear, once = shot(), asked
+    open = function(p) return p[1] > 5.6 end; local beside = shot()
+    open = function(p) return p[1] > 6 end; local farther = shot()
+    open = function(p) return p[1] > 5.6 end
+    flags = { "WalkBlock" }; local wall = shot(); flags, height = {}, 3; local ledge = shot(); height = 0
+    nav.SampleTile = nil; local older = shot()
+    _G.Ext, _G.Nav = saved.Ext, saved.Nav
+    check(clear.interrupted == false and clear.beside == nil and once == 1, "a free flight is asked once: " .. once)
+    check(beside.interrupted == false and beside.beside == true, "a free one from beside the spot is the answer")
+    check(farther.interrupted and wall.interrupted and ledge.interrupted, "not a metre off, in a wall or on another floor")
+    check(older.interrupted == true, "an extender without the tiles answers as before")
+    check(far == 70, "refused from here, allowed from the spot: its chance from the spot: " .. tostring(far))
+    check(corpse and corpse.canExecute == false and corpse.hit == nil, "refused from the spot as well (a corpse): no chance is made up")
+    check(silent == nil and shows == 70, "a chance the game keeps to itself is not said: " .. tostring(silent))
+    check(ice and not fire, "Ice Knife strikes its target, Fireball only bursts")
+end
+
+-- An action allowed from the planned spot with no chance to name is said as allowed.
+do
+    local b = fixture(); b.position = { 0, 0, 0 }
+    b.state.inCombat, b.state.acting, b.state.myTurn = true, { "Tav" }, true
+    b.armed = { key = "Target_Bless/1", name = "Bless", spell = "Target_Bless" }; b.tick()
+    b.combat.planSpot({ 5, 0, 5 }); b.fromThere = { canExecute = true, info = {} }
+    b.combat.review({ id = "gale", entity = "GALE", name = "Gale", kind = "allies" }); b.tick(0.1); b.tick(0.1)
+    check(b.last() == "From there, can be used here", "allowed without a chance: " .. b.last())
+end
+
 -- Enter on a creature under the cursor with an area spell: one that strikes its target (Ice
 -- Knife) is used on the creature, one that only bursts (Fireball) at the cursor's point.
 do
@@ -1227,6 +1319,28 @@ end
 
 -- A shot that is only blocked: Enter says what is in the way, asks nothing and clicks nothing. One
 -- too far as well is still the game's to walk to, and out of a fight the click goes as ever.
+do
+    local b = fixture(); b.combat.asks = function() return true end; b.position = { 0, 0, 0 }
+    b.state.inCombat, b.state.acting, b.state.myTurn = true, { "Tav" }, true
+    b.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }; b.tick()
+    local gob = { id = "gob", entity = "GOB", name = "Goblin", kind = "enemies" }
+    b.preview = { canExecute = false, hit = 60, info = { "Path is interrupted!" } }
+    b.shot = { interrupted = true, blockers = { "Heavy Oak Door" }, finish = { 3, 1, 0 } }
+    b.combat.review(gob); b.tick(0.1); b.tick(0.1)
+    for _ = 1, 2 do
+        b.combat.action("interactReview", { item = gob })
+        check(#b.used == 0 and b.last() == "blocked by Heavy Oak Door", "blocked by a thing: " .. b.last())
+    end
+    b.shot = { interrupted = true, blockers = {}, launch = { 0, 1.3, 0 }, finish = { 7, 1.3, 0 } }
+    b.combat.action("interactReview", { item = gob }); check(b.last() == "blocked, 7 m", "by a wall: " .. b.last())
+    b.preview = { canExecute = false, info = { "Target is too far!", "Path is interrupted!" } }
+    b.combat.action("interactReview", { item = gob })
+    check(b.last():find("press again to confirm$"), "too far as well: the click may walk, so it is asked: " .. b.last())
+    b.preview = { canExecute = false, info = { "Path is interrupted!" } }
+    b.state.inCombat = false; b.tick(0.3); b.combat.review(gob); b.tick(0.1); b.tick(0.1)
+    b.combat.action("interactReview", { item = gob }); check(#b.used == 1, "out of a fight it is clicked as before")
+end
+
 -- Nothing left to take of a spell's several targets: the refusal names the key that casts with those
 -- taken. Not before one is taken, for another refusal, or for one target.
 do

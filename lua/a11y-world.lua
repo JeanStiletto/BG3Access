@@ -664,6 +664,9 @@ function M.new(host,keys,audio,combat,field,minigames)
     local function recenter()
         n.cursor=copy(n.actor.position); n.gridOrigin=copy(n.cursor); n.lastScan=-math.huge; n.audio.lastHeight=nil
         n.tour=nil; n.tourAnchor=nil
+        -- Back at the character the planned spot is given up, as by resting there: the next
+        -- creature was still answered "From there" for the spot left (2026-12-26).
+        if combat and combat.clearSpot then combat.clearSpot() end
         local room=host.roomAt and host.roomAt(n.cursor); n.roomId=room and room.id
     end
     local function surface(point,maxDelta)
@@ -1517,6 +1520,12 @@ function M.new(host,keys,audio,combat,field,minigames)
             to=combat.partialPoint and combat.partialPoint(route,{from=copy(n.actor.position),ground=groundAt},left)
         end
         if to or asking then combat.watchWalk(to,asking) end
+    end
+    -- The cursor's place in a fight as the planned spot (a11y-combat's planSpot).
+    local function planHere(route)
+        local reach=route and route.reached and (not n.actor.movement or route.cost<=n.actor.movement+0.05)
+        combat.planSpot(copy(n.cursor),not reach)
+        if not reach then watchRoute(route) end
     end
     -- Enter on something the world itself uses or goes to in a fight (a door, a person, a way out,
     -- bare ground): what it is and what the way costs first, the same press again does it.
@@ -2626,6 +2635,11 @@ function M.new(host,keys,audio,combat,field,minigames)
                     end
                     diagnose("pad-cursor-to-target",{item=item.name,cursor=copy(n.cursor),aim=n.padOwn.aim~=nil})
                 end
+                -- Put there it is the planned spot as well, as where W, A, S, D bring it to rest: from
+                -- a door the enemies were still answered for the character's place (2026-12-28).
+                if fight and combat and combat.planSpot and not (combat.aimsAtGround and combat.aimsAtGround()) then
+                    if item.id==n.actor.id then combat.clearSpot() else planHere(host.path(n.actor.position,n.cursor,n.actor.entity)) end
+                end
                 local text=F("CursorOnTarget", "Cursor on %s", item.name)
                 if held then text=F("CursorAtReachEdge", "%s is beyond the camera's reach; cursor at its edge, %s from it", item.name, length(distance(n.cursor,wanted)))
                 elseif gap and gap>1 then text=text..", "..F("NearestReachable", "nearest reachable point, %s from it", length(gap))
@@ -3365,10 +3379,12 @@ function M.new(host,keys,audio,combat,field,minigames)
                 -- Resting on the character itself is no place to walk to: the game finds no
                 -- route to the ground it stands on, which was said as "No path to cursor"
                 -- (heard 2026-12-04).
-                -- In a fight, a reachable resting place is the planned spot, with an action
+                -- In a fight, a resting place is the planned spot, with an action
                 -- readied or not (2026-12-06): a target's preview then answers from there
                 -- (a11y-combat's planSpot, the pad's first Delete). Resting on the character
-                -- gives it up.
+                -- gives it up. One no walk of this turn reaches counts too (the player,
+                -- 2026-12-26): it may be a walk and a jump away, and answers for it came from
+                -- where the character stood, without a word.
                 -- With an action readied that is used at the ground (Jump), the resting place is
                 -- where it goes, not a walk: no planned spot and no route; a11y-combat's restAt
                 -- below says the game's answer for the point (heard 2026-12-09: the walking route
@@ -3378,10 +3394,7 @@ function M.new(host,keys,audio,combat,field,minigames)
                 if planning and item and item.id==n.actor.id then combat.clearSpot() end
                 if n.actor.combat and not atGround and not (item and item.id==n.actor.id) then
                     local route=host.path(n.actor.position,n.cursor,n.actor.entity)
-                    if planning then
-                        local reach=route and route.reached and (not n.actor.movement or route.cost<=n.actor.movement+0.05)
-                        if reach then combat.planSpot(copy(n.cursor)) else combat.clearSpot(); watchRoute(route) end
-                    end
+                    if planning then planHere(route) end
                     -- After a step it follows the cell readout instead of cutting it off. A hazard
                     -- the walk there ends in or crosses follows, where it can still change the
                     -- choice (WH40KRTAccess's path preview).

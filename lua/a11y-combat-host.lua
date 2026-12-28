@@ -474,11 +474,45 @@ function M.new()
         [17] = "h5412b600g8189g4712ga2edgb0b3a7e4a590", [18] = "h20c735e1gd50fg48fcga6bfg1eef99eadf58",
         [21] = "hf138ef35g4924g4d62g9d65g6b92b0183fd6", [22] = "h54b2376bgde8cg4dffg9227gf05a597a4fcc",
         [23] = "h79b6dc4egf450g4037gad34g8bfd57289b9a" }
+    -- The flight from a spot as the game would make it: blocked from there, it has the character
+    -- take the place beside it that is free, half a metre at most (2026-12-27: past an edge blocked
+    -- from the spot itself, clear 2 cm beside it, and the game shot). So a blocked one is asked
+    -- again from the tiles around that can be stood on, on the same floor; the first free one is
+    -- the answer, marked beside. nil and why without one (no projectile, or an older extender).
+    local BARS = { WalkBlock = true, WalkBlock2 = true, WalkBlockItem = true, WalkBlockCharacter = true, StaticBlock = true,
+        GenericBlock = true, SlopeBlock = true }
+    local TILE, BESIDE, STEP_UP = 0.5, 0.75, 0.6
+    local AROUND = { { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 } }
+    local function flightFrom(me, spell, target, point)
+        local nav = Ext.Navigation
+        if not nav.ProjectilePathFrom then return nil end
+        local function fly(at)
+            local ok, shot = pcall(nav.ProjectilePathFrom, me, spell, target, at)
+            return ok and type(shot) == "table" and shot or nil
+        end
+        local shot = fly(point)
+        if not shot or shot.Interrupted ~= true or not nav.SampleTile then return shot end
+        for _, d in ipairs(AROUND) do
+            local x = (math.floor(point[1] / TILE) + 0.5 + d[1]) * TILE
+            local z = (math.floor(point[3] / TILE) + 0.5 + d[2]) * TILE
+            local tile = math.sqrt((x - point[1]) ^ 2 + (z - point[3]) ^ 2) <= BESIDE
+                and soft(function() return nav.SampleTile({ x, point[2], z }) end) or nil
+            local y = type(tile) == "table" and tonumber(tile.MaxHeight)
+            local free = y and math.abs(y - point[2]) <= STEP_UP
+            for _, flag in ipairs(free and tile.Flags or {}) do if BARS[tostring(flag)] then free = false; break end end
+            local other = free and fly({ x, y, z })
+            if other and other.Interrupted ~= true then return other, true end
+        end
+        return shot
+    end
     -- The game's answer for the readied action on a target as if the character stood at point:
     -- its targeting verdict and its hit chance, through the fork's Ext.Navigation.ValidateFrom
     -- and GetHitChance (docs/combat.md, "Targeting"; both match the game's own preview from the
     -- character's spot). Whether it can kill is kept from the game's own preview (base); a hit
-    -- chance only where the game's cursor would show one (base.hit, see h.preview).
+    -- chance only where the game's cursor would show one (base.hit, see h.preview), unless the
+    -- game refuses the action from where the character stands: an enemy too far from there shows
+    -- none, and from a spot in range that was said as "No preview" (2026-12-26). One refused from
+    -- the spot as well keeps the game's silence: a corpse is "Invalid target!" and no chance.
     -- nil when either cannot answer.
     function h.previewFrom(target, spell, point, base)
         local nav = Ext.Navigation
@@ -488,21 +522,21 @@ function M.new()
         local okVerdict, verdict = pcall(nav.ValidateFrom, me, spell, target, point)
         if not okHit or not okVerdict or type(verdict) ~= "table" then return nil end
         local p = { lethal = base and base.lethal, info = {} }
-        if type(hit) == "table" and (not base or base.hit ~= nil) then
+        if type(hit) == "table" and (not base or base.hit ~= nil or (base.canExecute == false and verdict.Valid == true)) then
             p.hit, p.advantage, p.disadvantage = hit.Total, hit.Advantage, hit.Disadvantage
         end
         p.canExecute = verdict.Valid == true
         -- The flight from there, checked as the game checks it from the character's own spot
         -- (the fork's ProjectilePathFrom; non-projectile spells have none).
-        if nav.ProjectilePathFrom then
-            local okShot, shot = pcall(nav.ProjectilePathFrom, me, spell, target, point)
-            if okShot and type(shot) == "table" then
+        do
+            local shot, beside = flightFrom(me, spell, target, point)
+            if shot then
                 local blockers = {}
                 local name = shot.Blocker and soft(function() return _G.Nav.nameOf(shot.Blocker) end)
                 if name and name ~= "" then blockers[1] = name end
                 local function v(q) return q and { q[1], q[2], q[3] } or nil end
-                p.shot = { interrupted = shot.Interrupted == true, roof = shot.BlockedByRoof == true,
-                    reaches = shot.ReachesTarget == true, finish = v(shot.End), blockers = blockers }
+                p.shot = { beside = beside, interrupted = shot.Interrupted == true, roof = shot.BlockedByRoof == true,
+                    reaches = shot.ReachesTarget == true, finish = v(shot.End), launch = v(shot.Launch), blockers = blockers }
             end
         end
         if not p.canExecute then
@@ -910,13 +944,9 @@ function M.new()
         local ok, verdict = pcall(nav.ValidateFrom, me, spell, target, point)
         if not ok or type(verdict) ~= "table" then return false, "validator: " .. tostring(verdict) end
         if verdict.Valid ~= true then return false, "code " .. tostring(verdict.Code) end
-        if nav.ProjectilePathFrom then
-            local okShot, shot = pcall(nav.ProjectilePathFrom, me, spell, target, point)
-            if okShot and type(shot) == "table" then
-                if shot.BlockedByRoof == true then return false, "roof" end
-                if shot.Interrupted == true then return false, "flight interrupted" end
-            end
-        end
+        local shot = flightFrom(me, spell, target, point)
+        if shot and shot.BlockedByRoof == true then return false, "roof" end
+        if shot and shot.Interrupted == true then return false, "flight interrupted" end
         return true
     end
     -- The living enemies in turn order whom the game shows: who can reach a spot, and what can be
