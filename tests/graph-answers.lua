@@ -317,4 +317,50 @@ do
     check(on("key:a") == "", "an extender without the calls names nothing")
 end
 
+-- The mark on a level-up tab where a choice is missing. The tabs are CCLib_k.xaml's
+-- gameplayTabTemplate (label, selection, tick and cross, the sub-tabs in lists inside the tab) and
+-- its spell and equipment sub-tabs; one of tick and cross is always collapsed.
+do
+    LOCA.h6fefa28bg2149g4cacga071gd95b236b2d0b = "Close"
+    local function marks(done)
+        return node("Image", { Name = "tick", Visibility = done and "Visible" or "Collapsed" }),
+            node("Image", { Name = "cross", Visibility = done and "Collapsed" or "Visible" })
+    end
+    local function tab(name, label, done, selected, ...)
+        local tick, cross = marks(done)
+        return node("ListBoxItem", { Name = name, IsSelected = selected }, { node("StackPanel", {}, {
+            node("StackPanel", { Name = "mainTab" }, { node("Grid", {}, { tick, cross }),
+                node("TextBlock", { Name = "label", Text = label }), node("TextBlock", { Name = "selection", Text = "" }) }),
+            node("Grid", { Name = "subTabs" }, { ... }) }) })
+    end
+    local function subtab(label, count, done)
+        local tick, cross = marks(done)
+        return node("ListBoxItem", { DataContext = node("ls.VMSelector", { Id = label }) }, { tick, cross,
+            node("TextBlock", { Name = "label", Text = label }), count and node("TextBlock", { Name = "selection", Text = count }) or nil })
+    end
+    local feat = tab("featTab", "Feat", false, true)
+    local class = tab("classTab", "Class", true, false, node("ListBox", { Name = "subTabsSpellsList" }, { subtab("Cantrips", "0/1", false) }),
+        node("ListBox", { Name = "subTabsEquipmentList" }, { subtab("Equipment", nil, false) }))
+    canvas.children = { node("ls.UIWidget", { Name = "CharacterLevelUp", ContextName = "CharacterLevelUp",
+        DataContext = node("ls.DCCharacterLevelUp", { IsLevelUpComplete = false }) }, {
+        node("Grid", { Name = "levelUp" }, { node("ListBox", { Name = "gameplayTabs" }, { class, feat }),
+            node("Control", { Name = "gameplayPanel" }),
+            node("ls.LSButton", { Name = "CloseLevelUpButton", CommandParameter = "CloseWidget" }) }) }) }
+    local function reasons()
+        local s, why = game.update(Host.snapshot)
+        check(s, "the level-up is read: " .. tostring(why))
+        local found = {}
+        for _, e in ipairs(s.entries) do found[e.label] = e.reason or "none" end
+        return found
+    end
+    local found = reasons()
+    check(found.Feat == "a choice is needed", "the tab with the red mark says that a choice is missing: " .. tostring(found.Feat))
+    check(found.Class == "none", "a finished tab does not, whatever its sub-tabs lack: " .. tostring(found.Class))
+    check(found.Cantrips == "none" and found.Equipment == "a choice is needed",
+        "a sub-tab says it only where no count does: " .. tostring(found.Cantrips) .. ", " .. tostring(found.Equipment))
+    feat.children[1].children[1].children[1].children[1].props.Visibility = "Visible"
+    feat.children[1].children[1].children[1].children[2].props.Visibility = "Collapsed"
+    check(reasons().Feat == "none", "chosen, the tab says nothing more")
+end
+
 print(string.format("%d answer checks passed", checks))

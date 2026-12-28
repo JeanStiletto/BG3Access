@@ -903,6 +903,8 @@ guardian page share one recipe in the guardian adapter: rows keyed by their list
 the sub-headers spoken as the focus crosses them, and the icon grid behind A said by
 item name. Captioned buttons anywhere on the page are its prompts, each with the pad
 button that raises it, "hold" for Venture Forth.
+On the keyboard a tab says "a choice is needed" where the game draws its red mark (the image `cross` of
+CCLib_k's `gameplayTabTemplate`); a sub-tab with a count ("0/1") says only the count.
 
 Staying on a row, the navigator says only what changed, which is what a carousel needs:
 each committed value is heard as it commits. A held repeat button speaks every value,
