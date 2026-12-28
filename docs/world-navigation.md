@@ -22,7 +22,7 @@ Delete only walks, Shift+Backspace stops, and Backspace opens the target's menu.
 
 | Keys | Action |
 | --- | --- |
-| Ctrl+Shift+A | Toggle navigation focus; off returns world keys to vanilla/legacy handling |
+| Ctrl+Shift+A | Toggle navigation focus; off returns world keys to the game |
 | Ctrl+Shift+M | Spoken mod settings: navigation settings, key rebinding, audio glossary |
 | WASD or arrows | Move the exploration cursor continuously |
 | Shift+WASD or Shift+arrows | Move the cursor by cells; default cell size is 5 feet |
