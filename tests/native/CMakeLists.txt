@@ -79,6 +79,8 @@ add_test(NAME graph-dialogue COMMAND lua-check "${ROOT}/tests/graph-dialogue.lua
 set_tests_properties(graph-dialogue PROPERTIES TIMEOUT 15)
 add_test(NAME graph-loot COMMAND lua-check "${ROOT}/tests/graph-loot.lua" "${ROOT}")
 set_tests_properties(graph-loot PROPERTIES TIMEOUT 15)
+add_test(NAME graph-answers COMMAND lua-check "${ROOT}/tests/graph-answers.lua" "${ROOT}")
+set_tests_properties(graph-answers PROPERTIES TIMEOUT 15)
 add_test(NAME graph-tutorial COMMAND lua-check "${ROOT}/tests/graph-tutorial.lua" "${ROOT}")
 add_test(NAME graph-imgui COMMAND lua-check "${ROOT}/tests/graph-imgui.lua" "${ROOT}")
 set_tests_properties(graph-imgui PROPERTIES TIMEOUT 15)

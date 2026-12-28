@@ -3556,12 +3556,17 @@ local function paramWord(p)
     if hp ~= nil then return (hp:gsub("%s+", "")) end
 
     -- Through the reader the spell facts already use, so "1d6 Feuer" is worded the same
-    -- wherever it is met and the dice letter follows the language.
-    if p:find("^DealDamage%(") then return damageWords(p) end
+    -- wherever it is met and the dice letter follows the language. That reader calls every amount
+    -- it does not know the weapon's; "1d4+WisdomModifier" is the character's, and stays unsaid.
+    if p:find("^DealDamage%(") then
+        local amount = (p:match("^DealDamage%(([^,%)]+)") or ""):gsub("%s+", ""):gsub("/2$", "")
+        if not amount:match("^%d[%dd%+%-]*$") and not WEAPON_DMG[amount] then return nil end
+        return damageWords(p)
+    end
 
     -- A number or a roll, written through unchanged: that is what the tooltip engine does
-    -- with it too.
-    if p:match("^[%d%.]+$") or p:match("^%d*d%d+[%d%+%-d]*$") then return p end
+    -- with it too, a penalty with its minus.
+    if p:match("^%-?[%d%.]+$") or p:match("^%-?%d*d%d+[%d%+%-d]*$") then return p end
     return nil
 end
 M.paramWord = paramWord

@@ -225,8 +225,10 @@ Glossary terms (`<LSTag Tooltip="Advantage">`) are read without the popup.
 `Public/Game/GUI/Library/Tooltips.xaml` into `a11y-glossarydata.lua`: 63 terms, each a
 title and body handle. `a11y-glossary.lua` resolves those through the game's
 localization, and typed `Spell`, `Status` and `Passive` links through the stats entry's
-DisplayName and Description; a typed description with unfilled `[1]` arguments is not
-offered. Live stat terms (ArmourClass, abilities, skills) and `ActionResource` stay on
+DisplayName and Description. The `[1]` arguments of a typed description are filled from the
+entry's `DescriptionParams` through the words the spell facts use (`Pad.paramWord`); one that
+needs a value of the character's (Rage's `LevelMapValue(RageDamage)`) is still not spoken, and
+its link answers "No tooltip". Live stat terms (ArmourClass, abilities, skills) and `ActionResource` stay on
 the game's own card. The host sets `Tooltips.links`, so raw descriptions (combat
 actions, inventory and loot items) gain links from their markup, and the Noesis source
 marks a rendered `TagTooltip` inline as a glossary link. Glossary pages link onward

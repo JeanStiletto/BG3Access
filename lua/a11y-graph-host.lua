@@ -265,6 +265,11 @@ local glossaryEnv = {
         end
         return { DisplayName = field("DisplayName"), Description = field("Description") }
     end,
+    params = statsParams,
+    word = function(param)
+        local ok, word = pcall(function() return _G.Pad.paramWord(param) end)
+        return ok and text(word) or nil
+    end,
     pages = _G.Tooltips,
 }
 -- A game record by its Guid (Ext.StaticData: a background, race, class, god or origin): the
