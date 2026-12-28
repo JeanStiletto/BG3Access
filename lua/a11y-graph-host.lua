@@ -2460,6 +2460,7 @@ function H.publish(context, keys, ctrlKeys, text)
     return api().SetInputContext(context, keys)
 end
 function H.poll() return api().PollInput() end
+function H.isKeyboard() return api().IsKeyboardMode() end
 function H.release() if Ext.Graph then api().ResetInput() end end
 -- Pad chords on followed screens (the extender's PadInput). Absent on an older extender; off
 -- while the navigation setting "Pad chords" has switched them off.

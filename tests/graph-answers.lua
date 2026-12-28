@@ -363,4 +363,39 @@ do
     check(reasons().Feat == "none", "chosen, the tab says nothing more")
 end
 
+-- A screen that cannot be read (the reasons and their lengths are the logs': "adapter error" for 9.3 s
+-- on 2026-12-26, "overlay: Minimap" for 1.6 s, pages "opening" up to a second or two).
+do
+    local snapshot, record, keyboard = Host.snapshot, Host.recordIssue, Ext.Graph.IsKeyboardMode
+    local reason, records = nil, 0
+    local page = { key = "Shelf", context = "shelf", title = "Shelf", entries = { { key = "rope", label = "Rope", stop = "items" } } }
+    function Host.recordIssue() records = records + 1 end
+    function Host.snapshot()
+        if reason == "adapter error" then error("Param 1: got ls.LSButton whose lifetime has expired") end
+        if reason then return nil, reason end
+        return page
+    end
+    local nav = Navigator.new(Host, Kernel)
+    nav.start()
+    local function lasting(why, ticks)
+        reason = nil; tick(nav)
+        local before = #spoken
+        reason = why
+        for _ = 1, ticks do tick(nav) end
+        return said(before)
+    end
+    local sentence = "This screen is not supported. Escape may close it."
+    check(lasting("adapter error", 14) == "", "nothing is said of a screen lost for a moment")
+    check(lasting("adapter error", 60) == sentence, "one that stays unreadable is said to be unsupported, once: " .. lasting("adapter error", 60))
+    check(records == 2, "each case is recorded: " .. records)
+    check(lasting("unmapped guardian button: ls.LSButton/x", 20) == sentence, "a control nobody taught the adapter is such a case")
+    for _, quiet in ipairs({ "overlay: Minimap", "character section opening", "character selection label not ready",
+        "text editing", "keybinding capture", "radial empty", "no supported screen", "startup screen: LoadingScreen" }) do
+        check(lasting(quiet, 60) == "", "nothing is said for: " .. quiet)
+    end
+    function Ext.Graph.IsKeyboardMode() return false end
+    check(lasting("adapter error", 20) == "This screen is not supported. B may close it.", "on the pad the hint names its button")
+    Host.snapshot, Host.recordIssue, Ext.Graph.IsKeyboardMode = snapshot, record, keyboard
+end
+
 print(string.format("%d answer checks passed", checks))

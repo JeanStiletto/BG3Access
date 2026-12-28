@@ -1296,7 +1296,8 @@ graph"). A controller screen no adapter declares is not followed and is left to 
 
 What the graph does not know yet on the pad is kept in
 `Script Extender/A11y/graph-gaps.json`, counted, with the first and last time and one
-example, beside `graph-issues.json` (the screens it had to give back): a focus target no
+example, beside `graph-issues.json` (the screens it had to give back; one that stays unreadable for 1.5 s,
+not one still opening or under an overlay, is also said to be unsupported): a focus target no
 adapter lists, by screen, class, `x:Name` and Tag; a stop an adapter split; a character whose model name did not read. The screen is
 still read; the record names the adapter to teach.
 

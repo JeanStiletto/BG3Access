@@ -360,6 +360,8 @@
   <content contentuid="BG3AccessNoTargetFoundNearby" version="1">цель не найдена поблизости</content>
   <content contentuid="BG3AccessNoTargetSelected" version="1">Цель не выбрана</content>
   <content contentuid="BG3AccessNoTooltip" version="1">Подсказки нет</content>
+  <content contentuid="BG3AccessScreenNotSupported" version="1">Этот экран не поддерживается. Возможно, его закроет Escape.</content>
+  <content contentuid="BG3AccessScreenNotSupportedPad" version="1">Этот экран не поддерживается. Возможно, его закроет B.</content>
   <content contentuid="BG3AccessNoWalkableSurfaceAbove" version="1">Выше нет проходимой поверхности</content>
   <content contentuid="BG3AccessNoWalkableSurfaceBelow" version="1">Ниже нет проходимой поверхности</content>
   <content contentuid="BG3AccessNorth" version="1">север</content>

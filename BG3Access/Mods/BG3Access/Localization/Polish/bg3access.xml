@@ -360,6 +360,8 @@
   <content contentuid="BG3AccessNoTargetFoundNearby" version="1">nie znaleziono celu w pobliżu</content>
   <content contentuid="BG3AccessNoTargetSelected" version="1">Nie wybrano celu</content>
   <content contentuid="BG3AccessNoTooltip" version="1">Brak podpowiedzi</content>
+  <content contentuid="BG3AccessScreenNotSupported" version="1">Ten ekran nie jest obsługiwany. Być może zamknie go Escape.</content>
+  <content contentuid="BG3AccessScreenNotSupportedPad" version="1">Ten ekran nie jest obsługiwany. Być może zamknie go B.</content>
   <content contentuid="BG3AccessNoWalkableSurfaceAbove" version="1">Wyżej nie ma powierzchni, po której da się chodzić</content>
   <content contentuid="BG3AccessNoWalkableSurfaceBelow" version="1">Niżej nie ma powierzchni, po której da się chodzić</content>
   <content contentuid="BG3AccessNorth" version="1">północ</content>

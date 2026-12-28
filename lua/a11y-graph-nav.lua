@@ -383,9 +383,21 @@ function M.new(host, K, T, P)
             or reason == "controller input" or reason == "native UI mappings unavailable" or reason == "map cursor"
             or reason:find("startup screen", 1, true) ~= nil
     end
+    -- Reasons that are a screen the layer cannot read, as against one that is still opening, text
+    -- being typed, or an overlay that comes and goes.
+    local function unreadable(reason)
+        if reason == "adapter error" then return true end
+        for _, start in ipairs({ "empty graph", "unmapped ", "unsupported ", "unknown ", "unexpected " }) do
+            if reason:sub(1, #start) == start then return true end
+        end
+        return false
+    end
     -- A screen the layer gives back to the game because it could not read it is silent for
     -- the player. Record each such reason that lasts more than 1.5 s, so a play session
     -- leaves a list of broken screens to fix (host.recordIssue writes A11y/graph-issues.json).
+    -- One the layer cannot read says so then, once: silence sounded like a frozen game (9 s on
+    -- the feat page, 2026-12-26). The game has all its keys back; whether its close key closes
+    -- that screen is not known, so the sentence does not promise it.
     local function noteIssue(reason)
         if not host.recordIssue or benign(reason) then n.issueReason = nil; return end
         local now = host.time()
@@ -393,6 +405,11 @@ function M.new(host, K, T, P)
         if not n.issueSaved and now - n.issueSince >= 1500 then
             n.issueSaved = true
             pcall(host.recordIssue, reason)
+            if unreadable(reason) then
+                host.speak(host.isKeyboard and not host.isKeyboard()
+                    and host.translate("ScreenNotSupportedPad", "This screen is not supported. B may close it.")
+                    or host.translate("ScreenNotSupported", "This screen is not supported. Escape may close it."), false)
+            end
         end
     end
 
@@ -1391,6 +1408,8 @@ function M.new(host, K, T, P)
                 end
                 n.pendingAttach = nil
                 attach(snapshot)
+                -- Read again: the next time it cannot be is another case, with its own 1.5 s.
+                if n.active then n.issueReason = nil end
             end
             if not n.active then return end
             local opening = n.skillsOpening
