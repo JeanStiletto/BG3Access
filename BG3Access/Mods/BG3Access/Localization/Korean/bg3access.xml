@@ -906,10 +906,6 @@
   <content contentuid="BG3AccessCombatReady" version="1">준비 완료</content>
   <content contentuid="BG3AccessCombatSomeone" version="1">누군가</content>
   <content contentuid="BG3AccessCombatSpellLevel" version="1">[1]레벨 주문</content>
-  <content contentuid="BG3AccessCombatTargetsArea" version="1">영역</content>
-  <content contentuid="BG3AccessCombatTargetsCreature" version="1">크리처 대상</content>
-  <content contentuid="BG3AccessCombatTargetsPoint" version="1">지점 대상</content>
-  <content contentuid="BG3AccessCombatTargetsSelf" version="1">자신</content>
   <content contentuid="BG3AccessCombatTurnOf" version="1">[1]의 턴</content>
   <content contentuid="BG3AccessCombatUnavailable" version="1">사용할 수 없음</content>
   <content contentuid="BG3AccessCombatUsed" version="1">사용함</content>

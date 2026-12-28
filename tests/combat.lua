@@ -468,7 +468,7 @@ check(f.aimed[#f.aimed] == false, "an object without hit points is not aimed at"
 -- scanner and by Enter with the cursor on it (Fire Bolt at an oil barrel, 2026-12-15).
 do
     local barrel = { id = "barrel", entity = "BARREL", name = "Oil Barrel", kind = "items", targetable = true, position = { 4, 0, 4 } }
-    f.combat.review(barrel)
+    f.combat.review(barrel); f.tick(0.1); f.tick(0.1)
     check(f.aimed[#f.aimed] == "BARREL" and f.combat.status().aim == "Oil Barrel", "a targetable object is aimed at")
     local n = #f.used
     check(f.combat.action("interactReview", { item = barrel }) and f.used[n + 1] == "BARREL"
@@ -696,7 +696,7 @@ do
 end
 g.preview = { canExecute = true, info = {} }
 g.armed = { key = "Projectile_Shortbow/0", name = "Shortbow", spell = "Projectile_Shortbow" }
-g.tick(2); g.combat.review(imp3)
+g.tick(2); g.combat.review(imp3); g.tick(0.1); g.tick(0.1)
 g.combat.action("interactReview", { item = imp3 })
 check(g.used[#g.used] == "IMP3" and g.last() == "Shortbow on Imp 3",
     "a readied action is used by the player's click on the aimed creature: " .. g.last())
@@ -775,7 +775,7 @@ do
     k.combat.chose("Target_MainHandAttack", "Main Hand Attack"); k.tick(0.25)
     check(k.last() == "Aiming Main Hand Attack", "a chosen action is announced as readied: " .. k.last())
     local boar = { id = "boar", entity = "BOAR", name = "Boar", kind = "neutrals", position = { 0, 0, 2 } }
-    k.combat.review(boar)
+    k.combat.review(boar); k.tick(0.1); k.tick(0.1)
     k.taskMatch = false
     k.combat.action("interactReview", { item = boar })
     check(#k.used == 0 and k.last() == "The game has not readied Main Hand Attack",
@@ -980,7 +980,7 @@ do
 end
 -- A breakable object is aimed at and struck like a creature (a cage's weak bottom, 2026-11-30).
 local bottom = { id = "bottom", entity = "BOTTOM", name = "Weak bottom", kind = "objects", breakable = true, position = { 0, 0, 1 } }
-g.tick(2); g.combat.review(bottom)
+g.tick(2); g.combat.review(bottom); g.tick(0.1); g.tick(0.1)
 g.combat.action("interactReview", { item = bottom })
 check(g.used[#g.used] == "BOTTOM" and g.last() == "Shortbow on Weak bottom", "a readied attack strikes a breakable object: " .. g.last())
 local lever = { id = "lever", entity = "LEVER", name = "Lever", kind = "objects", position = { 0, 0, 1 } }

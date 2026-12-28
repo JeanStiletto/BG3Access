@@ -945,10 +945,6 @@
   <content contentuid="BG3AccessCombatReady" version="1">ready</content>
   <content contentuid="BG3AccessCombatSomeone" version="1">someone</content>
   <content contentuid="BG3AccessCombatSpellLevel" version="1">level [1] spell</content>
-  <content contentuid="BG3AccessCombatTargetsArea" version="1">area</content>
-  <content contentuid="BG3AccessCombatTargetsCreature" version="1">targets a creature</content>
-  <content contentuid="BG3AccessCombatTargetsPoint" version="1">targets a point</content>
-  <content contentuid="BG3AccessCombatTargetsSelf" version="1">self</content>
   <content contentuid="BG3AccessCombatTurnOf" version="1">[1]'s turn</content>
   <content contentuid="BG3AccessCombatUnavailable" version="1">unavailable</content>
   <content contentuid="BG3AccessCombatUsed" version="1">used</content>

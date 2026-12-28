@@ -945,10 +945,6 @@
   <content contentuid="BG3AccessCombatReady" version="1">gotowe</content>
   <content contentuid="BG3AccessCombatSomeone" version="1">ktoś</content>
   <content contentuid="BG3AccessCombatSpellLevel" version="1">czar [1]. poziomu</content>
-  <content contentuid="BG3AccessCombatTargetsArea" version="1">obszar</content>
-  <content contentuid="BG3AccessCombatTargetsCreature" version="1">na istotę</content>
-  <content contentuid="BG3AccessCombatTargetsPoint" version="1">na punkt</content>
-  <content contentuid="BG3AccessCombatTargetsSelf" version="1">na siebie</content>
   <content contentuid="BG3AccessCombatTurnOf" version="1">Tura: [1]</content>
   <content contentuid="BG3AccessCombatUnavailable" version="1">niedostępne</content>
   <content contentuid="BG3AccessCombatUsed" version="1">zużyte</content>

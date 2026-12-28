@@ -96,13 +96,26 @@ Per slot, in this order (RTAccess `ActionBarNodes.cs`):
 
 1. "unavailable", only when it is
 2. name
-3. the game's reason it cannot be used
+3. the game's reason it cannot be used, in its own words; where it gives none, what the slot lacks
 4. cost: action / bonus action / reaction, spell slot level
-5. targeting: self / targets a creature / targets a point / area
-6. range
-7. uses left, cooldown, concentration
-8. "has levels" for spells that can be cast at higher levels
-9. "key Z"
+5. range
+6. uses left, cooldown, concentration
+7. "has levels" for spells that can be cast at higher levels
+8. "key Z"
+
+What the action aims at ("targets a creature", "area") is not said: the game's bar shows neither a
+word nor an icon for it. The words were ours, read from `TargetingType`, and wrong for area spells
+such as Grease, whose kind is "Target" too (2026-12-28).
+
+The game's reason is not on the slot but on its tooltip (`UnavailableReasons`). The pad's wheel has
+the game make one for the slot under the stick (`CreateFocusedTooltipDataCommand`, read from
+`FocusedSlotTooltipData`), and the keyboard's bar has the same command: it is run for the one slot the
+cursor lands on, the lines are read and the tooltip is taken back. The line of an unavailable action
+therefore waits for one more read of the bar: the game has the tooltip ready in the update after the
+command (read live 2026-12-28: "Darf nicht bedroht sein." on Hide). The list is empty where only an
+action or a spell slot is lacking, which our own words say. Not yet heard; each answer is traced as
+`unavailable <name>: lines=N`. A slot of the wheel
+reached with the d-pad, not the stick, and a variant in the fly-out say only what they lack.
 
 Space opens the game tooltip in the existing tooltip reader. Enter readies the action; on an
 unavailable slot it speaks the reason. Backspace opens and closes the level rows after a
@@ -726,7 +739,7 @@ set and the light source.
 
 | Purpose | Source |
 | --- | --- |
-| Slots | `CurrentPlayer.SelectedCharacter.PlayerCharacterProperties.KeyboardHotBars[]`: `HotBarType` (CommonHotBar, ClassHotBar, ItemHotBar, PassivesHotBar, FixedSideBar, CustomHotBar), `SlotList[]` of `ls.VMHotBarSlot` (`CanUse`, `HotKey`, `SlotType`, `Content`) |
+| Slots | `CurrentPlayer.SelectedCharacter.PlayerCharacterProperties.KeyboardHotBars[]`: `HotBarType` (CommonHotBar, ClassHotBar, ItemHotBar, PassivesHotBar, FixedSideBar, CustomHotBar), `SlotList[]` of `ls.VMHotBarSlot` (`CanUse`, `HotKey`, `SlotType`, `Content`; `IsActive`: the action readied, or on a `SlotType` Passive its switch, said as on or off) |
 | Slot content | `ls.VMCharacterAction`: `Name`, `MainCost`, `CostSummary[]`, `TargetingType`, `PrototypeID`, `SpellSlotLevel`, `SpellUpcast[]`, `SpellVariants[]`, `IsConcentrationSpell`, `CooldownType`, `MaxTargets`, `ShortDescription` |
 | Ready, cancel | `UseSlotCommand(slot)`, `ActionCancelCommand` (both confirmed) |
 | Use on creature | `TargetGameobjectCommand(combatant VM)` (confirmed by ref/bg3, not yet here) |
@@ -895,8 +908,8 @@ navigation hands it each announced creature and first refusal of each key.
 A refusal says the game's own words first (the preview's Info lines). Often it has none, as for
 an attack with the action used up; then `a11y-reasons.lua` holds what the action costs (the stats'
 UseCosts) against what the character has (ActionResources) and names what lacks: "needs action".
-The aim, Enter on an enemy, the action bar and a refused walk all ask there; a new reason goes
-there too.
+The aim, Enter on an enemy, the action bar (once its tooltip has given no reason) and a refused walk
+all ask there; a new reason goes there too.
 
 ## The game's action bar, as a sighted player sees it (live 2026-11-20)
 

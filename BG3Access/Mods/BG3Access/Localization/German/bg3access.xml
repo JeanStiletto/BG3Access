@@ -945,10 +945,6 @@
   <content contentuid="BG3AccessCombatReady" version="1">bereit</content>
   <content contentuid="BG3AccessCombatSomeone" version="1">jemand</content>
   <content contentuid="BG3AccessCombatSpellLevel" version="1">Zauber Grad [1]</content>
-  <content contentuid="BG3AccessCombatTargetsArea" version="1">Bereich</content>
-  <content contentuid="BG3AccessCombatTargetsCreature" version="1">zielt auf eine Kreatur</content>
-  <content contentuid="BG3AccessCombatTargetsPoint" version="1">zielt auf einen Punkt</content>
-  <content contentuid="BG3AccessCombatTargetsSelf" version="1">selbst</content>
   <content contentuid="BG3AccessCombatTurnOf" version="1">Zug von [1]</content>
   <content contentuid="BG3AccessCombatUnavailable" version="1">nicht verfügbar</content>
   <content contentuid="BG3AccessCombatUsed" version="1">verbraucht</content>
