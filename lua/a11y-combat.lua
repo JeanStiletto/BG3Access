@@ -2145,7 +2145,7 @@ function M.new(host)
                 if now - c.chosen.at > SELF_CHOSEN_FOR then c.chosen = nil end
             elseif not armed and c.chosen then
                 -- Once the game holds it, it lasts as long as the game does: the bow aimed for over
-                -- a minute was forgotten here and not by the game, and Backspace's walk shot an
+                -- a minute was forgotten here and not by the game, and Delete's walk shot an
                 -- arrow at the ground (2026-12-28); let go by the game, it is gone here too. The
                 -- minute is for one the game never held.
                 local holds = host.holds and host.holds(c.chosen.spell)

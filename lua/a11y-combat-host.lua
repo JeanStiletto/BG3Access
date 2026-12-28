@@ -1745,14 +1745,10 @@ function M.new()
     -- The game's own menu for the entity offers Examine where the cursor card's key does not:
     -- over the character the player steers, the game turns that binding off ("control
     -- disabled", 2026-12-10, Gale and Wyll; Shift+I then Examine opened the sheet). The menu's
-    -- rows are generated with no name, so its Examine row is known by the game's own text for
-    -- it: every handle the game words "Examine" with (German "Untersuchen", the ten of them).
-    -- Each row's ActionId is logged, so the row can later be known by that instead.
-    local EXAMINE_TEXTS = { "h31fbe6d9gc4b7g41f3ga286g3210717f2b7e", "h3d8bec47g2aaeg4a01g93d0g7c71f53649db",
-        "h643a42d9gfd0dg47acg9f36g171bfea81458", "h6d98e597g8452g4f8fg9c7ag90bc09a2bf23",
-        "h8b5b44cbga269g48b7g8525g7327bbf70376", "ha001833fgff11g4c00ga023g52757dbb4b17",
-        "haef840d6g59ecg44b1gaea9g6a5e582e2e1e", "hafde27eeg294dg41c9g9aa1g5d5f2be9afea",
-        "hc173e425geb02g4f20ga119g2cf1bd75643b", "hea6761cfgf10bg4bc0gb9abge1fa137da09a" }
+    -- rows are generated with no name, so its Examine row is known by the kind of action it runs
+    -- (TargetActionType, which the game's own style tests; Examine is 22 in its table of names,
+    -- bg3_dx11.exe 0x141581260). ActionId is only the row's number in this menu.
+    local EXAMINE_ACTION = 22
     local MENU_WAIT = 2.0 -- the hover's answer in a fight (ANSWER_WAIT), then the menu
     -- The open menu of WorldContextMenu.xaml's WorldContextEntity, and its rows (MenuItems).
     local function worldMenuRows()
@@ -1789,11 +1785,6 @@ function M.new()
     local function examineThroughMenu(entity)
         local opened, why = h.contextMenu(entity)
         if not opened then return false, why end
-        local wanted = {}
-        for _, handle in ipairs(EXAMINE_TEXTS) do
-            local s = text(handle)
-            if s then wanted[s] = true end
-        end
         local deadline = h.time() + MENU_WAIT
         local function look()
             local rows, menu = worldMenuRows()
@@ -1806,9 +1797,9 @@ function M.new()
             local seen = {}
             for _, row in ipairs(rows) do
                 local header = prop(row, "Header")
-                local label = text(prop(header, "Header"))
-                seen[#seen + 1] = tostring(label) .. "=" .. tostring(prop(header, "ActionId"))
-                if label and wanted[label] and prop(row, "IsEnabled") ~= false then
+                local kind = prop(header, "TargetActionType")
+                seen[#seen + 1] = string.format("%s=%s/%s", tostring(text(prop(header, "Header"))), tostring(prop(header, "ActionId")), tostring(kind))
+                if kind == EXAMINE_ACTION and prop(row, "IsEnabled") ~= false then
                     local ok, done = pcall(_G.InventoryGraph.runMenuCommand, Ext.Graph, menu, row)
                     trace("examine through the menu: " .. table.concat(seen, ", ") .. "; run " .. tostring(ok and done))
                     if ok and done then return end
@@ -1831,6 +1822,43 @@ function M.new()
                 h.speak(h.translate("InspectionUnavailable", "Inspection unavailable"))
             end
         end)
+    end
+    -- Examine a fighter out of sight, as a sighted player does from the turn order: the pointer on a
+    -- portrait makes that fighter the target (ShowGameobjectInTarget, TurnOrderLib.xaml MouseEnter), and
+    -- the examine key takes that target (CursorText.xaml, CurrentRegularOrCombatTurnTarget), when the
+    -- game lets it. False when the turn order shows no such fighter.
+    local PORTRAIT_WAIT = 1
+    function h.examinePortrait(id)
+        if type(id) ~= "string" or padMode() then return false end
+        local order, portrait = dc("Combatants"), nil
+        for _, combatant in ipairs(list(order, "Combatants")) do
+            local current = prop(combatant, "CurrentCombatant")
+            if tostring(prop(current, "EntityUUID")) == id then portrait = current end
+        end
+        if not portrait or not run(order, "ShowGameobjectInTarget", portrait) then return false end
+        setAim(nil)
+        local from = h.time()
+        local function finish(ok, why)
+            trace(string.format("examine by the portrait: %s after %.3f s", tostring(why), h.time() - from))
+            if not ok then h.speak(h.translate("InspectionUnavailable", "Inspection unavailable")) end
+            -- The pointer leaves the portrait. What was read before is dead by now, so it is found anew.
+            local now = dc("Combatants")
+            for _, combatant in ipairs(list(now, "Combatants")) do
+                local current = prop(combatant, "CurrentCombatant")
+                if tostring(prop(current, "EntityUUID")) == id then run(now, "HideGameobjectInTarget", current) end
+            end
+        end
+        local function look()
+            local target = prop(currentPlayer(), "CurrentRegularOrCombatTurnTarget")
+            if tostring(prop(target, "EntityUUID")) == id then
+                local ok, why = runExamine()
+                if ok or why ~= "not examinable" then finish(ok, why); return end
+            end
+            if h.time() - from >= PORTRAIT_WAIT then finish(false, target and "the game does not let it" or "never the target"); return end
+            Ext.OnNextTick(look)
+        end
+        Ext.OnNextTick(look)
+        return true
     end
     -- A short hover with nothing readied, so the game previews its default attack.
     function h.hover(entity) if entity and not padMode() then setAim(entity, false, h.time() + CLICK_HOLD + 0.5) end end

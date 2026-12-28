@@ -4851,6 +4851,11 @@ function M.new()
     function h.inspect(item)
         local fresh=h.resolve(item.id,h.actor)
         local combat=_G.WorldUI and _G.WorldUI.combatHost
+        -- Out of sight, a fighter still has a portrait in the turn order.
+        if (not fresh or not fresh.entity) and combat and combat.examinePortrait and combat.examinePortrait(item.id) then
+            h.diagnostic("controller-inspect",{accepted=true,reason="portrait",target=item.id})
+            return true
+        end
         if not fresh or not fresh.entity or not combat or not combat.examine then return false end
         if _G.GraphHost and _G.GraphHost.blackbox then pcall(_G.GraphHost.blackbox,"world-inspect",{target=fresh.id}) end
         local ok,detail=combat.examine(fresh.entity)

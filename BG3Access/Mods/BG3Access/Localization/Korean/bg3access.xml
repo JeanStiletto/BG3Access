@@ -1360,4 +1360,5 @@
   <content contentuid="BG3AccessCombatTargetUnseen" version="1">보이지 않음</content>
   <content contentuid="BG3AccessCombatUsingOnGround" version="1">[1], 커서 위치의 지면에</content>
   <content contentuid="BG3AccessHazardAtRouteStart" version="1">시작 지점: [1]</content>
+  <content contentuid="BG3AccessNotInSight" version="1">[1]: 보이지 않음</content>
 </contentList>

@@ -564,7 +564,7 @@ f.state.acting = { "Tav" }; f.state.myTurn = true; f.tick()
 check(f.queued[#f.queued] == "Your turn, Tav, action, bonus action, reaction, 9 m movement, to Transponder: 3.3 m, about 1 turns",
     "the next turn says how far the kept goal is: " .. tostring(f.queued[#f.queued]))
 -- Every plan and question with a walk in it names the hazard on it, the walk itself no more
--- (Astarion ran into grease on Backspace's walk, 2026-12-28).
+-- (Astarion ran into grease on Delete's walk, 2026-12-28).
 do
     local met = { name = "Grease", at = 3, begins = "Fire" }
     local w = fixture({ hazardOnRoute = function() return met end })
@@ -572,7 +572,7 @@ do
     local near = { cursor = { 0, 0, 5 }, from = { 0, 0, 0 }, route = function() return { reached = true, cost = 5, nodes = { { 0, 0, 5 } } } end }
     local said = ", begins in Fire, on the way: Grease, in 3 m"
     w.combat.action("move", near)
-    check(w.last() == "Reachable, costs 5 m, 4 m left after" .. said, "Backspace within reach: " .. w.last())
+    check(w.last() == "Reachable, costs 5 m, 4 m left after" .. said, "Delete within reach: " .. w.last())
     w.combat.action("move", far)
     check(w.last() == "Too far, 12 m. This turn 9 m of the way, 3 m still to go" .. said, "and beyond it: " .. w.last())
     w.combat.action("move", far)
@@ -2633,6 +2633,120 @@ do
     frame(); frame(); frame()
     check(#taps == 1 and taps[1] == 0 and #fired == 0, "on the pad the move is A, no event fired")
     _G.WorldKeys = savedKeys
+    _G.Ext, _G.Nav = saved.Ext, saved.Nav
+end
+-- Examine through the game's own menu, on the character the player steers: the row is known by its
+-- kind (TargetActionType 22), not by its words, nor by its number in this menu, which another row
+-- could have. Rows and numbers from the log of 2026-12-10 ("Gruppierung aufheben=0,
+-- Taschendiebstahl=1, Untersuchen=2"); the kinds from the program's table of names and the fields from
+-- the row's view model there (Header a String, ActionId an Int32, TargetActionType a UInt32).
+do
+    local game = assert(loadfile(root .. "/tests/game-fixture.lua"))().new()
+    local function element(name, props, children)
+        local e = game.view(name, props, children)
+        e.props.VisualChildrenCount = #(children or {})
+        e.VisualChild = function(_, i) return game.hand(children[i]) end
+        return e
+    end
+    local rows
+    local function menuRow(words, id, kind, enabled)
+        return element("ls.ContextMenuItem", { IsEnabled = enabled ~= false,
+            Header = game.view("the row's view model", { Header = words, ActionId = id, TargetActionType = kind }) })
+    end
+    local menu = element("ls.ContextMenu", { IsOpen = true }, {})
+    menu.VisualChild = function(_, i) return game.hand(rows[i]) end
+    local world = element("ls::UIWidget", { Name = "WorldContextMenu", ContextName = game.none }, {
+        element("Grid", { Name = "WorldContextEntity", ContextMenu = menu }) })
+    local canvas = element("Canvas", {}, { world })
+    local gale = game.entity({ Uuid = game.struct("Uuid", { EntityUuid = "gale" }) })
+    local saved = { Ext = _G.Ext, Nav = _G.Nav }
+    local ran, said, nextTicks = {}, {}, {}
+    _G.Ext = { UI = { GetRoot = function() return game.hand(canvas) end }, Entity = { OnSystemPostUpdate = function() return 1 end },
+        Navigation = { CanOwnInput = function() return true end }, Graph = { CanOwnPad = function() return false end,
+            RunCommand = function(row) ran[#ran + 1] = game.behind(row); return true end,
+            Read = function(object, name) local value = game.behind(object).props[name]; return value ~= nil, value end,
+            SetControlValue = function(object, name, value) game.behind(object).props[name] = value; return true end },
+        Input = { FireInputEvent = function() return true, "id=1" end }, Loca = { GetTranslatedString = function() return "" end },
+        Utils = { Print = function() end, PrintError = function(line) error(line) end, MonotonicTime = function() return 1000 end },
+        OnNextTick = function(fn) nextTicks[#nextTicks + 1] = fn end }
+    _G.Nav = { say = function(line) said[#said + 1] = line end, nameOf = function() return "Gale" end, positionOf = function() return { 0, 0, 0 } end }
+    local savedInventory = _G.InventoryGraph
+    _G.InventoryGraph = module("a11y-graph-inventory")
+    local h = module("a11y-combat-host").new()
+    local function examine(list)
+        rows, ran, said = list, {}, {}
+        menu.props.IsOpen = true
+        menu.props.VisualChildrenCount = #rows
+        game.update(function() check(h.examine(game.hand(gale)), "examining is under way") end)
+        for _ = 1, 10 do
+            local run = nextTicks; nextTicks = {}
+            game.update(function() for _, fn in ipairs(run) do fn() end end)
+        end
+    end
+    local ungroup, steal = menuRow("Gruppierung aufheben", 0, 14), menuRow("Taschendiebstahl", 1, 15)
+    local inspect = menuRow("Untersuchen", 2, 22)
+    examine({ ungroup, steal, inspect })
+    check(menu.props.IsOpen == false, "and the menu it came from is closed")
+    check(#ran == 1 and ran[1] == inspect and #said == 0, "the row whose kind is Examine is run: " .. #ran .. " " .. tostring(said[1]))
+    examine({ menuRow("Untersuchen", 22, 15), inspect })
+    check(#ran == 1 and ran[1] == inspect, "neither the words nor the row's number make it one")
+    examine({ ungroup, menuRow("Untersuchen", 2, 22, false) })
+    check(#ran == 0 and said[1] == "Inspection unavailable", "one switched off is not run, and that is said: " .. tostring(said[1]))
+    _G.Ext, _G.Nav, _G.InventoryGraph = saved.Ext, saved.Nav, savedInventory
+end
+-- A fighter out of sight is examined by the portrait: the turn order's command makes it the target, then
+-- the examine key's own command runs, if the game has it enabled. Fields from TurnOrderLib.xaml
+-- (ShowGameobjectInTarget, HideGameobjectInTarget with the portrait's own data) and CursorText.xaml.
+do
+    local game = assert(loadfile(root .. "/tests/game-fixture.lua"))().new()
+    local function element(name, props, children)
+        local e = game.view(name, props, children)
+        e.props.VisualChildrenCount = #(children or {})
+        e.VisualChild = function(_, i) return game.hand(children[i]) end
+        return e
+    end
+    local done, ran, said, nextTicks, clock = {}, 0, {}, {}, 1000
+    local zurk = game.view("ls.VMCharacter", { EntityUUID = "zurk", PlayerRelation = "Enemy" })
+    local player = game.view("ls.VMPlayer", { CurrentRegularOrCombatTurnTarget = game.none, SelectedCharacter = game.none })
+    local answers = true
+    local function command(kind)
+        return game.raw({ CanExecute = function() return true end, Execute = function(_, who)
+            done[#done + 1] = kind .. " " .. tostring(who:GetProperty("EntityUUID"))
+            if answers then player.props.CurrentRegularOrCombatTurnTarget = kind == "show" and zurk or game.none end
+        end })
+    end
+    local order = game.view("ls.DCCombatants", { ShowGameobjectInTarget = command("show"), HideGameobjectInTarget = command("hide"),
+        Combatants = game.list("Noesis::BaseCollection", { game.view("ls.VMCombatant", { CurrentCombatant = zurk, Order = 1 }) }) })
+    local input = element("ls.LSInputBinding", { Name = "ExamineInput", IsEnabled = true })
+    local canvas = element("Canvas", {}, {
+        element("ls::UIWidget", { Name = "Combatants", ContextName = "Combatants", DataContext = order }),
+        element("ls::UIWidget", { Name = "HotBar", ContextName = "HotBar", DataContext = game.view("ls.DCHotBar", { CurrentPlayer = player }) }),
+        element("ls::UIWidget", { Name = "CursorText", ContextName = "CursorText" }, { input }) })
+    local saved = { Ext = _G.Ext, Nav = _G.Nav }
+    _G.Ext = { UI = { GetRoot = function() return game.hand(canvas) end }, Entity = { OnSystemPostUpdate = function() return 1 end, Get = function() end },
+        Navigation = { CanOwnInput = function() return true end }, Graph = { CanOwnPad = function() return false end,
+            RunCommand = function(o) ran = ran + 1; return game.behind(o) == input end },
+        Loca = { GetTranslatedString = function() return "" end }, Utils = { Print = function() end, PrintError = function(line) error(line) end,
+            MonotonicTime = function() return clock end }, OnNextTick = function(fn) nextTicks[#nextTicks + 1] = fn end }
+    _G.Nav = { say = function(line) said[#said + 1] = line end, nameOf = function() return "Zurk" end, positionOf = function() end }
+    local h = module("a11y-combat-host").new()
+    local function press(id)
+        done, ran, said = {}, 0, {}
+        local ok; game.update(function() ok = h.examinePortrait(id) end)
+        for _ = 1, 80 do
+            clock = clock + 16
+            local due = nextTicks; nextTicks = {}
+            game.update(function() for _, fn in ipairs(due) do fn() end end)
+        end
+        return ok
+    end
+    check(press("zurk") and ran == 1 and table.concat(done, ",") == "show zurk,hide zurk" and #said == 0,
+        "shown as the target, examined once, let go: " .. ran .. " " .. table.concat(done, ",") .. " " .. tostring(said[1]))
+    input.props.IsEnabled = false
+    check(press("zurk") and ran == 0 and done[2] == "hide zurk" and said[1] == "Inspection unavailable", "what the game does not let is not run, and is said")
+    input.props.IsEnabled, answers = true, false
+    check(press("zurk") and ran == 0 and #said == 1, "nor is anyone else examined when it never becomes the target")
+    check(not press("birka") and #done == 0, "one without a portrait is not examined this way")
     _G.Ext, _G.Nav = saved.Ext, saved.Nav
 end
 -- The combat log is followed by its entries, not their places: the game inserts a late damage

@@ -1403,6 +1403,7 @@
   <content contentuid="BG3AccessGlossaryNecromancy" version="1">Nekromantie erreicht einen Feind</content>
   <content contentuid="BG3AccessGlossaryTransmutation" version="1">Verwandlung erreicht einen Feind</content>
   <content contentuid="BG3AccessArrivedNotInSight" version="1">Angekommen; [1] ist nicht in Sicht</content>
+  <content contentuid="BG3AccessNotInSight" version="1">[1] ist nicht in Sicht</content>
   <content contentuid="BG3AccessKeysPadAUse" version="1">A, hingehen und benutzen: nach einem Scanner-Schritt dessen Objekt, sonst das Ziel des Spiels</content>
   <content contentuid="BG3AccessWalkNotStarted" version="1">Das Gehen hat nicht begonnen</content>
   <content contentuid="BG3AccessWorldSettingcameraFollows" version="1">Kamera folgt dem Cursor</content>

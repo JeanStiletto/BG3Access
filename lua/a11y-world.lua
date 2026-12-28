@@ -1700,7 +1700,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         local item=touchedItem()
         if item then return useItem(item) end
         if n.touched=="scanner" then speak(T("NothingSelected", "Nothing selected")); return end
-        -- Bare ground: walked to, in a fight after the question, as Backspace walks there. Until
+        -- Bare ground: walked to, in a fight after the question, as Delete walks there. Until
         -- 2026-12-28 the game's order went by itself, which says yes with no movement left too:
         -- "Action at cursor" five times, and nobody walked.
         if n.actor.combat then
@@ -2672,6 +2672,8 @@ function M.new(host,keys,audio,combat,field,minigames)
             -- The object's menu aims at the object; a stepped cell's aim would take it over.
             dropPadAim()
             if not item then speak(T("NothingSelected", "Nothing selected"))
+            -- The menu is the game's for what is on screen: one seen earlier has none.
+            elseif item.remembered then speak(F("NotInSight", "%s is not in sight", item.name))
             elseif not host.contextMenu or not host.contextMenu(item) then speak(T("GameMenuUnavailable", "Game menu unavailable")) end
         elseif id=="guide" then guideWalk()
         elseif id=="stopWalk" then stopWalk()

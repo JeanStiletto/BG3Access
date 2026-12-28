@@ -2035,6 +2035,10 @@ do
     check(menus[1]=="upper" and menus[2]==k.nav.selected,"B + X and Backspace open the game's menu for the target")
     d.host.contextMenu=function() return false end
     d.button("X","B"); check(d.spoken[#d.spoken]=="Game menu unavailable","a refused menu says so")
+    -- One seen earlier (2026-12-28, 527771.648: a beast master 21.6 m off, "Game menu unavailable").
+    for _,item in ipairs(k.items) do if item.id==k.nav.selected then item.remembered=true end end
+    k.key("BACKSPACE"); check((k.spoken[#k.spoken] or ""):find("is not in sight",1,true) and #menus==2,"one out of sight says that, and nothing is asked: "..tostring(k.spoken[#k.spoken]))
+    for _,item in ipairs(k.items) do item.remembered=nil end
     local spoken=#d.spoken
     d.button("DPAD_UP","B"); d.button("DPAD_DOWN","B")
     check(d.pad.taps[1]==Keys.padButtons.DPAD_UP and d.pad.taps[2]==Keys.padButtons.DPAD_DOWN and #d.spoken==spoken,
@@ -3069,7 +3073,7 @@ do
     check(g.acted[#g.acted].position[3]>first.position[3]+10,"the next stage goes on toward them: "..g.acted[#g.acted].position[3]..", "..tostring(g.spoken[#g.spoken]))
 end
 -- Enter on bare ground in a fight with the confirmation off, by the fight's real layer: the cost first,
--- as with Backspace, unless the cursor's rest has said it; then one press walks (review, 2026-12-28).
+-- as with Delete, unless the cursor's rest has said it; then one press walks (review, 2026-12-28).
 do
     local Fight=module("a11y-combat")
     local w
