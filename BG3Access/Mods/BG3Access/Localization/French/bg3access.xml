@@ -796,6 +796,7 @@
   <content contentuid="BG3AccessDialogueSkillCheck" version="1">Test de compétence</content>
   <content contentuid="BG3AccessDialogueTarget" version="1">Degré de difficulté [1]</content>
   <content contentuid="BG3AccessDialogueRollResult" version="1">[1]. Résultat du jet : [2]</content>
+  <content contentuid="BG3AccessDialogueRollTotal" version="1">[1]. Résultat du jet : [2], total : [3]</content>
   <content contentuid="BG3AccessLootItemCount" version="1">[1], quantité [2]</content>
   <content contentuid="BG3AccessLootValue" version="1">Valeur en or : [1]</content>
   <content contentuid="BG3AccessLootWeight" version="1">Poids : [1] kg</content>

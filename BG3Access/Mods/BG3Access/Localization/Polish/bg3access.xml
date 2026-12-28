@@ -796,6 +796,7 @@
   <content contentuid="BG3AccessDialogueSkillCheck" version="1">Test umiejętności</content>
   <content contentuid="BG3AccessDialogueTarget" version="1">Stopień Trudności [1]</content>
   <content contentuid="BG3AccessDialogueRollResult" version="1">[1]. Wynik rzutu: [2]</content>
+  <content contentuid="BG3AccessDialogueRollTotal" version="1">[1]. Wynik rzutu: [2], razem: [3]</content>
   <content contentuid="BG3AccessLootItemCount" version="1">[1], ilość [2]</content>
   <content contentuid="BG3AccessLootValue" version="1">Wartość w złocie: [1]</content>
   <content contentuid="BG3AccessLootWeight" version="1">Waga: [1] kg</content>

@@ -1691,7 +1691,8 @@ none of the three.
   after the difficulty class and "Continue, A" after the result. The game shows Roll Dice a
   moment after the difficulty class (heard 2026-12-03: it was then never said), so the phase's
   speech is told in parts (`passiveSpeech.parts`) and a prompt that comes later is said alone.
-  The result is still said only at `ResultReady`.
+  The result is still said only at `ResultReady`, on both devices: the die (`FinalResult`) and,
+  where bonuses changed it, the total the die shows (`ResultNumber`), "Success. Rolled 6, total 9".
   The bonus area holds three kinds of row, and they are three groups on both devices:
   "Modifiers" (`modlist` and the advantage list, the roll's own, only to read), "Added
   bonuses" (`selectedboostmodlist`) and "Available bonuses" (each party member's
