@@ -2239,6 +2239,10 @@ function M.new()
         local downed=character and kind~="corpses" and not component(entity,"Death") and health
             and soft(function() return health.Hp<=0 end)==true or nil
         if kind=="corpses" or downed then health=nil end
+        local healthText=health and soft(function() return h.format("PositionOf", "%s of %s", health.Hp, health.MaxHp) end)
+        -- The target panel adds the temporary ones, "6/27 + 3/3", while there are any.
+        local temporary=healthText and soft(function() return health.TemporaryHp end) or 0
+        if temporary>0 then healthText=h.format("HealthWithTemporary", "%s, plus %s temporary", healthText, temporary) end
         local state=h.states and h.states[id]
         -- The game's own container marks (WorldTooltips.xaml, ContainerState): "Empty" once
         -- opened with nothing left, "*" while never opened. Opened and still holding loot is
@@ -2290,7 +2294,7 @@ function M.new()
             -- changes nothing about I with nothing readied.
             targetable=components.Health and components.CanBeTargeted and true or nil,
             downed=downed,
-            health=health and soft(function() return h.format("PositionOf", "%s of %s", health.Hp, health.MaxHp) end)}
+            health=healthText}
     end
     -- The game's own target (the pad's d-pad cycle), made a scanner item when the scanner does
     -- not hold it. The scanner lists what the acting character sees; the game offers whatever

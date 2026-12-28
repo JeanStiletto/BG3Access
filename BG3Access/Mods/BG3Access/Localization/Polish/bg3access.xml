@@ -882,6 +882,7 @@
   <content contentuid="BG3AccessCombatEnemy" version="1">wróg</content>
   <content contentuid="BG3AccessCombatHasLevels" version="1">ma wyższe poziomy</content>
   <content contentuid="BG3AccessCombatHealth" version="1">zdrowie [1] z [2]</content>
+  <content contentuid="BG3AccessHealthWithTemporary" version="1">[1], plus [2] tymczasowych</content>
   <content contentuid="BG3AccessCombatHitChance" version="1">trafienie [1]%</content>
   <content contentuid="BG3AccessCombatHudActions" version="1">Akcje</content>
   <content contentuid="BG3AccessCombatHudClosed" version="1">Pasek akcji zamknięty</content>
@@ -1215,6 +1216,7 @@
   <content contentuid="BG3AccessPickpocketStealDifficulty" version="1">[1] [2]. Trudność [3].</content>
   <content contentuid="BG3AccessPickpocketStealSelected" version="1">[1] [2]</content>
   <content contentuid="BG3AccessPartyDead" version="1">nie żyje</content>
+  <content contentuid="BG3AccessPartyDeathSaves" version="1">rzuty obronne przeciw śmierci: udane [1], nieudane [2]</content>
   <content contentuid="BG3AccessPartySummon" version="1">przywołana istota</content>
   <content contentuid="BG3AccessPartyFollower" version="1">sprzymierzeniec</content>
   <content contentuid="BG3AccessPartyChosenForGrouping" version="1">wybrano do grupy</content>

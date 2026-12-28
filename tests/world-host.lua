@@ -691,6 +691,18 @@ do
     upper.Health.Hp=5
     local up=find("upper")
     check(up and not up.downed and up.health=="5 of 14","one with hit points says them: "..tostring(up and up.health))
+    -- Temporary ones as the target panel adds them (6/27 + 3/3). The four numbers are the extender's
+    -- eoc::HealthComponent (Data.h), the case MAG_TEMPORARY_HP_3 at 6 of 27 (2026-12-26 16-07-30).
+    local game=assert(loadfile(root.."/tests/game-fixture.lua"))().new()
+    local function health(hp,most,extra,extraMost)
+        return game.hand(game.struct("eoc::HealthComponent",{Hp=hp,MaxHp=most,TemporaryHp=extra,MaxTemporaryHp=extraMost,IsInvulnerable=false}))
+    end
+    upper.Health=health(6,27,3,3)
+    check(find("upper").health=="6 of 27, plus 3 temporary","temporary hit points are added: "..tostring(find("upper").health))
+    upper.Health=health(6,27,0,3)
+    check(find("upper").health=="6 of 27","used up, they are not said")
+    upper.Health=health(0,27,3,3)
+    check(find("upper").health==nil,"nor at 0, where no hit points are said")
     lootBody.Health=nil; upper.Health=nil
 end
 check(snapshot.states.door.open==false and snapshot.states.door.locked and snapshot.states.openDoor.open

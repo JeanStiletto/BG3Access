@@ -884,6 +884,7 @@
   <content contentuid="BG3AccessCombatEnemy" version="1">ennemi</content>
   <content contentuid="BG3AccessCombatHasLevels" version="1">peut être lancé à un niveau supérieur</content>
   <content contentuid="BG3AccessCombatHealth" version="1">[1] sur [2] points de vie</content>
+  <content contentuid="BG3AccessHealthWithTemporary" version="1">[1], plus [2] temporaires</content>
   <content contentuid="BG3AccessCombatHitChance" version="1">[1] % de chances de toucher</content>
   <content contentuid="BG3AccessCombatHudActions" version="1">Actions</content>
   <content contentuid="BG3AccessCombatHudClosed" version="1">Barre d'actions fermée</content>
@@ -1215,6 +1216,7 @@
   <content contentuid="BG3AccessPickpocketStealDifficulty" version="1">[1] [2]. Difficulté [3].</content>
   <content contentuid="BG3AccessPickpocketStealSelected" version="1">[1] [2]</content>
   <content contentuid="BG3AccessPartyDead" version="1">mort</content>
+  <content contentuid="BG3AccessPartyDeathSaves" version="1">jets de sauvegarde contre la mort : [1] réussis, [2] ratés</content>
   <content contentuid="BG3AccessPartySummon" version="1">invocation</content>
   <content contentuid="BG3AccessPartyFollower" version="1">suiveur</content>
   <content contentuid="BG3AccessPartyChosenForGrouping" version="1">choisi pour le regroupement</content>
