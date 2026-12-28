@@ -821,11 +821,24 @@ do
     step()
     check(#spoken == said and n.status().focus == focusKey,
         "the screen Escape closes says nothing as its controls turn off: " .. tostring(spoken[#spoken]))
+    -- A second Escape meets the Close switched off (2026-12-13, 126072.50 and .64).
+    close.props.IsEnabled = false
+    step("ESCAPE")
+    check(#spoken == said, "a second Escape while the screen goes is quiet: " .. tostring(spoken[#spoken]))
+    close.props.IsEnabled = true
     -- The close did not happen: past a second the entry still unavailable is said, once, and the
     -- screen's changes are said again.
     for _ = 1, 10 do step() end
     check(#spoken == said + 1 and spoken[#spoken] == localized.t("Unavailableba691ba0", "unavailable"),
         "a screen that stays up says its entry is unavailable after the wait: " .. (#spoken - said) .. ", " .. tostring(spoken[#spoken]))
+    close.props.IsEnabled = false
+    said = #spoken
+    step("ESCAPE")
+    check(#spoken == said + 1 and spoken[#spoken] == localized.t("Unavailableba691ba0", "unavailable"),
+        "Escape refused by a screen that is not closing is still answered: " .. (#spoken - said))
+    check(table.remove(errors) == "Action unavailable: button/CloseButtonBottom", "and logged")
+    close.props.IsEnabled = true
+    step()
     setting.props.Enabled, toggle.props.IsEnabled = true, true
     step()
     check(spoken[#spoken] == localized.t("h76bfc212gcdd9g4c2ag899eg6bbeaf84f1e5", "available"),

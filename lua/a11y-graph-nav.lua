@@ -1205,6 +1205,11 @@ function M.new(host, K, T, P)
             if not dispatched and why == "end" then
                 -- The first or last value of a slider or list is no control switched off: it is said again.
                 host.speak(entry.value ~= nil and spokenValue(entry.value) or entry.label, true)
+            elseif not dispatched and before == n.snapshot.back and n.leaving
+                and n.leaving.context == n.snapshot.context and host.time() < n.leaving.deadline then
+                -- Escape again on a screen that is closing (LEAVE_QUIET): its Close is switched off
+                -- already, and the first Escape did what the player asked.
+                trace("second Escape on a closing screen")
             elseif not dispatched then
                 host.log("Action unavailable: " .. before)
                 host.speak(host.translate("Unavailableba691ba0", "unavailable"), true)
