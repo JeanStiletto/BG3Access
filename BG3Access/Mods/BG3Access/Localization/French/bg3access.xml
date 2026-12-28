@@ -1189,6 +1189,7 @@
   <content contentuid="BG3AccessTrapFound" version="1">Piège : [1], [2]</content>
   <content contentuid="BG3AccessHazardOnRoute" version="1">sur le chemin : [1], à [2]</content>
   <content contentuid="BG3AccessHazardAtRouteEnd" version="1">se termine dans : [1]</content>
+  <content contentuid="BG3AccessHazardAtRouteStart" version="1">commence dans : [1]</content>
   <content contentuid="BG3AccessStandingInHazard" version="1">Vous êtes dans : [1]</content>
   <content contentuid="BG3AccessWayOut" version="1">sortie</content>
   <content contentuid="BG3AccessWayYouCameIn" version="1">le chemin d'arrivée</content>

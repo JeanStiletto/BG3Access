@@ -422,7 +422,7 @@ Moving and attacking:
   target it asks afresh. The setting "Movement keys ask for confirmation in battle" turns this off.
 - With that setting off, one Enter acts, and one Delete walks to a spot whose path and cost
   were just said. A spot not yet said, the object selected in the scanner and an enemy too far
-  away still take two presses.
+  away still take two presses. Enter on bare ground follows the same rule as Delete.
 - Delete on a spot you can reach walks there. If the
   spot is too far, you walk as far as this turn allows, and the rest of the way is kept for the
   next turns.

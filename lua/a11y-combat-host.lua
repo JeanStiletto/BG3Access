@@ -575,7 +575,7 @@ function M.new()
     --     spell: the HUD is the game's copy, not watched by the settle rule (heard 2026-12-07: the
     --     first aim after a change of action said the last action's damage);
     --   firing: where the game would have the character stand first (the cast's
-    --     CastStartPosition): { point, distance, walk, rise }, or nil when that is where it
+    --     CastStartPosition): { point, distance, walk, rise, hazard }, or nil when that is where it
     --     stands (heard 2026-12-05: 12 m off and 2 m up for an archer on a ledge, the source of
     --     "not enough movement");
     --   shot: the flight, the projectile path entry the preview's CurrentIndex names:
@@ -584,18 +584,38 @@ function M.new()
     local function vec(p) return p and tonumber(p[1]) and { p[1], p[2], p[3] } or nil end
     local function flat(a, b) return math.sqrt((a[1] - b[1]) ^ 2 + (a[3] - b[3]) ^ 2) end
     -- The walk to a firing spot, kept while character and spot stand where they were: an aim is
-    -- read every tick until it settles, and the route does not change in between.
-    local firingRoute = {}
+    -- read every tick until it settles, and the route does not change in between. With it the
+    -- hazard the route ends in or crosses (the world's hazardOnRoute); asked again after a
+    -- second, as a surface comes and goes while both stand still.
+    local firingRoute, ROUTE_FOR = {}, 1
     local function walkTo(at, start, me)
         local key = string.format("%.1f %.1f %.1f %.1f %.1f %.1f", at[1], at[2], at[3], start[1], start[2], start[3])
-        if firingRoute.key ~= key then
+        if firingRoute.key ~= key or h.time() - firingRoute.at > ROUTE_FOR then
             local world = _G.WorldUI and _G.WorldUI.host
             local playerPath = world and world.lastPath
             local route = world and world.path and soft(function() return world.path(at, start, me) end)
             if world then world.lastPath = playerPath end
-            firingRoute = { key = key, walk = route and route.reached and tonumber(route.cost) or nil }
+            local reached = route and route.reached
+            local hazard = reached and type(route.nodes) == "table" and world.hazardOnRoute
+                and soft(function() return world.hazardOnRoute(route.nodes, at) end) or nil
+            firingRoute = { key = key, at = h.time(), walk = reached and tonumber(route.cost) or nil, hazard = hazard }
         end
-        return firingRoute.walk
+        return firingRoute.walk, firingRoute.hazard
+    end
+    -- How long the walk to that spot is by the game's own preview, outside a fight: our route adds up
+    -- the climbs and weighs the way differently there (2026-12-11: 7.4 m said for 1.64). Only once
+    -- its search is done and when its walk ends at the spot: of 34 aims with a walk 28 were so, and
+    -- otherwise the task can hold another walk's length. In a fight ours stands: it carries the
+    -- character's own factor, to compare with the movement left.
+    local NO_SEARCH = -1337
+    local function gameWalk(start, me)
+        if soft(function() return me.CombatParticipant.CombatHandle end) then return nil end
+        return soft(function()
+            local task = me.ClientCharacter.InputController.PreviewTask
+            local stop = vec(task.EndData.PreviewPosition)
+            if task.PathId ~= NO_SEARCH or flat(stop, start) > 0.5 or math.abs(stop[2] - start[2]) > 0.5 then return nil end
+            return task.PathDistance > 0 and task.PathDistance or nil
+        end)
     end
     function h.aimReadings(target, spell)
         local _, _, me = selected()
@@ -619,7 +639,8 @@ function M.new()
             if start and flat(start, at) >= 1 then
                 -- The walk there by the game's own pathfinder, to compare with the movement left;
                 -- up a ramp it is longer than the straight line.
-                r.firing = { point = start, distance = flat(start, at), rise = start[2] - at[2], walk = walkTo(at, start, me) }
+                local walk, hazard = walkTo(at, start, me)
+                r.firing = { point = start, distance = flat(start, at), rise = start[2] - at[2], walk = gameWalk(start, me) or walk, hazard = hazard }
             end
         end
         local entry = cast and soft(function()
@@ -1113,7 +1134,7 @@ function M.new()
         if world then world.lastPath = playerPath end
         local reached = route and route.reached and type(route.nodes) == "table"
         local hazard = reached and world.hazardOnRoute and soft(function() return world.hazardOnRoute(route.nodes, at) end) or nil
-        return { point = start, distance = flat(start, at), walk = reached and tonumber(route.cost) or nil, hazard = hazard }
+        return { point = start, distance = flat(start, at), walk = gameWalk(start, me) or reached and tonumber(route.cost) or nil, hazard = hazard }
     end
     function h.previewMatches(entity, spell)
         local _, _, me = selected()
@@ -1138,10 +1159,9 @@ function M.new()
     end
     -- Whether the game's move preview is for the planned spot yet: its preview task is a move
     -- (ecl::CharacterTask_MoveTo) whose target lies within WALK_NEAR of the spot, so its warnings
-    -- belong to that walk. PreviewPathCalculated was required too until the fight of 2026-12-07
-    -- showed it never set while the target sat exactly on the spot; it is only reported now, with
-    -- PathDistance. Returns true, false, or nil when the controller cannot be read; and the
-    -- task's kind, target position and {calculated, distance}.
+    -- belong to that walk, and whether it has finished its search for a way there. (PreviewPathCalculated
+    -- does not say that: in the fight of 2026-12-07 it was never set.) Returns true, false, or nil
+    -- when the controller cannot be read; and the task's kind, target position and what it says of the way.
     local WALK_NEAR = 1.0
     -- Whether the game's preview is the readied spell at a point (a ground-only action aimed
     -- where the cursor rests): a Spell task for it whose target lies within WALK_NEAR, and no
@@ -1173,7 +1193,11 @@ function M.new()
         if zone == true and zoneTurn(_G.Nav.positionOf(me), at, point) ~= nil then return true, nil, at end
         return false, string.format("preview target at %.1f/%.1f/%.1f", at[1], at[2], at[3]), at
     end
-    function h.walkPreviewMatches(point)
+    -- The game searches the way over several frames, and says itself when it is done (read in
+    -- bg3_dx11.exe 2026-12-28): a search begun (0x1420619d0) keeps its goal in StartTargetInfo and its
+    -- number in PathId; finished (0x142062130), PathId is NO_SEARCH again, and CanReachTarget and
+    -- HasLimitPath are set. Until then the task still holds the last goal's answer.
+    function h.walkPreviewMatches(point, within)
         local _, _, me = selected()
         local controller = me and soft(function() return me.ClientCharacter.InputController end)
         if not controller or type(point) ~= "table" then return nil end
@@ -1182,10 +1206,16 @@ function M.new()
         local kind = soft(function() return tostring(task.TaskType) end)
         if kind ~= "MoveTo" then return false, kind, nil end
         local at = soft(function() local p = task.Target.Position; return { p[1], p[2], p[3] } end)
-        local near = at and math.sqrt((at[1] - point[1]) ^ 2 + (at[3] - point[3]) ^ 2) <= WALK_NEAR
-        local path = { calculated = soft(function() return task.PreviewPathCalculated end),
-            distance = soft(function() return task.PathDistance end) }
-        return near or false, kind, at, path
+        local near = at and math.sqrt((at[1] - point[1]) ^ 2 + (at[3] - point[3]) ^ 2) <= (within or WALK_NEAR)
+        local answered = soft(function()
+            local p = task.StartTargetInfo.Position
+            return task.PathId == NO_SEARCH and p[1] == at[1] and p[2] == at[2] and p[3] == at[3]
+        end)
+        local path = { calculated = answered, distance = soft(function() return task.PathDistance end),
+            -- Where the game itself ends a way longer than the movement left, for the log.
+            limited = soft(function() return task.HasLimitPath end), limit = soft(function() return task.PathLimitDistance end),
+            reach = soft(function() return task.CanReachTarget end), takes = soft(function() return task.TaskInfo.Succeeded end) }
+        return near and answered or false, kind, at, path
     end
     -- Whether the game's answer for what is aimed has stopped changing. No field marks it final:
     -- the game works it out in steps, one frame each, each from what the step before left (the
@@ -1354,6 +1384,8 @@ function M.new()
     -- game's slot -1) is let go on the combat tick after its click, which then went out with
     -- the hover released, onto whatever the game's pointer rested on (2026-12-10).
     local clickHold
+    -- Rests the game's pointer on open world (below, with the click's own rest).
+    local freePointer
     local function setAim(target, isPoint, untilTime)
         if not target and aimTarget and clickHold and h.time() < clickHold then
             aimUntil = clickHold
@@ -1362,6 +1394,10 @@ function M.new()
         if target ~= aimTarget and _G.GraphHost and _G.GraphHost.blackbox then
             pcall(_G.GraphHost.blackbox, "combat-aim", { target = target and (isPoint and "point" or entityName(target)) or "clear" })
         end
+        -- Ground gets no preview from the game while its pointer lies on the interface, a creature
+        -- does: back from another window the pointer lay on the minimap, and every walk of a turn
+        -- was "did not start" (2026-12-28, no preview task for 16 spots and 3 walks).
+        if target and isPoint and target ~= aimTarget and not padMode() then freePointer() end
         aimTarget, aimIsPoint, aimUntil = target, isPoint == true, untilTime
         if target and not aimSub then
             aimSub = Ext.Entity.OnSystemPostUpdate("PickingHelper", function()
@@ -1497,6 +1533,25 @@ function M.new()
         local rest = { what = what, m = m, before = soft(pointerState), i = 0 }
         restNext(rest)
         return rest
+    end
+    -- The same for a hover on the ground, which waits for no click: each spot is looked at two
+    -- frames later, as there. With no free spot the hover stays, as before.
+    local freeing
+    function freePointer()
+        if freeing then return end
+        freeing = soft(function() return beginRest("hover") end)
+        if not freeing then return end
+        local function look()
+            local _, still = pointerCovered()
+            if still and not freeing.refused then restNext(freeing) end
+            if still and not freeing.refused and not freeing.full then
+                Ext.OnNextTick(function() Ext.OnNextTick(look) end)
+                return
+            end
+            trace(string.format("hover rest %d: %s; before: %s", freeing.i, still and "still on the interface" or "free", tostring(freeing.before)))
+            freeing = nil
+        end
+        Ext.OnNextTick(function() Ext.OnNextTick(look) end)
     end
     local function finishRest(rest, go, fail)
         if not rest then go(); return end
@@ -1821,10 +1876,59 @@ function M.new()
     -- cancelled first, as a sighted player's right click does, or the click would cast it there.
     -- On the pad it is A on the point, as the pad's own cursor walks. Until 2026-12-08 the server
     -- walked it (Osi.CharacterMoveToPosition) with the layer's own check of the movement left.
-    function h.moveTo(point)
+    -- done(ok, reason, noWay), when given, is told what came of it (noWay: the game found none there),
+    -- and on the keyboard the game's own answer for the walk is waited for first: one it refuses is
+    -- not clicked. Four walks were clicked under "Target point is not reachable" and said to be
+    -- under way (2026-12-28). The answer is taken once the game has finished its search for this
+    -- point (walkPreviewMatches); its other reasons are on the HUD, whose copy is current when it
+    -- agrees with the task's own verdict. MOVE_ANSWER only ends a wait for an answer that never comes.
+    local MOVE_ANSWER = 1
+    local NOT_REACHABLE = "ha9156ca2g7912g462cgab60gda4ada5938ce"
+    function h.moveTo(point, done)
         if type(point) ~= "table" then return false end
         if h.armed() then h.cancel() end
-        return fireOn({ point[1], point[2], point[3] }, true, "Action1", "A", "move")
+        local target = { point[1], point[2], point[3] }
+        if not done or padMode() then return fireOn(target, true, "Action1", "A", "move", done) end
+        local from, who = h.time(), select(4, selected())
+        clicks = clicks + 1
+        clickHold = from + MOVE_ANSWER + CLICK_HOLD
+        setAim(target, true, clickHold)
+        local function refuse(why, noWay)
+            clickHold = nil
+            if aimTarget == target then setAim(nil) end
+            done(false, why, noWay)
+        end
+        local function click()
+            local ok, why = fireOn(target, true, "Action1", "A", "move", done)
+            if not ok then done(false, why) end
+        end
+        local function ask()
+            -- Another character picked meanwhile is not sent there.
+            if select(4, selected()) ~= who then refuse(""); return end
+            -- Nor is a walk made once something else is aimed at: a newer order has taken its place,
+            -- and has its own answer. Nothing is said of the old one ("").
+            if aimTarget ~= target then done(false, ""); return end
+            -- Within a tile: the goal asked for just before lies near.
+            local match, kind, _, path = h.walkPreviewMatches(target, TILE)
+            if match == nil then click(); return end
+            local late = h.time() - from >= MOVE_ANSWER
+            local p = match and h.answerSettled() and h.preview() or nil
+            local current = p and (path.takes == nil or p.canExecute == path.takes)
+            local noWay = match and path.reach == false
+            if not (noWay or current or late) then Ext.OnNextTick(ask); return end
+            trace(string.format("move answer to %.1f/%.1f/%.1f after %.3f s: finished=%s reach=%s takes=%s canExecute=%s info=%s path=%s limited=%s limit=%s task=%s",
+                target[1], target[2], target[3], h.time() - from, tostring(match), tostring(path and path.reach), tostring(path and path.takes),
+                tostring(p and p.canExecute), p and table.concat(p.info, ", ") or "-", tostring(path and path.distance),
+                tostring(path and path.limited), tostring(path and path.limit), tostring(kind)))
+            if noWay then refuse(h.translate(NOT_REACHABLE, "Target point is not reachable"), true)
+            elseif p and p.canExecute ~= false then click()
+            else
+                local why = p and table.concat(p.info, ", ") or ""
+                refuse(why ~= "" and why or nil)
+            end
+        end
+        Ext.OnNextTick(ask)
+        return true
     end
     function h.cancel() clicks = clicks + 1; return run(dc("HotBar"), "ActionCancelCommand", nil) end
     -- A readied action that takes several targets (Magic Missile's three darts) or spends a pool

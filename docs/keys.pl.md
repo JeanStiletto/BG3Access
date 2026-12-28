@@ -442,7 +442,8 @@ Ruch i atak:
   potwierdzenie w walce”.
 - Gdy to ustawienie jest wyłączone, jeden Enter działa od razu, a jeden Delete prowadzi do
   miejsca, którego drogę i koszt mod właśnie podał. Miejsce jeszcze nieopisane, obiekt wybrany w
-  skanerze i zbyt daleki wróg nadal wymagają dwóch naciśnięć.
+  skanerze i zbyt daleki wróg nadal wymagają dwóch naciśnięć. Dla Entera na pustym miejscu
+  obowiązuje ta sama zasada co dla Delete.
 - Delete na osiągalnym miejscu prowadzi tam.
   Jeśli miejsce jest za daleko, idziesz tak daleko, jak pozwala ta tura, a reszta drogi zostaje
   na następne tury.

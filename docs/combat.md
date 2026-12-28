@@ -262,13 +262,17 @@ said first, before the hit chance, so a target that cannot be hit is known at th
 - With no planned spot, the preview names the game's firing spot when the game would have the
   character walk before acting, first, since the game's numbers are from there: "firing spot
   route 14.5 m, 2 m higher, 49% to hit ..." (the cast's CastStartPosition; the length is the
-  game's walking route there, to compare with the movement left, else the straight line).
+  game's walking route there, to compare with the movement left, else the straight line; outside a
+  fight it is the preview task's own `PathDistance`, once its search is done and when it ends at that
+  spot, since our route counts climbs there: 7.4 m said for 1.64 on 2026-12-11). The
+  hazard that walk ends in or crosses follows it ("ends in Grease"), and the one it begins in
+  ("begins in Grease") unless the same is named: slipping on the way ends the action uncast.
   That is where "Not enough movement" on a ranged attack comes from: the shot is blocked from
   here and the nearest free spot is beyond the movement left. In a fight, Enter on such a
   target plans the way there as Enter does for an enemy beyond reach with nothing readied: the
   first press says the game's refusal, the route to the firing spot, this turn's share of it and
-  the hazard that share meets ("Not enough movement. firing spot route 15 m, this turn 8.7 m,
-  6.3 m still to go, ends in Fire"); the second walks that share, uses nothing, and keeps the
+  the hazard that share meets ("Not enough movement. firing spot route 15 m, this turn 9 m,
+  6 m still to go, on the way: Fire, in 8 m"); the second walks that share, uses nothing, and keeps the
   firing spot as the goal said at the next turn. The walk lets the readied action go, since the
   game walks with nothing readied. Until 2026-12-20 Enter only said the refusal again (Gale's
   Fire Bolt and Wyll's Eldritch Blast on a spider up in its web).
@@ -508,6 +512,10 @@ short (heard 2026-12-03).
 First Delete plans: "Reachable, costs 6 of 9 m, 3 left." Second Delete on the same spot
 walks (to be replaced by plain left/right clicks, see the world-click rework). No time limit between presses.
 
+Every walk in a fight waits for the game's own answer first (`h.moveTo`, a few frames). A walk the game refuses is not clicked, and its reason is said in place
+of "Moving": four parts of the way to a door were clicked under "Target point is not reachable" and
+said to be under way (2026-12-28).
+
 That is the rule for Enter as well (`c.confirm`, the setting "Movement keys ask for confirmation
 in battle", on by default, 2026-12-23): an attack, a readied action, a door, a person or a way
 out is said first with what the way costs, "press again to confirm", and the same press again does
@@ -540,18 +548,32 @@ warning (2026-12-05), which is why it is there.
 Beyond this turn's movement (2026-11-28, the player's request), the move goes as far as the
 movement allows along the game's own route:
 
-- Planning says "Too far, 40 m. This turn 8.7 m of the way, 31.3 m still to go". The second
-  press walks to that point and says "Moving 8.7 m toward Transponder, 31.3 m still to go".
-- The cut point is the route's own nodes, measured from the character to the movement left
-  minus 0.3 m. The game then gives its own route to within 1.5 m of that point; its end is
-  where the party stops, and its length must fit in the movement left. When it does not, the
-  cut steps back 0.5 m at a time. The first version snapped the cut onto ground with the
-  cursor's surface check and never moved. A point on a 41 m straight leg floated 1.45 m above
-  the ground under it, the check refused it, and the player heard only "too far". Live after
-  the fix: the cut at 8.7 m cost 9.1 m by the game's route, so the next one back, 8.6 m, is
-  used with 9 m left.
-- Difficult terrain costs double in the game while the route's length is geometric, so a cut
-  across it may still be refused. Not yet seen.
+- Planning says "Too far, 40 m. This turn 9 m of the way, 31 m still to go". The second press
+  walks and says "Moving 9 m toward Transponder, 31 m still to go".
+- The click goes on the goal itself, and the game ends the walk (since 2026-12-28). Read in
+  bg3_dx11.exe: with a move's path found (0x142062130) the game holds it against the movement left
+  (0x142060a30) and, too long, marks it limited and puts its end on its own path node there
+  (`HasLimitPath`, `PathLimitDistance` of the preview task). Its cursor then says "Not enough
+  movement", which refuses no click; "not reachable" means no path all the way to the point
+  (0x14205f810). Live: Wyll sent 22.5 m to a door walked 8.9 m of 9, Astarion 9 m of 23.
+- Under the hover the game searches for a way in a fight with a horizon of 1600 instead of 32000
+  (0x142061490), and calls a goal very far away not reachable: a door 34 to 37 m off, five times of
+  five. The game is then asked for the nodes of our own route there instead, from the first beyond this
+  turn's movement on, and walks toward the first it finds a way to (`h.combatMove`). Its bare move order
+  (`ActAt`) was tried first: taken every time, walked three times of six (2026-12-28). With no movement
+  left it is refused at once, for that reason. Enter on bare ground walks the same way.
+- The game searches a way over several frames, and an answer read before it is done is the last goal's.
+  It says itself when it is done: the search's goal is the preview task's `StartTargetInfo`, its number
+  `PathId`, which is -1337 again once finished (0x1420619d0, 0x142062130); only then are `CanReachTarget`
+  and `HasLimitPath` this goal's (`h.walkPreviewMatches`). The HUD's reasons are read once its verdict
+  agrees with the task's. The second in `h.moveTo` only ends a wait for an answer that never comes, and
+  then nobody is sent.
+- Every plan and question with a walk in it names the hazard on it, at any distance: the one it begins
+  in, then the one it ends in or the first it crosses (`wayHazard`, `costText`, both from
+  `h.hazardOnRoute`). In a fight the walk itself does not say it again.
+- Until then this turn's point was cut out of the route here, 0.3 m short and stepped back 0.5 m at a
+  time until the game's route there fitted. On a stair the game found no way to that point, four
+  times of four; its own end of the same way lay 0.9 m beside it.
 - Orders in a fight went through the story's own Osiris commands on the server
   (a11y-world-server) from 2026-11-28 to 2026-12-08. In the Avernus fight (live 2026-11-28)
   both ways the mod had were refused: the controller order (`Ext.Navigation.ActAt`) answered
@@ -641,8 +663,8 @@ movement allows along the game's own route:
 - Enter on an enemy picked in the scanner with nothing readied: within reach the game walks and
   strikes, as before. When the game refuses and the enemy is beyond this turn's movement, the
   first Enter plans the
-  walk ("Too far, 15 m. This turn 8.7 m of the way, 6.3 m still to go") and the second runs
-  toward it as far as the movement goes ("Moving 8.7 m toward Imp 3, 6.3 m still to go"), and
+  walk ("Too far, 15 m. This turn 9 m of the way, 6 m still to go") and the second runs
+  toward it as far as the movement goes ("Moving 9 m toward Imp 3, 6 m still to go"), and
   the enemy becomes the kept goal. One press walked at once until 2026-12-09, when a press
   meant for a Magic Missile the game had just used up sent Gale 8.5 m toward a spider 38 m
   away by its route. The plan holds for that enemy, turn and spot.
@@ -915,6 +937,11 @@ movement left, is an attack.
 
 Tried and failed, live 2026-11-20: an SDL `SDL_MOUSEBUTTONDOWN`/`UP` pair pushed through SE's
 `SDL_PollEvent` hook was ignored by the game (the hover readied the attack, nothing ran).
+
+A hover on the ground needs the pointer off the interface as well: with it on the minimap, where it
+lies again each time the player comes back from another window, the game made no preview task for any
+spot, while creatures went on being previewed (2026-12-28). So each new point aimed at (a planned walk,
+a jump, an area) rests the pointer the same way first (`freePointer`). Not yet heard.
 
 Hovering a creature or a body makes the game preview its default attack in `ActiveSlot` with
 `SlotIndex` -1; a slot readied from a bar has its real index (0 and up). Only the latter is

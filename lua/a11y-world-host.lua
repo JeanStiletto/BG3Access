@@ -325,11 +325,36 @@ function M.new()
     end
     -- A move in a fight is the game's own click on the ground (a11y-combat-host, moveTo), so the
     -- game walks it and charges the movement; the controller order is refused in a fight.
-    function h.combatMove(actor,point)
+    function h.combatMove(actor,point,done)
         local combat=_G.WorldUI and _G.WorldUI.combatHost
         if not actor or not actor.id or type(point)~="table" or not (combat and combat.moveTo) then return false end
         h.diagnostic("combat-move",{actor=actor.id,from=copy(actor.position),to=copy(point)})
-        return combat.moveTo(point)==true
+        if not done then return combat.moveTo(point)==true end
+        -- In a fight the game looks for a way with a twentieth of its usual effort (0x142061490: a
+        -- horizon of 1600, not 32000), and calls a door 34 m off not reachable. Then it is asked for
+        -- the nodes of our own route there, from the first one beyond this turn's movement on, and
+        -- walks toward the first it finds a way to, as far as the movement goes. Its bare move order,
+        -- tried before that, was taken every time and walked three times of six (2026-12-28).
+        local nodes,at
+        local function answered(ok,why,noWay)
+            if ok or not noWay then done(ok,why); return end
+            local left=actor.movement
+            if left and left<0.1 then done(false); return end
+            if not nodes then
+                nodes,at={},0
+                local route=left and h.path(actor.position,point,actor.entity)
+                -- By the game's own count: a climb costs nothing, so the top of a ladder lies near.
+                for i,node in ipairs(route and route.reached and route.nodes or {}) do
+                    local walked=route.marks and route.marks[i] or 0
+                    -- A tile apart at least, so each question is about another place.
+                    if walked>left and distance(node,point)>0.5 and distance(node,nodes[#nodes] or point)>0.5 then nodes[#nodes+1]=node end
+                end
+            end
+            at=at+1
+            if not nodes[at] then done(false,why)
+            elseif not combat.moveTo(nodes[at],answered) then done(false) end
+        end
+        return combat.moveTo(point,answered)==true
     end
     -- A walk leg the controller refused, walked by the server (a11y-world-server, M.walkMove),
     -- which routes to the point again and refuses anything but a short complete route.
@@ -1156,17 +1181,20 @@ function M.new()
     -- The hazard a route ends in or crosses (its nodes from the start), sampled each metre for
     -- the first 60 m: { name, at = metres walked to it, ends = true when the route ends in it }.
     -- Ending in one is the worse case and outranks crossing another; the hazard the walker
-    -- already stands in is not news until the route has left it (WH40KRTAccess's path
-    -- preview: "Ends in fire" over "Crosses fire", the starting tile skipped).
+    -- already stands in is not met again until the route has left it (WH40KRTAccess's path
+    -- preview: "Ends in fire" over "Crosses fire", the starting tile skipped). That one is begins,
+    -- unless it is the one named: Gale, standing in grease, slipped on the first steps (2026-12-27).
     function h.hazardOnRoute(nodes,from)
         if type(nodes)~="table" or not from or #nodes==0 then return nil end
+        local begins=h.hazardAt(from)
+        local function met(name,at,ends) return {name=name,at=at,ends=ends,begins=begins~=name and begins or nil} end
         local final=h.hazardAt(nodes[#nodes])
         if final then
             local total,last=0,from
             for _,node in ipairs(nodes) do total=total+distance(last,node); last=node end
-            return {name=final,at=total,ends=true}
+            return met(final,total,true)
         end
-        local leaving=h.hazardAt(from)
+        local leaving=begins
         local walked,last=0,from
         for _,node in ipairs(nodes) do
             local seg=distance(last,node)
@@ -1175,12 +1203,13 @@ function M.new()
                 local f=i/steps
                 local point={last[1]+(node[1]-last[1])*f,last[2]+(node[2]-last[2])*f,last[3]+(node[3]-last[3])*f}
                 local name=h.hazardAt(point)
-                if name and name~=leaving then return {name=name,at=walked+seg*f} end
+                if name and name~=leaving then return met(name,walked+seg*f) end
                 if not name then leaving=nil end
             end
             walked=walked+seg; last=node
             if walked>60 then break end
         end
+        return begins and {begins=begins} or nil
     end
     function h.surface(point)
         local p,key,flags=api.SampleSurface(point)
@@ -1439,14 +1468,14 @@ function M.new()
             end
             -- In a fight the way costs what the game counts: its own distance on the nodes, which
             -- leaves a climb up a ladder out (the phase spider's ledge: 6.8 m, 16.2 through the
-            -- air, "Too far" with 9 m left, 2026-12-23), times the character's factor. marks is
-            -- the cost up to each node; length the way without the factor.
-            local marks,length
+            -- air, "Too far" with 9 m left, 2026-12-23), times the character's factor;
+            -- length is the way without the factor.
+            -- marks is that count at each node.
+            local length,marks
             if fighting and #all>0 and tonumber(path.Nodes[#all].Distance) then
                 local factor=h.movementFactor(entity)
-                marks={}
-                for i=1,cut do marks[i]=path.Nodes[i].Distance*factor end
                 length=path.Nodes[#all].Distance; cost=length*factor
+                marks={}; for i=1,cut do marks[i]=path.Nodes[i].Distance*factor end
             end
             return {reached=reached==true,cost=cost,length=length,marks=marks,nodes=nodes,destination=endpoint,straight=#all<=2 and reached==true,
                 ladders=ladders,passages=#passages>0 and passages or nil,errorCause=tonumber(tostring(path.ErrorCause))}

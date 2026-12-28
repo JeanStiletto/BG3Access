@@ -2356,6 +2356,33 @@ do
         stand(false); hm.nav.action("reviewToCursor")
         check(#at==2,"nor out of a fight")
     end
+    -- A walk in a fight is said once the game has taken it, else its reason (2026-12-28).
+    do
+        local fw=fixture({action=function() return false end,review=function() end,clearSpot=function() end,planSpot=function() end})
+        local told
+        fw.host.combatMove=function(_,_,done) told=done; return true end
+        fw.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=true,movement=9,yaw=0}); fw.tick()
+        fw.route({reached=true,cost=3,straight=true,destination={0,0,3},nodes={{0,0,3}}})
+        fw.key("W",1)
+        local said=#fw.spoken
+        fw.nav.action("move")
+        check(told and #fw.spoken==said,"nothing is said before the game has answered: "..tostring(fw.spoken[#fw.spoken]))
+        told(false,"Not reachable")
+        check(fw.spoken[#fw.spoken]=="Not reachable","a refused walk says the game's reason")
+        fw.nav.action("move"); told(true)
+        check((fw.spoken[#fw.spoken] or ""):find("^Moving"),"one taken is said to be under way")
+        -- Enter on bare ground walks the same way and is refused the same way: "Action at cursor" was
+        -- said five times with no movement left and nobody walked.
+        fw.host.hazardOnRoute=function() return {name="Grease",at=2} end
+        fw.nav.config.confirmBattle=true
+        told=nil; fw.key("W",1); fw.nav.action("interactCursor"); told(true)
+        check(fw.spoken[#fw.spoken]=="Moving","the hazard its question or the cursor's rest named is not said again: "..tostring(fw.spoken[#fw.spoken]))
+        told=nil; fw.nav.action("interactCursor"); told(false,"Not enough movement")
+        check(fw.spoken[#fw.spoken]=="Not enough movement","Enter on bare ground says why nobody walks: "..tostring(fw.spoken[#fw.spoken]))
+        local acted=#fw.acted
+        told=nil; fw.route({reached=false}); fw.nav.action("interactCursor")
+        check(told==nil and #fw.acted==acted and fw.spoken[#fw.spoken]=="No path to cursor","and no way there is said, nothing ordered")
+    end
     -- The key a fight's hint names: the one bound; on the pad the game's own held A (ForceCastButton in
     -- ActionResources_c.xaml, UIAccept), but not while A is ours, after a scanner step.
     local keyCombat={action=function() return false end,review=function() end}
@@ -3030,4 +3057,50 @@ do
     g.actor({context="A/player",position={0,0,first.position[3]},entity="player",name="Player",combat=false}); g.tick(0.1); g.tick(0.1)
     check(g.acted[#g.acted].position[3]>first.position[3]+10,"the next stage goes on toward them: "..g.acted[#g.acted].position[3]..", "..tostring(g.spoken[#g.spoken]))
 end
+-- Enter on bare ground in a fight with the confirmation off, by the fight's real layer: the cost first,
+-- as with Backspace, unless the cursor's rest has said it; then one press walks (review, 2026-12-28).
+do
+    local Fight=module("a11y-combat")
+    local w
+    local state={inCombat=true,myTurn=true,acting={"Player"},actor={id="player",name="Player",health={hp=9,max=9}},
+        resources={movement=9,action=1,bonus=1,reaction=1}}
+    local host={time=function() return w and w.clock or 0 end,translate=function(_,text) return text end,
+        format=function(_,text,...) return string.format(text,...) end,speak=function(text) if w then w.spoken[#w.spoken+1]=text end end,
+        state=function() return state end,order=function() return {} end,armed=function() end,
+        preview=function() return {canExecute=true,info={}} end,previewMatches=function() return true end,walkPreviewMatches=function() return true end,
+        aim=function() end,hover=function() end,previewWalk=function() end,cancel=function() end,logSince=function() return 0,{},{} end,
+        party=function() end,logLines=function() return {} end,position=function() return {0,0,0} end}
+    local function world(cost,rest)
+        w=nil
+        local fight=Fight.new(host)
+        w=fixture(fight); w.clock=0
+        local tick=w.tick; w.tick=function(dt) w.clock=w.clock+(dt or 0.02); tick(dt); fight.tick() end
+        for i=#w.items,1,-1 do w.items[i]=nil end
+        w.ordered=0; w.host.combatMove=function(_,_,done) w.ordered=w.ordered+1; done(true); return true end
+        w.nav.config.confirmBattle=false
+        w.actor({context="A/player",position={0,0,0},entity="player",id="player",name="Player",combat=true,keyboard=true,movement=9,yaw=0})
+        w.route({reached=true,cost=cost,straight=true,destination={0,0,cost},nodes={{0,0,cost}}})
+        for _=1,40 do w.tick() end
+        w.key("W",1); if rest then for _=1,60 do w.tick() end end
+        w.key("RETURN"); return w
+    end
+    local a=world(7); check(a.ordered==0 and a.spoken[#a.spoken]:find("Reachable, costs 7 m",1,true),"the cost first: "..a.spoken[#a.spoken])
+    a.key("RETURN"); check(a.ordered==1,"the second press walks")
+    a=world(40); check(a.ordered==0 and a.spoken[#a.spoken]:find("31 m still to go",1,true),"a far spot is said to be one: "..a.spoken[#a.spoken])
+    a.key("RETURN"); check(a.ordered==1 and a.spoken[#a.spoken]:find("Moving 9 m toward",1,true),"and what the walk does: "..a.spoken[#a.spoken])
+    a=world(7,true); check(a.ordered==1,"said at the rest, one press walks: "..a.spoken[#a.spoken])
+end
+-- An answer of the game that takes longer than a standing walk is given is waited for.
+do
+    local w,told=fixture({action=function() return false end,review=function() end,clearSpot=function() end,planSpot=function() end}),nil
+    w.host.combatMove=function(_,_,done) told=done; return true end
+    w.host.walkEnded=function() return true end
+    w.actor({context="A/player",position={0,0,0},entity="player",id="player",name="Player",combat=true,keyboard=true,movement=9,yaw=0}); w.tick()
+    w.route({reached=true,cost=30,straight=true,destination={0,0,30},nodes={{0,0,30}}})
+    w.key("W",1); w.nav.action("move"); local n=#w.spoken
+    for _=1,75 do w.tick() end; check(#w.spoken==n,"nothing said of a walk still asked for: "..w.spoken[#w.spoken])
+    told(true); check(w.spoken[#w.spoken]=="Moving","then that it goes: "..w.spoken[#w.spoken])
+    for _=1,75 do w.tick() end; check(w.spoken[#w.spoken]~="Moving","and one that never moves is still told: "..w.spoken[#w.spoken])
+end
+
 print("World navigation: "..checks.." cursor, floor, scanner, action, audio and binding checks passed")

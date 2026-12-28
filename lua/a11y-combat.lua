@@ -53,11 +53,18 @@ function M.new(host)
         return v == math.floor(v) and string.format("%d", v) or string.format("%.1f", v)
     end
     local function metres(v) return F("CombatMetres", "%s m", number(v)) end
-    -- The hazard a walk ends in or crosses (the world's hazardOnRoute), as the cursor's route says it.
+    -- The hazard a walk begins in and the one it ends in or crosses (the world's hazardOnRoute), as
+    -- the cursor's route says it. Every plan and question with a walk in it says it (wayHazard), at
+    -- any distance; the walk itself does not again.
     local function hazardText(hazard)
         if not hazard then return nil end
-        if hazard.ends then return F("HazardAtRouteEnd", "ends in %s", hazard.name) end
-        return F("HazardOnRoute", "on the way: %s, in %s", hazard.name, metres(hazard.at))
+        return join({ hazard.begins and F("HazardAtRouteStart", "begins in %s", hazard.begins) or nil,
+            hazard.ends and F("HazardAtRouteEnd", "ends in %s", hazard.name)
+                or hazard.name and F("HazardOnRoute", "on the way: %s, in %s", hazard.name, metres(hazard.at)) or nil })
+    end
+    local function wayHazard(route)
+        return host.hazardOnRoute and route and route.nodes
+            and hazardText(host.hazardOnRoute(route.nodes, host.position and host.position())) or nil
     end
     -- The walk before an action aimed at a point (host.takeoff): its length by the game's route,
     -- else the straight line, and the hazard on that route, as the cursor's route says it.
@@ -644,19 +651,13 @@ function M.new(host)
             tostring(c.armed and c.armed.key), string.format("%.1f/%.1f/%.1f", off.point[1], off.point[2], off.point[3]) }, "|")
         if c.approach == key then
             c.approach = nil
-            local ok, text = c.movePart(ctx, route, left, name)
-            if ok then c.keepGoal(ctx, off.point, name) end
-            say(text); return true
+            c.movePart(ctx, route, left, name, off.point); return true
         end
-        local point, budget = c.partialPoint(route, ctx, left)
-        if not point then return false end
+        if not c.farGoal(route, left) then return false end
         c.approach = key
-        local part = ctx.routeTo(point)
-        local hazard = part and part.reached and part.nodes and host.hazardOnRoute
-            and host.hazardOnRoute(part.nodes, host.position and host.position()) or nil
         local why = (refusalText(p):gsub("[%.!%s]+$", ""))
         say(why .. ". " .. join({ F("CombatFiringPartialPlan", "firing spot route %s, this turn %s, %s still to go",
-            metres(route.cost), metres(budget), metres(math.max(0, route.cost - budget))), hazardText(hazard) }))
+            metres(route.cost), metres(left), metres(route.cost - left)), wayHazard(route) }))
         return true
     end
     -- "Movement keys ask for confirmation in battle" (c.asks, the world's setting, on by
@@ -699,7 +700,6 @@ function M.new(host)
     local function useTarget(item, ctx)
         -- A click waiting for this target's preview (Enter, c.pending.use) is this one: a
         -- second Enter or an I before the preview came clicked now and again when it came.
-        if c.pending then c.pending.use = nil end
         if notMyTurn() then return end
         -- And one while that preview is still worked out waits for it as well: read at once it was the
         -- last target's, or a way round not searched yet, and refused what the game allows.
@@ -878,7 +878,7 @@ function M.new(host)
                     or ctx.ground and ctx.ground(last) or { last[1], last[2], last[3] }
                 c.farObject = { entity = pending.entity, point = point, actor = actorId(), situation = situation() }
                 local why = (refusalText(p):gsub("[%.!%s]+$", ""))
-                say(F("CombatWalkThereFirst", "%s. %s away, Enter again walks there", why, metres(route.cost))); return
+                say(join({ F("CombatWalkThereFirst", "%s. %s away, Enter again walks there", why, metres(route.cost)), wayHazard(route) })); return
             end
             if p and p.canExecute == false then say(refusalText(p)); return end
             left = nil
@@ -920,17 +920,14 @@ function M.new(host)
             local key = table.concat({ tostring(pending.entity), tostring(c.turnKey),
                 from and string.format("%.1f/%.1f/%.1f", from[1], from[2], from[3]) or "-" }, "|")
             if c.approach ~= key then
-                local point, budget = c.partialPoint(route, ctx, left)
-                if not point then say(F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left))); return end
+                if not c.farGoal(route, left) then say(F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left))); return end
                 c.approach = key
-                say(F("CombatMovePartialPlan", "Too far, %s. This turn %s of the way, %s still to go",
-                    metres(route.cost), metres(budget), metres(math.max(0, route.cost - budget))))
+                say(join({ F("CombatMovePartialPlan", "Too far, %s. This turn %s of the way, %s still to go",
+                    metres(route.cost), metres(left), metres(route.cost - left)), wayHazard(route) }))
                 return
             end
             c.approach = nil
-            local ok, text = c.movePart(ctx, route, left, pending.name)
-            if ok then c.keepGoal(ctx, pending.position, pending.name, pending.entity) end
-            say(text); return
+            c.movePart(ctx, route, left, pending.name, pending.position, pending.entity); return
         end
         -- In reach, and the game never answered for it: no click into the dark. (The pad has no
         -- hover of ours to answer; its refusal of the click says that A does it.)
@@ -943,7 +940,8 @@ function M.new(host)
             local spot = firingWalk() and host.firingSpot() or nil
             local way = spot and ctx and ctx.routeTo and ctx.routeTo(spot)
             return join({ F("CombatAttackOn", "Attack on %s", pending.name),
-                way and way.reached and F("RouteLength", "route %s", metres(way.cost)) or nil, p and previewText(p, false) or nil })
+                way and way.reached and F("RouteLength", "route %s", metres(way.cost)) or nil,
+                way and way.reached and wayHazard(way) or nil, p and previewText(p, false) or nil })
         end, p and p.aoo) then return end
         c.walkFirst = nil
         local away = firingWalk()
@@ -960,49 +958,30 @@ function M.new(host)
     -- Partial moves (2026-11-28, the player's request): a point beyond this turn's movement is
     -- walked toward along the game's own route, as far as the movement left allows, so a
     -- far goal (the Nautiloid's transponder) or a far enemy is reached over several turns.
-    -- The route's length is geometric; the game charges difficult terrain double, so a
-    -- margin is kept, and the cut point is put on walkable ground (ctx.ground).
-    local MARGIN = 0.3
+    -- The click goes on the goal itself, and the game ends the walk where the movement does, on its
+    -- own route (read in the game 2026-12-28, 0x142062130; Wyll walked 8.9 m of 22.5 to a door by
+    -- one). Until then a point for this turn was cut out of the route here, and the game found no
+    -- way to it, four times of four on a stair.
     local function gap(a, b) return math.sqrt((a[1] - b[1]) ^ 2 + (a[2] - b[2]) ^ 2 + (a[3] - b[3]) ^ 2) end
-    -- The point `budget` metres of movement along the route from `from`; marks is what the game
-    -- counts up to each node (h.path), without them the metres between the nodes.
-    local function along(nodes, from, budget, marks)
-        local last = from
-        local walked = 0
-        for i = 1, #nodes do
-            local p = nodes[i]
-            local d = marks and marks[i] and math.max(0, marks[i] - walked) or gap(last, p)
-            if walked + d >= budget then
-                local t = d > 0 and (budget - walked) / d or 0
-                return { last[1] + (p[1] - last[1]) * t, last[2] + (p[2] - last[2]) * t, last[3] + (p[3] - last[3]) * t }
-            end
-            walked = walked + d
-            last = p
-        end
-        return { last[1], last[2], last[3] }
+    -- Where a click for that route goes, or nil when too little movement is left to start on it.
+    local function farGoal(route, left)
+        if not left or left < 0.5 then return nil end
+        return route.destination or route.nodes and route.nodes[#route.nodes]
     end
-    -- Where this turn's movement ends on the way, or nil when it ends nowhere useful.
-    local function partialPoint(route, ctx, left)
-        if not left or not route.nodes or not ctx.from or not ctx.ground then return nil end
-        for k = 0, 6 do
-            local budget = left - MARGIN - k * 0.5
-            if budget < 0.5 then return nil end
-            -- ctx.ground answers with the game's own route there and its length, which must
-            -- still fit in what is left.
-            local point, cost = ctx.ground(along(route.nodes, ctx.from, budget, route.marks))
-            if point and (not cost or cost <= left - 0.1) then return point, cost or budget end
-        end
-    end
-    -- A goal beyond this turn is kept, and each of our turns starts by saying how far it is.
+    -- A goal beyond this turn is kept, and each of our turns starts by saying how far it is. It is the
+    -- goal of the character that walks there: Wyll's firing spot was told in Astarion's turn, from
+    -- where Astarion stood ("35.4 m, about 4 turns", 2026-12-27).
+    c.goals = {}
+    local function goalKey() return actorId() or "" end
     local function keepGoal(ctx, point, name, entity)
-        if ctx.routeTo then c.goal = { point = { point[1], point[2], point[3] }, name = name, entity = entity, route = ctx.routeTo } end
+        if ctx.routeTo then c.goals[goalKey()] = { point = { point[1], point[2], point[3] }, name = name, entity = entity, route = ctx.routeTo } end
     end
     local function goalText(s)
-        local g = c.goal
+        local g = c.goals[goalKey()]
         if not g then return nil end
         local route = g.route(g.point, g.entity)
         if not route or not route.reached then return nil end
-        if route.cost < 1.5 then c.goal = nil; return nil end
+        if route.cost < 1.5 then c.goals[goalKey()] = nil; return nil end
         local left = s.resources and s.resources.movement
         local text = F("CombatGoalLeft", "to %s: %s", g.name or T("CombatGoal", "the goal"), metres(route.cost))
         if left and left > 0 then
@@ -1010,18 +989,23 @@ function M.new(host)
         end
         return text
     end
-    -- Walks to the end of this turn's movement on the way to a goal; returns what to say.
-    local function movePart(ctx, route, left, name)
-        local point, budget = partialPoint(route, ctx, left)
-        if not point or not ctx.walkTo then
-            return false, F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left or 0))
+    -- Walks there and says so once the game has taken it, else why it has not (host.moveTo).
+    local function walkPart(ctx, point, left, rest, name, went)
+        local function done(ok, reason)
+            if ok and went then went() end
+            say(ok and F("CombatMovingToward", "Moving %s toward %s, %s still to go", metres(left),
+                name or T("CombatGoal", "the goal"), metres(rest)) or reason or c.walkRefused())
         end
-        if not ctx.walkTo(point) then return false, c.walkRefused() end
-        return true, F("CombatMovingToward", "Moving %s toward %s, %s still to go", metres(budget),
-            name or T("CombatGoal", "the goal"), metres(math.max(0, route.cost - budget)))
+        if not (ctx.walkTo and ctx.walkTo(point, done)) then say(c.walkRefused()) end
+    end
+    -- Walks to the end of this turn's movement on the way to a goal, which is kept.
+    local function movePart(ctx, route, left, name, goal, entity)
+        local point = farGoal(route, left)
+        if not point then say(F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left or 0))); return end
+        walkPart(ctx, point, left, route.cost - left, name, function() keepGoal(ctx, goal, name, entity) end)
     end
     -- Through fields: the attack, above, is declared before these.
-    c.movePart, c.keepGoal, c.partialPoint = movePart, keepGoal, partialPoint
+    c.movePart, c.keepGoal, c.farGoal = movePart, keepGoal, farGoal
 
     -- The planned spot (Rogue Trader Access's "desired position"; docs/combat.md, "Targeting"):
     -- where the cursor came to rest in a fight with nothing readied (the pad's stick, W, A, S, D)
@@ -1236,7 +1220,10 @@ function M.new(host)
         -- 2026-12-05).
         if a.firing then
             local how = a.firing.walk and F("RouteLength", "route %s", metres(a.firing.walk)) or metres(a.firing.distance)
-            text = join({ F("CombatFiringSpot", "firing spot %s", how), rise(a.firing.rise), text })
+            -- And what the walk there goes through: lenar and Gale slipped in grease on the way
+            -- and never cast, with nothing said before (2026-12-27).
+            text = join({ F("CombatFiringSpot", "firing spot %s", how), rise(a.firing.rise),
+                hazardText(a.firing.hazard), text })
         end
         return join({ text, areaPart(areaAnswer) })
     end
@@ -1391,10 +1378,7 @@ function M.new(host)
             -- The second press on a point beyond reach walks this turn's part of the way.
             local part = c.partial; c.partial = nil
             if part then
-                if ctx.walkTo and ctx.walkTo(part.point) then
-                    say(F("CombatMovingToward", "Moving %s toward %s, %s still to go", metres(part.budget),
-                        part.name or T("CombatGoal", "the goal"), metres(part.rest)))
-                end
+                walkPart(ctx, part.point, part.left, part.rest, part.name, function() keepGoal(ctx, part.goal, part.name) end)
                 return true
             end
             return false
@@ -1410,21 +1394,17 @@ function M.new(host)
         -- scanner was not said so: it keeps the two presses.
         local now = ctx.previewed == true
         if left and route.cost > left + 0.05 then
-            local point, budget = partialPoint(route, ctx, left)
+            local point = farGoal(route, left)
             if point and now then
                 c.plan = nil
-                keepGoal(ctx, ctx.cursor, ctx.name)
-                if ctx.walkTo and ctx.walkTo(point) then
-                    say(F("CombatMovingToward", "Moving %s toward %s, %s still to go", metres(budget),
-                        ctx.name or T("CombatGoal", "the goal"), metres(math.max(0, route.cost - budget))))
-                else say(c.walkRefused()) end
+                -- A goal is one the character has set off for: a spot only asked about is none.
+                walkPart(ctx, point, left, route.cost - left, ctx.name, function() keepGoal(ctx, ctx.cursor, ctx.name) end)
                 return true
             elseif point then
                 c.plan = key
-                c.partial = { point = point, budget = budget, rest = math.max(0, route.cost - budget), name = ctx.name }
-                keepGoal(ctx, ctx.cursor, ctx.name)
+                c.partial = { point = point, left = left, rest = route.cost - left, name = ctx.name, goal = ctx.cursor }
                 text = F("CombatMovePartialPlan", "Too far, %s. This turn %s of the way, %s still to go",
-                    metres(route.cost), metres(budget), metres(math.max(0, route.cost - budget)))
+                    metres(route.cost), metres(left), metres(route.cost - left))
                 c.watchWalk(point)
             else
                 text = F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left))
@@ -1432,7 +1412,8 @@ function M.new(host)
             end
         else
             -- A move somewhere else in reach gives up a far goal kept from an earlier turn.
-            if c.goal and gap(c.goal.point, ctx.cursor) > 2 then c.goal = nil end
+            local goal = c.goals[goalKey()]
+            if goal and gap(goal.point, ctx.cursor) > 2 then c.goals[goalKey()] = nil end
             -- Checked already: the world walks there now.
             if now then c.plan = nil; c.planSpot(ctx.cursor); return false end
             text = F("CombatMovePlan", "Reachable, costs %s", metres(route.cost))
@@ -1440,6 +1421,7 @@ function M.new(host)
             c.plan = key
             c.planSpot(ctx.cursor)
         end
+        if c.plan then text = join({ text, wayHazard(route) }) end
         say(text)
         return true
     end
@@ -1736,7 +1718,7 @@ function M.new(host)
             -- Party members next in initiative share one turn; any of them can act until Space.
             say(F("CombatYourTurnShared", "Your turn: %s. %s: %s", table.concat(names, ", "), s.actor.name, resources(s)), false)
         elseif s.myTurn and s.actor then
-            local goal = c.goal and goalText(s)
+            local goal = goalText(s)
             say(join({ F("CombatYourTurn", "Your turn, %s", s.actor.name), resources(s), goal }), false)
         else
             local first = s.acting[1]
