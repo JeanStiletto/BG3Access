@@ -30,7 +30,7 @@ local function fixture(combat,savedConfig)
         padEnabled=function(on) pad.enabled=on end,
         padTap=function(button) pad.taps[#pad.taps+1]=button; return true end,
         poll=function() local e=table.remove(queue,1); if e then return table.unpack(e) end end,
-        held=function() return held end,scan=function() return items end,
+        held=function() return held end,scan=function() return items end,sightReady=function() return true end,
         surface=function(p) if not blocked then return {p[1],p[2]>3 and 6 or 0,p[3]} end end,
         heights=function() return {6,0} end,
         trace=function(a,b) return blocked and a or {b[1],a[2],b[3]} end,
@@ -1948,6 +1948,36 @@ do
     d.host.hazardOnRoute=function() return {name="Acid",at=9,ends=true} end
     d.tick(1); d.key("PAGEDOWN"); d.key("HOME"); d.key("DELETE")
     check((d.spoken[#d.spoken] or ""):find("ends in Acid",1,true),"a route ending in acid says so: "..tostring(d.spoken[#d.spoken]))
+end
+-- A list key pressed before the server's sight has answered (2026-12-27 06-58-39: refused at
+-- 441234.818, an answer heard at 441235.616): it waits and runs when the answer comes, and only
+-- one that never comes is refused.
+do
+    local refusal="World visibility unavailable"
+    local function away()
+        local w=fixture(); w.tick(1)
+        w.answer=function(ready) w.host.sightReady=function() return ready end; w.host.scan=function() if ready then return w.items end end end
+        w.answer(false); return w
+    end
+    local function said(w,text) local count=0; for _,line in ipairs(w.spoken) do if line:find(text,1,true) then count=count+1 end end; return count end
+    for _,case in ipairs({{"PAGEDOWN",0,"Door, doors"},{"PERIOD",0,"Upper"},{"PAGEDOWN",2,"Characters, Upper"},{"U",0,"1 enemy"}}) do
+        local w=away(); local before=#w.spoken
+        w.key(case[1],case[2]); w.tick(0.4)
+        check(#w.spoken==before,case[1].." before the answer says nothing yet: "..tostring(w.spoken[#w.spoken]))
+        w.answer(true); w.tick()
+        check(#w.spoken==before+1 and said(w,case[3])==1,case[1].." runs once the answer is there: "..tostring(w.spoken[#w.spoken]))
+        w.tick(2)
+        check(#w.spoken==before+1 and said(w,refusal)==0,"and only once")
+    end
+    local w=away(); w.key("PAGEDOWN"); w.tick(1); check(said(w,refusal)==0,"still waiting after a second")
+    w.tick(0.3); w.tick(2); check(said(w,refusal)==1,"an answer that never comes is refused, once")
+    w=away(); w.key("PAGEDOWN"); w.key("PERIOD"); w.answer(true); w.tick()
+    check(said(w,"Door, doors")==0 and said(w,"Upper")==1,"of two keys the last one runs")
+    w=away(); w.key("PAGEDOWN"); w.key("C"); local spoken=#w.spoken; w.answer(true); w.tick()
+    check(#w.spoken==spoken and w.nav.sightWait==nil,"another key drops the waiting one")
+    w=away(); w.key("PAGEDOWN"); w.actor(nil); w.tick(); w.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false})
+    w.answer(true); spoken=#w.spoken; w.tick()
+    check(#w.spoken==spoken,"a screen that opens drops it too")
 end
 -- Danger out of a fight (2026-12-01): a walk started in calm stops at harm; one started right
 -- after harm (the player getting away) goes on; a found trap is said once with its place; the

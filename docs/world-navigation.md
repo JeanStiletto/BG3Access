@@ -156,6 +156,12 @@ already stands in is skipped until the route has left it (Rogue Trader Access's 
 "Ends in fire" over "Crosses fire", the starting tile skipped). In a fight the same part follows
 the path length said where the cursor comes to rest, where it can still change the choice.
 
+No list is made from an answer of the server's sight older than 1.2 s, and none is asked for
+while a screen or a dialogue is open. A list key (the scanner, its categories, the quick keys, U and
+Shift+U) pressed before the first answer after that waits for it, up to 1.2 s, and then runs as if
+pressed at that moment. "World visibility unavailable" is said only when no answer has come by
+then. Only the last key waits, and any other press, a screen or a change of character drops it.
+
 Terrain exploration remembers checked ground for the current character and scene
 in the current Lua session. The live player does not carry an AI ground viewshed;
 those components belong to gameplay lights and are not used as player visibility,

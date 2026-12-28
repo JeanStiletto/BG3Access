@@ -4492,6 +4492,8 @@ function M.new()
             if item.behind>1 then item.name=h.format("UnexploredPlacesBehind","%s unexplored places",item.behind) end
         end
     end
+    -- Whether the server's last answer is fresh enough for a list (h.scan).
+    function h.sightReady() return h.time()-h.sightAt<=1.2 end
     -- reach (the camera following the cursor): what is seen and what is remembered are kept
     -- within reach m of the character, not within range of the cursor. The scanner range was an
     -- estimate of the camera's leash; with the cursor as the camera, the leash itself

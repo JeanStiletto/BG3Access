@@ -328,6 +328,7 @@ popup.props.IsOpen=true
 check(not h.context() and h.reason=="context menu open","open context popup blocks world navigation")
 popup.props.IsOpen=false
 check(not h.surface({0,0,0}),"terrain is unavailable before the game sight snapshot")
+check(not h.sightReady() and h.scan({0,0,0},10,actor)==nil,"before the first answer there is no list")
 -- Someone in the camera's picture alone is listed, but not kept as seen for good (review of #20).
 local noted={}
 local noteSeen=h.noteSeen
@@ -340,6 +341,7 @@ check(h.accept(snapshot),"matching sight snapshot accepted")
 check(h.visible.upper==nil and h.visible.lootBody,"someone in a room not yet uncovered is not listed, a body is")
 check(h.visible.onlyPicture=="neutrals" and not noted.onlyPicture and next(noted),"the picture's people are listed, the party's sight alone is remembered")
 h.noteSeen,h.cameraPeople,h.visible.onlyPicture,h.cameraOnly=noteSeen,nil,nil,{}
+check(h.sightReady() and h.scan({0,0,0},10,actor)~=nil,"with it there is one, and a waiting key may run")
 upper.SightHelper={InShroudedRoom=false}; h.visible.upper="enemies"
 -- A side is the server's answer: for one the party sees, the last scan's; for anyone else asked
 -- with the next request, and nobody's guess until then.

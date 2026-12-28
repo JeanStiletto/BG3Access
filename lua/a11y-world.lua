@@ -19,6 +19,9 @@ local PAD_SETTLE=0.45
 -- How far short of a scanner item the pad's cursor stands in a fight (B + L3), so the game's A
 -- walks there instead of acting on the item.
 local PAD_SHORT=1
+-- How long a list key waits for the server's next answer: as long as an answer is good for
+-- (a11y-world-host h.scan). It is asked for every 0.4 s and comes within a second.
+local SIGHT_WAIT=1.2
 local categories={
     {id="all",label="Everything",subs={"all"}},
     -- The game's own quest markers (what its map draws), at any distance.
@@ -519,9 +522,15 @@ function M.new(host,keys,audio,combat,field,minigames)
         if not noCue then n.audio.review(item,n) end
         if combat then combat.review(item) end
     end
+    -- A list key pressed before the server's sight has answered, right after a screen, a
+    -- dialogue, a load or a change of character: nothing is asked while a screen is open, so the
+    -- last answer is always too old when it closes. The key waits and runs once the answer is
+    -- there (tickBody): 31 of 42 refusals in December were followed by a working list within a
+    -- second. The last key only; any other press drops it.
+    local function awaitSight() n.sightWait={id=n.acting,since=host.time()} end
     local function browse(dir,group,prefix,scanned)
         if not scanned then refresh(host.time(),true) end
-        if not n.scanAvailable then speak(lead(prefix,T("WorldVisibilityUnavailable", "World visibility unavailable"))); return end
+        if not n.scanAvailable then awaitSight(); return end
         local list=n.view
         -- A group key reviews what is near; the unexplored places stay in their subcategory.
         if group then list={}; for _,item in ipairs(n.items) do if itemMatches(item,group) and not item.placeRow then list[#list+1]=item end end end
@@ -606,12 +615,13 @@ function M.new(host,keys,audio,combat,field,minigames)
     -- are empty it stays where it was and says so.
     local function switch(field,count,dir)
         refresh(host.time(),true)
+        if not n.scanAvailable then return false end
         local start=n[field]
         for _=1,count do
             n[field]=(n[field]-1+dir)%count+1
             if field=="category" then n.subcategory=1 end
             rebuild()
-            if #n.view>0 or not n.scanAvailable then return true end
+            if #n.view>0 then return true end
         end
         n[field]=start
         if field=="category" then n.subcategory=1 end
@@ -2222,7 +2232,7 @@ function M.new(host,keys,audio,combat,field,minigames)
     end
     local function fieldSummary()
         local report,fromWord,units,from=fieldRead()
-        if not report then speak(T("WorldVisibilityUnavailable", "World visibility unavailable")); return end
+        if not report then awaitSight(); return end
         local said=field.line(report,fieldWords,fromWord)
         fieldLog("field-summary",units,from,said)
         speak(said)
@@ -2232,7 +2242,7 @@ function M.new(host,keys,audio,combat,field,minigames)
     -- chooses it in the scanner as Period would. The list is read once, when it opens.
     local function fieldList()
         local report,fromWord,units,from=fieldRead()
-        if not report then speak(T("WorldVisibilityUnavailable", "World visibility unavailable")); return end
+        if not report then awaitSight(); return end
         local groups=field.rows(report,fieldWords,fromWord)
         fieldLog("field-list",units,from,groups[1].text)
         local menu
@@ -2424,6 +2434,7 @@ function M.new(host,keys,audio,combat,field,minigames)
     end
     function n.action(id)
         diagnose("command",{action=id})
+        n.acting=id; n.sightWait=nil
         if id=="toggle" then n.enabled=not n.enabled; n.menu=nil; release(); n.audio.stop(); speak((n.enabled and T("NavigationFocusOn", "Navigation focus on") or T("NavigationFocusOff", "Navigation focus off"))); return end
         if not n.enabled then return end
         if id=="settings" then n.menu={index=1}; release(); n.audio.stop(); menuSpeak(); return end
@@ -2894,6 +2905,7 @@ function M.new(host,keys,audio,combat,field,minigames)
                     local entry=n.padmap and n.padmap[chord]
                     if entry and not padWanted(entry) then entry=nil end
                     local id=entry and (entry.armed and combat and combat.armed and entry.armed or entry.id)
+                    if entry then n.sightWait=nil end
                     if entry and entry.step then padStep(entry.step[1],entry.step[2])
                     elseif entry and entry.tap then
                         local ok=host.padTap and host.padTap(keys.padButtons[entry.tap])
@@ -3017,13 +3029,13 @@ function M.new(host,keys,audio,combat,field,minigames)
                 n.blockedCursor={cursor=copy(n.cursor),gridOrigin=n.gridOrigin and copy(n.gridOrigin),roomId=n.roomId,
                     scene=n.actor.context,fromMap=wasMap}
             end
-            forgetPad(); n.actor=nil; n.menu=nil; n.lastTime=nil; return
+            forgetPad(); n.actor=nil; n.menu=nil; n.lastTime=nil; n.sightWait=nil; return
         end
         local now=host.time()
         if not n.actor or actor.context~=n.actor.context then
             dropSearch()
             if n.map then leaveMap("scene changed") end
-            release(); dropPadAim(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil
+            release(); dropPadAim(); n.actor=actor; recenter(); n.items={}; n.view={}; n.selected=nil; n.menu=nil; n.sightWait=nil
             n.useOnArrival=nil; n.asking=nil
             -- Back from the map, or on to it, on the same level and character: the world cursor
             -- where it was (the map keeps it for Escape). Any other return recenters.
@@ -3219,7 +3231,7 @@ function M.new(host,keys,audio,combat,field,minigames)
                         n.action(binding.id); diagnose("command-result",{action=binding.id,chord=chord})
                     elseif binding and binding.held and not repeated then
                         finishSearch()
-                        pressedHeld[chord]=true
+                        pressedHeld[chord]=true; n.sightWait=nil
                         diagnose("held-key",{action=binding.id,chord=chord})
                     end
                 end
@@ -3232,6 +3244,12 @@ function M.new(host,keys,audio,combat,field,minigames)
         -- After the keys: the search's end gives the keys back (release), which would drop one waiting.
         if searching and n.search==searching then advanceSearch() end
         lap("way search")
+        local wait=n.sightWait
+        if wait and host.sightReady() then
+            n.action(wait.id); diagnose("sight-awaited",{action=wait.id,waited=now-wait.since})
+        elseif wait and now-wait.since>SIGHT_WAIT then
+            n.sightWait=nil; speak(T("WorldVisibilityUnavailable", "World visibility unavailable"))
+        end
         n.held={}
         for _,chord in ipairs(host.held() or {}) do
             local binding=n.keymap[chord]; if binding then n.held[binding.id]=true end
