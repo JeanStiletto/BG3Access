@@ -1494,7 +1494,10 @@ the screen gives a sighted player can turn them off, as with story item hints.
 
 **Remember seen objects.** Doors, containers, usable objects, items, exits, traps and bodies
 that were in sight stay in the scanner once out of sight, as "Chest, containers, seen
-earlier, ...", at the place they were last seen and within the scanner range. Living
+earlier, ...", at the place they were last seen and within the scanner range. Only what was read
+whole is remembered, with what a search found (empty or not searched), and a thing the client has
+half unloaded is said from the memory as one it no longer holds: read live it has no name, and
+was heard as "Objects, seen earlier" (85 times in December 2026). Living
 characters were not remembered at first, since they move. A body remembered and alive again (most likely a fight
 reloaded: the memory file does not go back with the save) is forgotten, not listed. On
 2026-12-04 such bodies were listed as the living creatures they were, with their side from the

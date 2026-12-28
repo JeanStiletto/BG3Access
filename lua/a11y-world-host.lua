@@ -2286,6 +2286,8 @@ function M.new()
             story=type(state)=="table" and state.story==true or nil,
             storyInside=type(state)=="table" and state.storyInside==true or nil,
             clutter=clutter,trap=trap,
+            -- Read whole (facts), or a trader the minimap's mark names: fit to be remembered.
+            complete=kept.complete or type(mark)=="string",
             -- One of the player's own party (the client's PartyMember, as partyHolds reads it),
             -- not any ally: the player knows the party by name, an allied stranger they do not.
             party=kind=="allies" and component(entity,"PartyMember")~=nil or nil,
@@ -4539,16 +4541,20 @@ function M.new()
         local function kept(kind) return REMEMBER[kind] and (everything or kind=="doors" or kind=="exits") end
         if memory then
             -- What is in sight now is what will be remembered: name, kind, place, story mark.
-            -- The party is not: the game shows every member's portrait and minimap mark.
+            -- The party is not: the game shows every member's portrait and minimap mark. Nor is
+            -- one the game is still streaming in or out: with its name and most components gone it
+            -- was written over the good row as "Objects", its kind's word (118 of 1591 rows on
+            -- WLD_Main_A, 2026-12-19). Searched and empty is kept too, or an emptied chest comes
+            -- back into the lists once the client has unloaded it.
             for _,item in ipairs(out) do
-                if kept(item.kind) and item.entity and not item.party then
+                if kept(item.kind) and item.entity and item.complete and not item.party then
                     local old=memory.rows[item.id]
                     if not old or old.name~=item.name or old.kind~=item.kind or type(old.position)~="table"
                         or distance(old.position,item.position)>0.5
                         or old.story~=item.story or old.storyInside~=item.storyInside
-                        or old.clutter~=item.clutter then
+                        or old.clutter~=item.clutter or old.contents~=item.contents then
                         remember({"objects",memoryLevel,"rows",item.id},{name=item.name,kind=item.kind,position=copy(item.position),
-                            story=item.story,storyInside=item.storyInside,clutter=item.clutter})
+                            story=item.story,storyInside=item.storyInside,clutter=item.clutter,contents=item.contents})
                     end
                 end
             end
@@ -4574,6 +4580,9 @@ function M.new()
                     -- A trap is one only while the server says so: the row can be from a later
                     -- save, or from another game on this level, in which the party had found it.
                     if entity==nil and row.kind=="traps" and not h.traps[id] then gone=true end
+                    -- A thing half unloaded is as good as no longer held: what is left of it has no
+                    -- name and the wrong kind, so it is said from its row.
+                    if entity and not gone and not PERSON_KINDS[row.kind] and not facts(entity,id).complete then entity=nil end
                     local item=entity and not gone and record(entity,id,"visible")
                     -- A remembered person (the player's rule, 2026-12-19) stays "seen earlier" while
                     -- they are where they were seen, as a sighted player keeps someone they passed
@@ -4595,7 +4604,7 @@ function M.new()
                     if entity and not item and not gone then remember({"objects",memoryLevel,"rows",id},nil)
                     elseif not gone then
                         item=item or {id=id,name=row.name,kind=row.kind,position=copy(row.position),visible=true,
-                            clutter=row.clutter,trap=h.traps[id]}
+                            clutter=row.clutter,contents=row.contents,trap=h.traps[id]}
                         item.remembered=true; item.marker=true; item.near=3
                         item.story=item.story or row.story; item.storyInside=item.storyInside or row.storyInside
                         -- Out of sight a flame or glow is not seen, as a door's state is not.

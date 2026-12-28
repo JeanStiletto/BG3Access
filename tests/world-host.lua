@@ -1827,6 +1827,42 @@ do
     Osi.Exists=function() error("no story") end; check(Server.gone({"cub"}).cub==false,"nor when nobody can say")
     Osi=osi; h.forgetGone()
 end
+-- One the client is unloading (2026-12-27, 473956.819: "Objekte, früher gesehen, Südosten, 48.3
+-- Meter"): the "facts-changed-unseen" lines of that day show the name gone, and CanBeTargeted,
+-- Health, CanMove and the inventory's OwnerComponent removed, the use action left. The memory
+-- keeps what was read whole and says that.
+do
+    local function find(id) for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id==id then return entry end end end
+    local whole={["ecl::Item"]=true,UseAction=true,CanBeTargeted=true,Health=true,InventoryOwner=true,
+        ["eoc::inventory::OwnerComponent"]=true,["eoc::item_template::CanMoveComponent"]=true,HasOpened=true}
+    local crate=entity("crate",{0,0,4},whole)
+    local husk=entity("husk",{0,0,5},{["ecl::Item"]=true,["eoc::item_template::CanMoveComponent"]=true})
+    local nameOf,contentsOf=_G.Nav.nameOf,_G.Nav.contentsOf
+    _G.Nav.nameOf=function(e) if e._loading then return nil end return e==crate and "Wooden crate" or nameOf(e) end
+    _G.Nav.contentsOf=function(e) return e==crate and {} or contentsOf(e) end
+    local function unload(e,left) e._loading=true; e._components=left; h.forgetFacts(e.Uuid.EntityUuid) end
+    h.visible.crate="visible"; h.visible.husk="visible"
+    check(find("crate").name=="Wooden crate" and find("crate").kind=="containers" and find("crate").contents=="empty","in sight and whole, it is itself")
+    unload(crate,{["ecl::Item"]=true,UseAction=true}); find("crate")
+    h.visible.crate=nil; h.visible.husk=nil
+    local row=find("crate")
+    check(row and row.remembered and row.name=="Wooden crate" and row.kind=="containers",
+        "unloaded, still in the last sight list, it does not spoil its row: "..tostring(row and row.name))
+    check(row.contents=="empty","and an emptied one is still known as empty")
+    unload(husk,{["ecl::Item"]=true})
+    row=find("husk")
+    check(row and row.remembered and row.name=="husk" and row.kind=="items","one with nothing left to use is not forgotten for it")
+    -- Whole again, it is read live as before.
+    crate._loading=nil; crate._components={["ecl::Item"]=true,InventoryOwner=true,Health=true,CanBeTargeted=true}; crate.Health={Hp=3,MaxHp=5}
+    h.forgetFacts("crate"); row=find("crate")
+    check(row and row.remembered and row.health=="3 of 5" and row.contents=="unsearched","one the client holds whole is read live")
+    -- One never seen whole has nothing to remember.
+    local ghost=entity("ghost",{0,0,6},{["ecl::Item"]=true,UseAction=true}); ghost._loading=true
+    h.visible.ghost="visible"; check(find("ghost"),"in sight it is listed")
+    h.visible.ghost=nil; check(find("ghost")==nil,"out of sight nothing of it is remembered")
+    _G.Nav.nameOf,_G.Nav.contentsOf=nameOf,contentsOf
+    for _,id in ipairs({"crate","husk","ghost"}) do entities[id]=nil; h.forgetFacts(id); _G.Knowledge.set({"objects","A","rows",id},nil) end
+end
 -- A trader the minimap marks keeps the scan's range like anyone (2026-12-20: one 300 m off among
 -- the neutrals nearby was wrong); within it, one the client holds nameless is named by his mark.
 do
@@ -1839,6 +1875,11 @@ do
     _G.Nav.nameOf=nameOf
     check(listed.stall and not listed.farstall,"a trader beyond the scan's range is not listed, as no one there is")
     check(listed.stall and listed.stall.name=="Grat","a trader the client holds without a name is named by his mark: "..tostring(listed.stall and listed.stall.name))
+    _G.Nav.nameOf=function(e) if e==entities.stall then return nil end return nameOf(e) end
+    h.scan({0,0,0},10,actor,options); h.visible.stall=nil; local met
+    for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="stall" then met=entry end end
+    _G.Nav.nameOf=nameOf
+    check(met and met.remembered and met.name=="Grat","and remembered by it")
     h.visible.stall=nil; h.visible.farstall=nil; h.traders=nil; entities.stall=nil; entities.farstall=nil
 end
 -- The game's own target that the acting character does not see (another of the party does,
