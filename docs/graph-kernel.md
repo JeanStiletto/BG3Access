@@ -473,7 +473,8 @@ while the main buttons appeared. The adapter now requires a primary menu action,
 and the navigator waits for the entry set to stay unchanged for 250 ms before
 initial attachment. It chooses the first enabled main action on a fresh visit
 and preserves remembered focus on returns. This does not delay already active
-menu updates or settings navigation.
+menu updates or settings navigation. The keyboard's game menu does not wait: GameMenu.xaml
+shows all its buttons at once, in one panel, 100 ms after loading.
 
 A save chosen in the list closes the list before the loading screen is up, and the menu
 under it stands still for longer than those 250 ms: "Main menu, Load game" was said in

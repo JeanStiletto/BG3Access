@@ -1484,9 +1484,10 @@ local function inspectUncached(widget)
     for _, entry in ipairs(menuText) do if entry.stop == "information" then add(entry) end end
     if not settings then
         if not hasPrimary then return nil, gameMenu and "game menu opening" or "main menu opening" end
-        -- The game's main buttons appear 100 ms apart. Wait for their entry
-        -- set to settle before taking input or choosing initial focus.
-        snapshot.attachDelay = 250
+        -- The main menu's buttons appear 100 ms apart. Wait for their entry
+        -- set to settle before taking input or choosing initial focus. The keyboard's game menu
+        -- shows all of its buttons at once (GameMenu.xaml, PanelButtons); the pad's was not measured.
+        if not gameMenu or follow then snapshot.attachDelay = 250 end
         snapshot.underSaves = true
         snapshot.stopTitles = { account = text("hc019bff0g8d60g4131gb9dag0c716bfaf7f6") or H.translate("hc019bff0g8d60g4131gb9dag0c716bfaf7f6", "Larian account"),
             information = H.translate("Information", "Information"), menu = (gameMenu and H.translate("GameMenu", "Game menu") or H.translate("h7c03e707g0f8cg4bf2g8772g315774fc4fa4", "Main menu")),

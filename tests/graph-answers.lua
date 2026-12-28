@@ -255,4 +255,26 @@ do
     Ext.Graph.FocusControl, Ext.Graph.SetControlValue = nil, nil
 end
 
+-- The game menu (GameMenu.xaml): its buttons sit in PanelButtons, whose opacity is 0 until 100 ms
+-- after loading; then all of them are there.
+do
+    local resume = button("ResumeButton", "Resume", { CommandParameter = "CloseGameMenu" })
+    local panel = node("StackPanel", { Name = "PanelButtons", Opacity = 0 }, { resume, button("OptionsButton", "Options") })
+    canvas.children = { node("ls.UIWidget", { Name = "GameMenu" }, { panel }) }
+    function Ext.Graph.FocusControl() return true end
+    local nav, before = Navigator.new(Host, Kernel), #spoken
+    nav.start(); tick(nav)
+    check(not nav.active and #spoken == before, "the menu that is still opening is not read")
+    panel.props.Opacity = 1
+    tick(nav)
+    check(nav.active and said(before):find("Game menu. Resume", 1, true), "its buttons are read as soon as they are shown: " .. said(before))
+    canvas.children = { mainMenu }
+    nav, before = Navigator.new(Host, Kernel), #spoken
+    nav.start(); tick(nav); tick(nav)
+    check(not nav.active and #spoken == before, "the main menu, whose buttons come one by one, still waits")
+    tick(nav); tick(nav)
+    check(nav.active and #spoken > before, "and is read once they stand still")
+    Ext.Graph.FocusControl = nil
+end
+
 print(string.format("%d answer checks passed", checks))
