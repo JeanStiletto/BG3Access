@@ -2093,20 +2093,30 @@ function M.new(host,keys,audio,combat,field,minigames)
     end
     local captureChords=settings.captureChords()
     -- A key pressed while a binding waits for its new one: "cancelled" (Escape), "conflict"
-    -- (refused, still waiting), "bound", or nil for a modifier alone (still waiting).
+    -- (refused, still waiting), "bound", or nil for a modifier alone (still waiting). With a
+    -- conflict comes the sentence that names the action the key belongs to.
     function settings.capture(id,chord)
         local key=chord%512
         if key==keys.scan.ESCAPE then return "cancelled" end
         if key>=224 then return nil end
         local override={}; for k,v in pairs(n.config.bindings) do override[k]=v end
         override[id]={chord}
-        local bindings,map=keys.build(override)
-        if not bindings then return "conflict" end
+        local bindings,map,clash=keys.build(override)
+        if not bindings then
+            local other=clash[1]==id and clash[2] or clash[1]
+            for _,binding in ipairs(n.bindings) do
+                if binding.id==other then
+                    return "conflict",F("KeyBindingTaken","This key is already taken by \"%s\". Press another key. Escape cancels.",
+                        settings.label({binding=binding,label=binding.label}))
+                end
+            end
+            return "conflict",T("ConflictingOrInvalidKeyBinding", "Conflicting or invalid key binding")
+        end
         n.config.bindings=override; n.bindings,n.keymap=bindings,map
         save(); return "bound"
     end
     -- The graph's capture, where the world holds no keys of its own (the Options): the next
-    -- chord goes to done(result) with capture's answer, through the world's own input
+    -- chord goes to done(result, text) with capture's answer, through the world's own input
     -- (settingsTick). A conflict leaves it waiting, as the menu's own capture does.
     function settings.listen(id,done)
         n.listening={id=id,done=done,context="settings/capture/"..id}
@@ -2137,9 +2147,9 @@ function M.new(host,keys,audio,combat,field,minigames)
         local key=chord%512; local list=menuRows(); local row=list[n.menu.index]
         if n.menu.capture then
             if repeated then return end
-            local result=settings.capture(n.menu.capture,chord)
+            local result,text=settings.capture(n.menu.capture,chord)
             if not result then return end
-            if result=="conflict" then speak(T("ConflictingOrInvalidKeyBinding", "Conflicting or invalid key binding")); return end
+            if result=="conflict" then speak(text); return end
             n.menu.capture=nil; release(); menuSpeak(); return
         end
         local enter=(key==keys.scan.RETURN or key==keys.scan.KP_ENTER) and not repeated
@@ -2989,9 +2999,9 @@ function M.new(host,keys,audio,combat,field,minigames)
             local context,chord,repeated=host.poll()
             if not context then break end
             if context==l.context and not repeated then
-                local result=settings.capture(l.id,chord)
+                local result,text=settings.capture(l.id,chord)
                 if result and result~="conflict" then n.listening=nil; host.release() end
-                if result then l.done(result) end
+                if result then l.done(result,text) end
                 if not n.listening then break end
             end
         end

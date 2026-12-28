@@ -465,6 +465,7 @@
   <content contentuid="BG3AccessPressAgainToWalk" version="1">ещё раз — идти</content>
   <content contentuid="BG3AccessPressEnterThenTheNewKeyOrChordEscapeCancels" version="1">Нажмите Enter, затем новую клавишу или сочетание. Escape отменяет.</content>
   <content contentuid="BG3AccessPressTheNewKeyOrChordEscapeCancels" version="1">Нажмите новую клавишу или сочетание. Escape отменяет.</content>
+  <content contentuid="BG3AccessKeyBindingTaken" version="1">Эта клавиша уже занята: «[1]». Нажмите другую клавишу. Escape отменяет.</content>
   <content contentuid="BG3AccessPreviousScannerCategory" version="1">Предыдущая категория сканера</content>
   <content contentuid="BG3AccessPreviousScannerItem" version="1">Предыдущий объект сканера</content>
   <content contentuid="BG3AccessPreviousScannerSubcategory" version="1">Предыдущая подкатегория сканера</content>

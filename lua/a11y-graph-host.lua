@@ -1031,10 +1031,8 @@ local function modTab(widgetId, snapshot, bindings)
             if row.sample then model.play(row.sample); return true end
             if row.binding then
                 H.speak(H.translate("PressTheNewKeyOrChordEscapeCancels", "Press the new key or chord. Escape cancels."), true)
-                model.listen(row.binding.id, function(result)
-                    if result == "conflict" then
-                        H.speak(H.translate("ConflictingOrInvalidKeyBinding", "Conflicting or invalid key binding"), true)
-                    end
+                model.listen(row.binding.id, function(result, text)
+                    if result == "conflict" then H.speak(text, true) end
                 end)
                 return true
             end

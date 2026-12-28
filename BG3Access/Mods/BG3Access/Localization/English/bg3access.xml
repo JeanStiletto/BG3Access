@@ -465,6 +465,7 @@
   <content contentuid="BG3AccessPressAgainToWalk" version="1">press again to walk</content>
   <content contentuid="BG3AccessPressEnterThenTheNewKeyOrChordEscapeCancels" version="1">Press Enter, then the new key or chord. Escape cancels.</content>
   <content contentuid="BG3AccessPressTheNewKeyOrChordEscapeCancels" version="1">Press the new key or chord. Escape cancels.</content>
+  <content contentuid="BG3AccessKeyBindingTaken" version="1">This key is already taken by "[1]". Press another key. Escape cancels.</content>
   <content contentuid="BG3AccessPreviousScannerCategory" version="1">Previous scanner category</content>
   <content contentuid="BG3AccessPreviousScannerItem" version="1">Previous scanner item</content>
   <content contentuid="BG3AccessPreviousScannerSubcategory" version="1">Previous scanner subcategory</content>

@@ -1107,6 +1107,8 @@ do
     keyQueue[#keyQueue + 1] = { "settings/capture/forward", Keys.chord("D"), false }
     clock = clock + 0.02; world.tick()
     check(saved.bindings.forward == nil and Host.snapshot() == nil, "a key already in use is refused and the capture waits")
+    check(spoken[#spoken] == "This key is already taken by \"Move cursor right\". Press another key. Escape cancels.",
+        "and the refusal names the action that has it: " .. tostring(spoken[#spoken]))
     keyQueue[#keyQueue + 1] = { "settings/capture/forward", Keys.chord("F9"), false }
     clock = clock + 0.02; world.tick()
     s = Host.snapshot()
