@@ -2671,6 +2671,14 @@ do
     check(state.flags["0.25,1.25,0.0"].value.WalkBlock and state.radar.config.climbHeight==radarHost.actor.climbHeight,
         "tile flags and the character's climb height reach the radar")
     check(state.flags["-1.75,0.25,0.0"] and state.flags["-1.75,0.25,0.0"].value.Danger,"a hazardous surface is a radar hazard")
+    -- The game's fog over the same fire: said to be there no more than hazardAt says it. The wall
+    -- under the fog stays, as the wall tones tell walls there on purpose.
+    local fogAt=radarHost.fogAt
+    radarHost.fogAt=function() return false end; radarHost.radarState=nil; radarHost.radar({0.25,0,0.25},0)
+    local fogged=radarHost.radarState.flags
+    check(fogged["-1.75,0.25,0.0"] and not fogged["-1.75,0.25,0.0"].value.Danger,"the radar tells no fire under the fog")
+    check(fogged["0.25,1.25,0.0"].value.WalkBlock,"but still the wall there")
+    radarHost.fogAt,radarHost.radarState=fogAt,state
     check(path.SearchHorizon==500 and type(path.SourceOriginal)=="table" and #path.SourceOriginal==3,"walk routes start at the walk's point with a search horizon")
     check(radarHost.status().radar and radarHost.status().radar.routes>0,"status reports the radar's last poll")
     check(tostring(radarHost.status().radar.readings):find("north",1,true)~=nil,"the status describes the readings when it is read")

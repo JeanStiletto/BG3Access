@@ -2495,9 +2495,13 @@ function M.new()
                     value={}
                     for _,flag in ipairs(soft(function() return info.Flags end) or {}) do value[tostring(flag)]=true end
                     -- DangerGround: the surface on the ground itself, which a jump clears; a cloud
-                    -- hangs in the jump's arc.
-                    if hazardous[tostring(soft(function() return info.GroundSurface end))] then value.Danger,value.DangerGround=true,true end
-                    if hazardous[tostring(soft(function() return info.CloudSurface end))] then value.Danger=true end
+                    -- hangs in the jump's arc. Neither is told where the fog still hides the ground
+                    -- (h.hazardAt's rule).
+                    local ground=hazardous[tostring(soft(function() return info.GroundSurface end))]
+                    local cloud=hazardous[tostring(soft(function() return info.CloudSurface end))]
+                    if (ground or cloud) and h.fogAt({x,0,z})~=false then
+                        value.Danger=true; value.DangerGround=ground and true or nil
+                    end
                 end
                 c={at=now,value=value}; s.flags[key]=c
             end
