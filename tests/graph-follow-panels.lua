@@ -658,5 +658,28 @@ snapshot = assert(Host.snapshot())
 check(snapshot.follow and snapshot.key == "HDRCalibration" and snapshot.focusKey == "slider/BrightnessSlider"
     and entry(snapshot, "slider/BrightnessSlider").label == "Adjust until the logo is barely visible."
     and entry(snapshot, "slider/BrightnessSlider").value == "3", "the pad HDR page follows its focused slider")
+
+-- Report_c (Report_c.xaml, ContextName ReportContext): the reasons are radio buttons, the summary a
+-- text box, the prompts under them. It was read by nobody until it was listed in CONTROLLER.
+local cheating = node("RadioButton", { Name = "ReasonEntry", IsChecked = false }, { text("Cheating") })
+local summary = node("ls.LSTextBox", { Name = "Summary", Text = "" })
+local reportPad = node("ls.UIWidget", { Name = "Report_c", ContextName = "ReportContext" }, { node("Grid", { Name = "ReportRoot" }, {
+    text("Report Alex", "ReportTitle"),
+    node("StackPanel", { Name = "ReportReasons" }, { node("ItemsControl", { Name = "ReasonsList" }, { cheating }) }), summary,
+    node("StackPanel", { Name = "ButtonsHolder" }, { prompt("SelectReasonButton", "Select", "UIAccept"),
+        prompt("SubmitButton", "Submit", "UIMessageBoxY"), prompt("CloseButton", "Close", "UICancel") }) }) })
+reportPad.props.FocusedElement = cheating
+canvas.children = { hotbar, reportPad }
+snapshot = assert(Host.snapshot())
+check(snapshot.follow and snapshot.key == "Report" and snapshot.focusKey == "button/ReasonEntry",
+    "the pad's report page is followed, on the reason in focus: " .. tostring(snapshot.focusKey))
+check(entry(snapshot, "field/Summary").label == "What happened" and entry(snapshot, "button/SubmitButton").value == "Y",
+    "its summary is named and its prompts say their buttons")
+fresh(); Nav.start(); tick()
+check(has(last(), "Report Alex") and has(last(), "Cheating"), "opening says the page and the reason: " .. last())
+reportPad.props.FocusedElement = summary; tick()
+check(has(last(), "What happened"), "moving to the summary says it: " .. last())
+check(quiet(), "the pad's report page takes no key and presses nothing")
+Nav.stop()
 canvas.children = {}
 print("graph-follow-panels: " .. checks .. " checks passed")
