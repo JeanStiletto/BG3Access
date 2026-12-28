@@ -711,6 +711,17 @@ Final keys must be checked against world navigation (L is taken) and the game de
   A poll that finds the same count, first and last entry reads nothing more: any new line
   changes one of them. Every five seconds the whole log is read anyway, and a line found there
   under an unchanged count, first and last is logged as a warning (2026-12-07).
+- A miss and an effect coming or going stand over the head and in the log; in a fight only the log's
+  line is said (user, 2026-12-28). The game puts both up in the same moment: over 212 logs the two
+  were spoken up to a quarter of a second apart, in either order, which is no more than the two
+  readers' polls differ. So the notices reader (`a11y-notices.lua`) gives each word over a head
+  to `overheadLogged`: a line of the right kind with the same name and effect, read since the last
+  look at the heads, tells it; one the log's next two reads do not tell is said from the head. Some
+  effects have no line at all ("Singing", "Lured" at the harpies). "Critical Miss!" and "Critical
+  Hit!" are always said, since the log leaves out "critical".
+- A saving throw stands in both places too. It is said by the log alone, by the same rule (`SavingThrow` over the
+  head, `HitResisted` in the log); a death save by the head alone (`DeathSavingThrow`), whose words are clearer,
+  and the log's sentence only when no head told it (user, 2026-12-28). Not yet heard.
 - The steered character's name when it changes (F1-F4, [ and ], a portrait click), in and out
   of a fight (2026-12-05). Not when the game loads, and in a fight not when a turn
   announcement made within 0.4 s, before or after the change, already names them.

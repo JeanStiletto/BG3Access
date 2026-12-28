@@ -34,7 +34,9 @@ local POLL = 0.2
 
 function M.new(host)
     local c = { armed = nil, aim = nil, pending = nil, logSeen = nil, logAt = 0, logCursor = nil,
-        lastPoll = -math.huge, state = nil, turnKey = nil, plan = nil }
+        lastPoll = -math.huge, state = nil, turnKey = nil, plan = nil,
+        -- How often the log was read, and what it said in a fight, for overheadLogged.
+        logRead = 0, logSaid = {} }
     local function T(key, fallback) return host.translate(key, fallback) end
     local function F(key, fallback, ...) return host.format(key, fallback, ...) end
     local function say(text, interrupt) if text and text ~= "" then host.speak(text, interrupt ~= false) end end
@@ -1996,9 +1998,58 @@ function M.new(host)
         end
     end
 
+    -- In a fight a miss and an effect coming or going stand over the head and in the log, up in
+    -- the same moment: said by the log alone, in a full sentence (user, 2026-12-28). Some effects
+    -- have no line ("Singing" on a harpy) and are said from the head. Whether the log tells one:
+    -- true, false, or nil while the log has not been read LOG_WAIT times since the word was seen.
+    -- item: the word, its owner, whether it ended, and logRead at the last look at the heads that
+    -- did not show it yet (from) and at the one that did (seen). The polls of the two readers
+    -- differ, so the log's line may have been said just before the word is seen.
+    -- The log's line can come after the word as well, up to two reads later (0.2 s, Zurk's "Spurten" of
+    -- 2026-12-28, said by both).
+    local LOG_WAIT = 2
+    local LOG_KEPT = 20 -- reads, some seconds: far more than lie between two looks at the heads
+    function c.overheadLogged(item)
+        for _, said in ipairs(c.logSaid) do
+            if said.read > item.from and not said.taken and (not item.owner or said.line:find(item.owner, 1, true)) then
+                local tells
+                if item.save then tells = said.kind:find("HitResisted", 1, true)
+                elseif item.word == T("h0ef50966g4a1dg42a8g9d79g77f4f84d6006", "Miss!") then
+                    tells = said.kind:find("HitFailed", 1, true)
+                else
+                    tells = said.kind:find(item.ended and "StatusRemoved" or "StatusAdded", 1, true)
+                        and said.line:find(item.word, 1, true)
+                end
+                -- One line stands for one word: of two goblins of one name the second is not lost.
+                if tells then said.taken = true; return true end
+            end
+        end
+        if c.fighting and c.logRead < item.seen + LOG_WAIT then return nil end
+        return false
+    end
+
+    -- A death saving throw is the other way round (user, 2026-12-28): the head's words are the clearer
+    -- ones ("lenar. Todesrettungswurf fehlgeschlagen"), the log's sentence is said only when no head
+    -- told it by LOG_WAIT further reads.
+    local deathSave, deathHead = nil, nil
+    function c.deathSaid(owner) deathHead = { owner = owner, read = c.logRead } end
+    local function isDeathSave(line, kind)
+        return kind:find("RollFinished", 1, true) ~= nil
+            and line:find(T("hbcc8fbb3g4820g4ec6gbda6g2376dbf22fea", "Death Saving Throw"), 1, true) ~= nil
+    end
+    local function settleDeathSave()
+        local d = deathSave
+        if not d then return end
+        if deathHead and deathHead.read >= d.read - LOG_WAIT and (not deathHead.owner or d.line:find(deathHead.owner, 1, true)) then
+            deathSave, deathHead = nil, nil
+        elseif c.logRead > d.read + LOG_WAIT then deathSave = nil; say(d.line, false) end
+    end
     -- Outside a fight the log is only followed, so a fight starts with nothing old to read.
     local function readLog(speaking, now)
         local count, fresh, kinds = host.logSince(c.logSeen)
+        c.logRead = c.logRead + 1
+        settleDeathSave()
+        while c.logSaid[1] and c.logSaid[1].read < c.logRead - LOG_KEPT do table.remove(c.logSaid, 1) end
         if not count then return end
         if c.logSeen == nil then c.logSeen = count; return end -- baseline
         -- A lower count is the game trimming a full log, the new baseline; its new lines are
@@ -2010,7 +2061,11 @@ function M.new(host)
         if #fresh == 0 then return end
         fresh, kinds = collapseXp(fresh, kinds)
         if speaking then
-            for _, line in ipairs(fresh) do say(line, false) end
+            for i, line in ipairs(fresh) do
+                if isDeathSave(line, kindOf(kinds, i)) then deathSave = { line = line, read = c.logRead }
+                else say(line, false) end
+                c.logSaid[#c.logSaid + 1] = { line = line, kind = kindOf(kinds, i), read = c.logRead }
+            end
         else quietLog(now, fresh, kinds) end
     end
 

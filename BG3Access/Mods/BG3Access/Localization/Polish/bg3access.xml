@@ -931,6 +931,9 @@
   <content contentuid="BG3AccessCombatVariants" version="1">Warianty</content>
   <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">Anulowano koniec tury</content>
   <content contentuid="BG3AccessCombatXpEach" version="1">Doświadczenie: po [1] dla [2] członków drużyny</content>
+  <content contentuid="BG3AccessOverheadNamed" version="1">[1]: [2]</content>
+  <content contentuid="BG3AccessOverheadEnded" version="1">[1]: [2], efekt zakończony</content>
+  <content contentuid="BG3AccessOverheadEndedUnnamed" version="1">[1], efekt zakończony</content>
   <content contentuid="BG3AccessCombatLevelUpReady" version="1">[1] może awansować</content>
   <content contentuid="BG3AccessHealthFromTo" version="1">z [1] do [2]</content>
   <content contentuid="BG3AccessCombatEndTurnRequested" version="1">Zażądano końca tury</content>

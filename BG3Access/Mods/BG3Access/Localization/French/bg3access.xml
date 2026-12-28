@@ -933,6 +933,9 @@
   <content contentuid="BG3AccessCombatVariants" version="1">Variantes</content>
   <content contentuid="BG3AccessCombatEndTurnCancelled" version="1">Fin du tour annulée</content>
   <content contentuid="BG3AccessCombatXpEach" version="1">Expérience : [1] chacun pour [2] membres du groupe</content>
+  <content contentuid="BG3AccessOverheadNamed" version="1">[1] : [2]</content>
+  <content contentuid="BG3AccessOverheadEnded" version="1">[1] : [2], effet terminé</content>
+  <content contentuid="BG3AccessOverheadEndedUnnamed" version="1">[1], effet terminé</content>
   <content contentuid="BG3AccessCombatLevelUpReady" version="1">[1] peut monter de niveau</content>
   <content contentuid="BG3AccessHealthFromTo" version="1">de [1] à [2]</content>
   <content contentuid="BG3AccessCombatEndTurnRequested" version="1">Fin du tour demandée</content>
