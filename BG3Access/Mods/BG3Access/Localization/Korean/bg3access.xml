@@ -1360,4 +1360,9 @@
   <content contentuid="BG3AccessKeySignDollar" version="1">달러 기호</content>
   <content contentuid="BG3AccessKeySignRightParen" version="1">닫는 소괄호</content>
   <content contentuid="BG3AccessKeySignAsterisk" version="1">별표</content>
+  <content contentuid="BG3AccessScreenNotSupported" version="1">지원되지 않는 화면입니다. Esc를 누르면 닫힐 수 있습니다.</content>
+  <content contentuid="BG3AccessScreenNotSupportedPad" version="1">지원되지 않는 화면입니다. B를 누르면 닫힐 수 있습니다.</content>
+  <content contentuid="BG3AccessKeyBindingTaken" version="1">이미 "[1]"에 지정된 키입니다. 다른 키를 누르십시오. Esc를 누르면 취소합니다.</content>
+  <content contentuid="BG3AccessKeyTakenFromGame" version="1">게임에서 이 키를 사용하는 기능: [1]. 이제 월드에서는 BG3Access가 이 키를 사용합니다.</content>
+  <content contentuid="BG3AccessDialogueRollTotal" version="1">[1]. 굴림 결과 [2], 합계 [3]</content>
 </contentList>
