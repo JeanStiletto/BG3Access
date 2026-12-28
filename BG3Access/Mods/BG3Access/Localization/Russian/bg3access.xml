@@ -872,6 +872,7 @@
   <content contentuid="BG3AccessCombatWalkThenJump" version="1">пройти [1], затем прыжок</content>
   <content contentuid="BG3AccessCombatWalkThenUse" version="1">пройти [1], затем применить</content>
   <content contentuid="BG3AccessCombatNoTarget" version="1">Цель не выбрана</content>
+  <content contentuid="BG3AccessCombatTargetUnseen" version="1">вне поля зрения</content>
   <content contentuid="BG3AccessCombatConcentration" version="1">концентрация</content>
   <content contentuid="BG3AccessCombatCostAction" version="1">действие</content>
   <content contentuid="BG3AccessCombatCostBonus" version="1">бонусное действие</content>
@@ -949,6 +950,7 @@
   <content contentuid="BG3AccessCombatUnavailable" version="1">недоступно</content>
   <content contentuid="BG3AccessCombatUsed" version="1">потрачено</content>
   <content contentuid="BG3AccessCombatUsingAtCursor" version="1">[1] у курсора</content>
+  <content contentuid="BG3AccessCombatUsingOnGround" version="1">[1] в землю у курсора</content>
   <content contentuid="BG3AccessCombatUsingOn" version="1">[1] на [2]</content>
   <content contentuid="BG3AccessCombatYourTurnShared" version="1">Ваш ход: [1]. [2]: [3]</content>
   <content contentuid="BG3AccessCombatPartyTurn" version="1">Ваш ход: [1]</content>

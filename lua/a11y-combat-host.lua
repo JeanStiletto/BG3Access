@@ -709,6 +709,32 @@ function M.new()
         end
         return groundOnly[spell]
     end
+    -- Whether a spell with an area strikes its target first, by an attack roll on it (Ice Knife's
+    -- SpellRoll "Attack(AttackType.RangedSpellAttack)"; Fireball's is a saving throw).
+    local strikes = {}
+    function h.strikesTarget(spell)
+        if type(spell) ~= "string" or spell == "" then return false end
+        if strikes[spell] == nil then
+            strikes[spell] = soft(function() return tostring(Ext.Stats.Get(spell).SpellRoll.Default):find("Attack(", 1, true) ~= nil end) == true
+        end
+        return strikes[spell]
+    end
+    -- Whether the spell is meant for a creature or an object, so that at bare ground it hits
+    -- nothing by itself: Fire Bolt, Magic Missile, Ice Knife's strike; not a jump, a summon, an
+    -- area or a teleport.
+    local creatureSpells = {}
+    function h.creatureSpell(spell)
+        if type(spell) ~= "string" or spell == "" or h.groundOnly(spell) then return false end
+        local area = h.areaKind(spell)
+        if area then return area == "area" and h.strikesTarget(spell) end
+        if creatureSpells[spell] == nil then
+            local kind = soft(function() return tostring(Ext.Stats.Get(spell).SpellType) end)
+            -- One that asks for room to stand (Misty Step, a summons) is meant for a place.
+            local place = soft(function() return tostring(Ext.Stats.Get(spell).TargetConditions):find("CanStand(", 1, true) ~= nil end) == true
+            creatureSpells[spell] = kind == "Projectile" or kind == "Target" and not place
+        end
+        return creatureSpells[spell]
+    end
     -- The caught set once the game has worked out the area for our aim, not after a guessed wait:
     -- right after the spell preview system's update (its post-update, nothing runs between),
     -- when the cast's own targeting, which that system reads (ClientSpellCastTargeting), names

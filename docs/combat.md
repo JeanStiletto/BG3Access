@@ -211,13 +211,21 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   target's direction and distance, the scanner's) are said from it too. The game itself only ever
   previews from where the character stands or from the spot it would walk to first; the stick
   does not move that spot (logged 2026-12-05).
+- The planned spot only answers; the click never goes from it. So Enter's question names the shot
+  that will be made, from where the character stands or the game's firing spot, and is asked even
+  with the question switched off when the last answer was "From there" (2026-12-26). At bare ground
+  an action meant for a creature says "on the ground at the cursor"; the game allows it there.
 - Each new planned spot is heard as sounds, no words (2026-12-06; heard in the grove fight of
   2026-12-07: the school sound where a goblin was in Ray of Frost's reach and none 1.5 m further
   east, the bow, the safe tock, and no tock on grease). First what
   the character could attack from there: with a spell readied, that spell's school; with a
   weapon attack readied or nothing readied, a drawn sword when a melee attack reaches an enemy,
   else a drawn bow when a ranged one does. Each is the fork's `ValidateFrom` from the spot plus
-  `ProjectilePathFrom` for the flight. Then a short tock when no enemy can attack the spot on
+  `ProjectilePathFrom` for the flight. With an enemy picked for the readied action (the last one
+  aimed at), the sound is for that enemy alone, until the turn passes
+  or the character changes (readying an action keeps it, picked before or not); objects and allies looked at in between leave the pick (2026-12-26:
+  20 spots in a row sounded for an enemy in the open while the one meant stood behind a wall).
+  Then a short tock when no enemy can attack the spot on
   its next turn:
   none can walk within 2.5 m of it on its full movement (the game's path search from that
   enemy), and none has it within its walk plus its longest damaging spell or attack range with
@@ -254,7 +262,8 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   the cursor. Backspace cancels targeting and otherwise opens the target's menu.
 - An object with hit points that the game lets be targeted (the scanner item's `targetable`:
   `Health` and `CanBeTargeted`, a barrel that opens too) is aimed at like a creature while an
-  action is readied, and the game's preview answers for it. Enter with the cursor on a creature
+  action is readied, and the game's preview answers for it (an area spell that strikes its target
+  with an attack roll, Ice Knife, included). Enter with the cursor on a creature
   or such an object uses the action on it, not on the ground under it; an area or a ground-only
   action keeps the cursor's point. Enter goes the way I does (`useTarget`): a target not aimed
   at yet is aimed at first, and once the game's preview on it has come the action is used, or
@@ -516,7 +525,8 @@ movement allows along the game's own route:
     player. The click of 2026-11-28 had two causes for doing nothing, both found since: the
     wrong character below, and injected input dying while the keyboard and mouse belong to no
     player after the pad (2026-12-04, Shift+I).
-  - Three of the game's refusals are ones its own click walks past: "Target is too far!",
+  - Three of the game's refusals are ones its own click walks past (in a fight a creature whose
+    flight is only blocked is not clicked any more: it walked 0 of 32 times, 2026-12-26): "Target is too far!",
     "Target is out of sight!" and "Path is interrupted!". A sighted player clicks through them
     and the character first walks to where the action can be used. I held them back as dead
     clicks until 2026-12-09, when both Jumps clicked at the cursor under "Target is too far! |

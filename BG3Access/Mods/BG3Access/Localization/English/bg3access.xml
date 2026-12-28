@@ -872,6 +872,7 @@
   <content contentuid="BG3AccessCombatWalkThenJump" version="1">walk [1], then jump</content>
   <content contentuid="BG3AccessCombatWalkThenUse" version="1">walk [1], then use</content>
   <content contentuid="BG3AccessCombatNoTarget" version="1">No target</content>
+  <content contentuid="BG3AccessCombatTargetUnseen" version="1">not visible</content>
   <content contentuid="BG3AccessCombatConcentration" version="1">concentration</content>
   <content contentuid="BG3AccessCombatCostAction" version="1">action</content>
   <content contentuid="BG3AccessCombatCostBonus" version="1">bonus action</content>
@@ -949,6 +950,7 @@
   <content contentuid="BG3AccessCombatUnavailable" version="1">unavailable</content>
   <content contentuid="BG3AccessCombatUsed" version="1">used</content>
   <content contentuid="BG3AccessCombatUsingAtCursor" version="1">[1] at the cursor</content>
+  <content contentuid="BG3AccessCombatUsingOnGround" version="1">[1] on the ground at the cursor</content>
   <content contentuid="BG3AccessCombatUsingOn" version="1">[1] on [2]</content>
   <content contentuid="BG3AccessCombatYourTurnShared" version="1">Your turn: [1]. [2]: [3]</content>
   <content contentuid="BG3AccessCombatPartyTurn" version="1">Your turn: [1]</content>

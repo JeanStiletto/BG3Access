@@ -459,7 +459,12 @@ check(#f.spoken == before, "the pad's A on a target the game takes adds nothing"
 check(f.last() == "Main Hand Attack on Imp", "use is confirmed: " .. f.last())
 check(f.aimed[#f.aimed] == "IMP" and f.combat.status().aim == "Imp", "the aim stays for another attack")
 local imp2 = { id = "imp2", entity = "IMP2", name = "Imp 2", kind = "enemies" }
-check(f.combat.action("interactReview", { item = imp2 }) and f.last() == "No target", "I on a creature not aimed at asks for one")
+do
+    local used, said = #f.used, f.last()
+    check(f.combat.action("interactReview", { item = imp2 }) and f.aimed[#f.aimed] == imp2.entity and #f.used == used and f.last() == said,
+        "I on a selected creature not aimed at aims at it, and waits for the game's preview")
+    f.combat.review(imp)
+end
 check(f.combat.action("interactCursor", { cursor = { 1, 2, 3 } }) and f.used[2][3] == 3,
     "Enter uses the readied action at the cursor")
 f.combat.review({ id = "door", entity = "DOOR", name = "Door", kind = "doors" })
@@ -1064,6 +1069,56 @@ do
     check(#p.queued == said, "a move preview that never comes says nothing")
 end
 
+-- Enter on a creature under the cursor with an area spell: one that strikes its target (Ice
+-- Knife) is used on the creature, one that only bursts (Fireball) at the cursor's point.
+do
+    local b = fixture({ areaKind = function() return "area" end, strikesTarget = function(s) return s == "Projectile_IceKnife" end,
+        watchArea = function() return true end, aimArea = function() return true end })
+    b.state.inCombat, b.state.acting, b.state.myTurn = true, { "Tav" }, true
+    b.armed = { key = "Projectile_IceKnife/1", name = "Ice Knife", spell = "Projectile_IceKnife" }; b.tick()
+    local gob = { id = "gob", entity = "GOB", name = "Goblin", kind = "enemies" }
+    b.combat.action("interactCursor", { cursor = { 1, 0, 1 }, under = gob }); b.tick(0.1); b.tick(0.1)
+    check(#b.used == 1 and b.used[1] == "GOB", "Ice Knife strikes the creature under the cursor")
+    b.combat.action("interactCursor", { cursor = { 4, 0, 1 } }); b.tick(0.1); b.tick(0.1)
+    check(#b.used == 2 and b.used[2][1] == 4, "and bare ground at the cursor")
+    b.armed = { key = "Projectile_Fireball/3", name = "Fireball", spell = "Projectile_Fireball" }; b.tick(0.3)
+    b.combat.action("interactCursor", { cursor = { 1, 0, 1 }, under = gob }); b.tick(0.1); b.tick(0.1)
+    check(#b.used == 3 and type(b.used[3]) == "table" and b.used[3][1] == 1, "Fireball bursts at the point itself")
+end
+
+-- A creature only seen earlier is no target, and the press says why.
+do
+    local b = fixture()
+    b.state.inCombat, b.state.acting, b.state.myTurn = true, { "Tav" }, true
+    b.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }; b.tick()
+    b.combat.action("interactReview", { item = { id = "fezk", name = "Fezk", kind = "enemies", remembered = true } })
+    check(b.last() == "not visible" and #b.used == 0, "a remembered enemy: " .. b.last())
+    b.combat.action("interactReview", {}); check(b.last() == "No target", "nothing picked at all: " .. b.last())
+end
+
+-- An answer heard for a planned spot: Enter says what the click will really do, and asks first
+-- even with the question switched off.
+-- An action meant for a creature, used at bare ground, says so; one meant for a place does not.
+-- An enemy selected, then an action readied, then Enter: it is still the selection.
+do
+    local b = fixture()
+    b.state.inCombat, b.state.acting, b.state.myTurn = true, { "Tav" }, true; b.tick()
+    local nrog = { id = "nrog", entity = "NROG", name = "Nrog", kind = "enemies" }
+    b.combat.review(nrog)
+    b.armed = { key = "Target_MainHandAttack/0", name = "Main Hand Attack", spell = "Target_MainHandAttack" }; b.tick()
+    local said = #b.spoken
+    b.tick(0.5); check(#b.spoken == said, "readying says nothing more about it")
+    b.combat.action("interactReview", { item = nrog }); b.tick(0.1); b.tick(0.1)
+    check(#b.used == 1 and b.used[1] == "NROG" and b.last() == "Main Hand Attack on Nrog", "Enter uses the action on it: " .. b.last())
+    b.preview = { canExecute = false, info = { "Not enough movement" } }
+    b.combat.action("interactReview", { item = { id = "gob", entity = "GOB", name = "Goblin", kind = "enemies" } }); b.tick(0.1); b.tick(0.1)
+    check(#b.used == 1 and b.last() == "Not enough movement", "a refusal is still said, and nothing clicked: " .. b.last())
+    b.combat.action("interactReview", { item = { id = "door", entity = "DOOR", name = "Exit", kind = "exits" } })
+    check(b.last() == "No target", "an exit is no target: " .. b.last())
+end
+
+-- A shot that is only blocked: Enter says what is in the way, asks nothing and clicks nothing. One
+-- too far as well is still the game's to walk to, and out of a fight the click goes as ever.
 -- A new planned spot is heard as sounds: what can be attacked from there first, then the
 -- safe tock.
 do
@@ -1105,6 +1160,7 @@ do
     check(#sounds == 1 and sounds[1] == "melee" and logged.hazard == "Fire", "a spot in fire is never safe: " .. table.concat(sounds, ","))
 end
 
+-- With an enemy picked for the readied action, the spot's sound is for that enemy alone.
 -- Who an area catches, from the game's own outline set: where the cursor rests with an area
 -- spell readied (WrathAccess's readout on the stop), and after an aimed creature's preview
 -- (Ice Knife's blast). Said when the game has answered for the aim (watchArea), not after a
@@ -1217,6 +1273,24 @@ do
     check(#a.used == usedBeforeChosen + 1 and a.pointAsked.zone == true and a.pointAsked.point[3] == 4,
         "a chosen zone is clicked once the game previews it at the creature's place")
     a.taskMatch = nil
+end
+
+-- A target of several that is too far is refused at once: the click walks nowhere (Bless on Wyll,
+-- 2026-12-27). The neighbour, an action with one target, still walks there.
+do
+    local tg = { max = 3, chosen = 0, names = {} }
+    local b = fixture({ targeting = function() return tg end }); b.combat.asks = function() return true end
+    b.state.inCombat, b.state.acting, b.state.myTurn = true, { "Tav" }, true
+    local wyll = { id = "wyll", entity = "WYLL", name = "Wyll", kind = "allies" }
+    b.preview = { canExecute = false, info = { "Target is too far!" } }
+    b.armed = { key = "Target_Bless/1", name = "Bless", spell = "Target_Bless" }; b.tick(); b.combat.review(wyll); b.tick(0.1); b.tick(0.1)
+    for _ = 1, 2 do
+        b.combat.action("interactReview", { item = wyll })
+        check(#b.used == 0 and b.last() == "Target is too far!", "refused, not asked: " .. b.last())
+    end
+    tg = { max = 1, chosen = 0, names = {} }
+    b.combat.action("interactReview", { item = wyll })
+    check(b.last():find("press again to confirm", 1, true), "one target is asked about, as ever: " .. b.last())
 end
 
 -- The threat key: who can attack the planned spot next turn, else the character's own, by name.

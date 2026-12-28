@@ -1357,4 +1357,6 @@
   <content contentuid="BG3AccessKeySignDollar" version="1">달러 기호</content>
   <content contentuid="BG3AccessKeySignRightParen" version="1">닫는 소괄호</content>
   <content contentuid="BG3AccessKeySignAsterisk" version="1">별표</content>
+  <content contentuid="BG3AccessCombatTargetUnseen" version="1">보이지 않음</content>
+  <content contentuid="BG3AccessCombatUsingOnGround" version="1">[1], 커서 위치의 지면에</content>
 </contentList>
