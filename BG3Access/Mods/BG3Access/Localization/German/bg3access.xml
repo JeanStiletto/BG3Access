@@ -466,6 +466,7 @@
   <content contentuid="BG3AccessPressEnterThenTheNewKeyOrChordEscapeCancels" version="1">Drückt Eingabe, dann die neue Taste oder Tastenkombination. Escape bricht ab.</content>
   <content contentuid="BG3AccessPressTheNewKeyOrChordEscapeCancels" version="1">Drückt die neue Taste oder Tastenkombination. Escape bricht ab.</content>
   <content contentuid="BG3AccessKeyBindingTaken" version="1">Diese Taste ist schon mit „[1]“ belegt. Drückt eine andere Taste. Escape bricht ab.</content>
+  <content contentuid="BG3AccessKeyTakenFromGame" version="1">Das Spiel nutzt diese Taste für: [1]. In der Welt gehört sie jetzt BG3Access.</content>
   <content contentuid="BG3AccessPreviousScannerCategory" version="1">Vorherige Scanner-Kategorie</content>
   <content contentuid="BG3AccessPreviousScannerItem" version="1">Vorheriger Scanner-Eintrag</content>
   <content contentuid="BG3AccessPreviousScannerSubcategory" version="1">Vorherige Scanner-Unterkategorie</content>

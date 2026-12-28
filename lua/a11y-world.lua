@@ -2094,7 +2094,8 @@ function M.new(host,keys,audio,combat,field,minigames)
     local captureChords=settings.captureChords()
     -- A key pressed while a binding waits for its new one: "cancelled" (Escape), "conflict"
     -- (refused, still waiting), "bound", or nil for a modifier alone (still waiting). With a
-    -- conflict comes the sentence that names the action the key belongs to.
+    -- conflict comes the sentence that names the action the key belongs to, with "bound" the one
+    -- that names what the game did with it, if it did anything: the mod takes the key in the world.
     function settings.capture(id,chord)
         local key=chord%512
         if key==keys.scan.ESCAPE then return "cancelled" end
@@ -2113,7 +2114,11 @@ function M.new(host,keys,audio,combat,field,minigames)
             return "conflict",T("ConflictingOrInvalidKeyBinding", "Conflicting or invalid key binding")
         end
         n.config.bindings=override; n.bindings,n.keymap=bindings,map
-        save(); return "bound"
+        save()
+        local lost=host.gameActions and host.gameActions(keys.gameChord(chord)) or {}
+        diagnose("key-bound",{action=id,key=keys.label(chord),game=table.concat(lost,", ")})
+        return "bound",#lost>0 and F("KeyTakenFromGame","The game uses this key for: %s. In the world it now belongs to BG3Access.",
+            table.concat(lost,", ")) or nil
     end
     -- The graph's capture, where the world holds no keys of its own (the Options): the next
     -- chord goes to done(result, text) with capture's answer, through the world's own input
@@ -2150,7 +2155,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             local result,text=settings.capture(n.menu.capture,chord)
             if not result then return end
             if result=="conflict" then speak(text); return end
-            n.menu.capture=nil; release(); menuSpeak(); return
+            n.menu.capture=nil; release(); menuSpeak(); speak(text,false); return
         end
         local enter=(key==keys.scan.RETURN or key==keys.scan.KP_ENTER) and not repeated
         if key==keys.scan.ESCAPE then

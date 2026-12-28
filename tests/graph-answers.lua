@@ -277,4 +277,44 @@ do
     Ext.Graph.FocusControl = nil
 end
 
+-- The game's actions on a key, for a key given to the mod. The events with their ids, categories and
+-- names are those the game registers (read in bg3_dx11.exe, 2026-12-28; a category's own name there is
+-- not known, "Controls" stands for it), the bindings the defaults of inputconfig_p1.json, written as
+-- the extender's GetBindings writes them.
+do
+    LOCA.hb5a2f0c1g0001g4000g8000g000000000001 = "Camera Left"
+    LOCA.hb5a2f0c1g0002g4000g8000g000000000002 = "Toggle Weapon Set"
+    LOCA.hb5a2f0c1g0003g4000g8000g000000000003 = "End Turn"
+    LOCA.hb5a2f0c1g0004g4000g8000g000000000004 = "Cancel End Turn"
+    LOCA.hb5a2f0c1g0005g4000g8000g000000000005 = "Take All Items from Container"
+    local bindings, events = {}, {}
+    local function event(id, name, category, handle, ...)
+        bindings[name] = { ... }
+        events[id] = game.struct("input::InputEventDesc", { EventID = id, EventName = name, CategoryName = category,
+            EventDesc = game.struct("TranslatedString", { Handle = game.struct("RuntimeStringHandle", { Handle = handle, Version = 1 }) }) })
+    end
+    event(0x65, "CameraLeft", "Controls", "hb5a2f0c1g0001g4000g8000g000000000001", "key:a", "key:left", "c:leftstick_xneg")
+    event(0x72, "FreeCameraMoveLeft", "", "", "key:a", "")
+    event(0x89, "PhotoModeCameraLeft", "Controls", "hb5a2f0c1g0001g4000g8000g000000000001", "key:a", "key:left")
+    event(0xbb, "ToggleWeaponSet", "Controls", "hb5a2f0c1g0002g4000g8000g000000000002", "key:f")
+    event(0xe2, "UITakeAll", "Controls", "hb5a2f0c1g0005g4000g8000g000000000005", "key:space", "c:y")
+    event(0xe4, "UICancelEndTurn", "Controls", "hb5a2f0c1g0004g4000g8000g000000000004", "key:space")
+    event(0xe3, "UIEndTurn", "Controls", "hb5a2f0c1g0003g4000g8000g000000000003", "key:space")
+    event(0x10c, "UITabNext", "", "", "key:u")
+    Ext.Input = {
+        GetInputManager = function() return game.hand(game.struct("input::InputManager",
+            { InputDefinitions = game.map("Map<int32, input::InputEventDesc>", events) })) end,
+        GetBindings = function(name) return bindings[name] end,
+    }
+    local worldHost = assert(loadfile(root .. "/lua/a11y-world-host.lua"))().new()
+    local function on(binding) return table.concat(game.update(worldHost.gameActions, binding), "|") end
+    check(on("key:a") == "Camera Left", "an action of the world is named, its photo mode twin and the free camera are not: " .. on("key:a"))
+    check(on("key:space") == "End Turn|Cancel End Turn", "every action of the key is named, a container's is not: " .. on("key:space"))
+    check(on("ctrl+key:f") == "", "the same key with Ctrl is another one")
+    check(on("key:u") == "", "a key only the game's own screens use is lost nowhere")
+    check(#game.update(worldHost.gameActions, nil) == 0, "a key the game has no name for is no error")
+    Ext.Input = nil
+    check(on("key:a") == "", "an extender without the calls names nothing")
+end
+
 print(string.format("%d answer checks passed", checks))

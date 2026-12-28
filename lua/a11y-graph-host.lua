@@ -1020,11 +1020,15 @@ local function modTab(widgetId, snapshot, bindings)
         local role = row.binding and "KeyBinding" or nil
         for field, name in pairs(MOD_ROLE) do if row.key and row[field] ~= nil then role = name end end
         entries[#entries + 1] = { key = key, label = model.label(row), value = value ~= "" and value or nil,
-            role = role, stop = "mod", activate = not row.key or row.boolean == true, adjust = row.key ~= nil }
+            role = role, stop = "mod", activate = not row.key or row.boolean == true, adjust = row.key ~= nil,
+            reason = view.note and view.note.key == key and view.note.text or nil }
         -- A page opens on its first row; the pages, chosen from the tab, stay on the tab.
         if view.page and not snapshot.initialKey then snapshot.initialKey = key end
         bindings[key] = { layer = function(action, direction)
-            if action == "focus" then return true end
+            if action == "focus" then
+                if modView then modView.note = nil end
+                return true
+            end
             if action == "adjust" then return model.change(row, direction < 0 and -1 or 1) end
             if action ~= "activate" then return false end
             if row.page then modView.page = row.page; return true end
@@ -1033,6 +1037,8 @@ local function modTab(widgetId, snapshot, bindings)
                 H.speak(H.translate("PressTheNewKeyOrChordEscapeCancels", "Press the new key or chord. Escape cancels."), true)
                 model.listen(row.binding.id, function(result, text)
                     if result == "conflict" then H.speak(text, true) end
+                    -- What the game loses is said with the row, once, when the page is back.
+                    if result == "bound" and text and modView then modView.note = { key = key, text = text } end
                 end)
                 return true
             end

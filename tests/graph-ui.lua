@@ -1138,6 +1138,21 @@ do
     check(reader.status().focus == "mod/BG3Access/glossary/Enemy", "a page opens on its first row: " .. tostring(reader.status().focus))
     s = Host.snapshot(); Host.perform(s.context, "mod/back", "activate"); s = Host.snapshot()
     Host.perform(s.context, "mod/BG3Access/pages/keys", "activate"); s = Host.snapshot()
+    worldHost.gameActions = function(binding) return binding == "key:f9" and { "Photo Mode" } or {} end
+    settle()
+    local function press(key) queue[#queue + 1] = { context = published.context, key = key }; settle() end
+    press("DOWN"); press("DOWN"); press("RETURN")
+    check(world.settings.listening(), "Enter on a key asks for the new one: " .. tostring(spoken[#spoken]))
+    local before = #spoken
+    keyQueue[#keyQueue + 1] = { "settings/capture/forward", Keys.chord("F9"), false }
+    clock = clock + 0.02; world.tick(); settle()
+    local lost = "The game uses this key for: Photo Mode. In the world it now belongs to BG3Access."
+    check(#spoken == before + 1 and spoken[#spoken]:find("F9", 1, true) and spoken[#spoken]:find(lost, 1, true),
+        "the new key is said with what the game loses by it, in one: " .. tostring(spoken[#spoken]))
+    press("DOWN"); press("UP")
+    check(#spoken == before + 3 and spoken[#spoken]:find("F9", 1, true) and not spoken[#spoken]:find("Photo Mode", 1, true),
+        "said once, not each time the row is met: " .. tostring(spoken[#spoken]))
+    s = Host.snapshot()
     Host.perform(s.context, "mod/BG3Access/keys/forward", "activate")
     check(world.settings.listening(), "a binding waits for its key")
     mode = "menu"; settle()

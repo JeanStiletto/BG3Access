@@ -466,6 +466,7 @@
   <content contentuid="BG3AccessPressEnterThenTheNewKeyOrChordEscapeCancels" version="1">Naciśnij Enter, a potem nowy klawisz lub skrót. Escape anuluje.</content>
   <content contentuid="BG3AccessPressTheNewKeyOrChordEscapeCancels" version="1">Naciśnij nowy klawisz lub skrót. Escape anuluje.</content>
   <content contentuid="BG3AccessKeyBindingTaken" version="1">Ten klawisz jest już zajęty przez „[1]”. Naciśnij inny klawisz. Escape anuluje.</content>
+  <content contentuid="BG3AccessKeyTakenFromGame" version="1">Działanie tego klawisza w grze: [1]. W świecie należy on teraz do BG3Access.</content>
   <content contentuid="BG3AccessPreviousScannerCategory" version="1">Poprzednia kategoria skanera</content>
   <content contentuid="BG3AccessPreviousScannerItem" version="1">Poprzedni obiekt skanera</content>
   <content contentuid="BG3AccessPreviousScannerSubcategory" version="1">Poprzednia podkategoria skanera</content>

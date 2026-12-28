@@ -466,6 +466,7 @@
   <content contentuid="BG3AccessPressEnterThenTheNewKeyOrChordEscapeCancels" version="1">Appuyez sur Entrée, puis sur la nouvelle touche ou combinaison. Échap annule.</content>
   <content contentuid="BG3AccessPressTheNewKeyOrChordEscapeCancels" version="1">Appuyez sur la nouvelle touche ou combinaison. Échap annule.</content>
   <content contentuid="BG3AccessKeyBindingTaken" version="1">Cette touche est déjà prise par « [1] ». Appuyez sur une autre touche. Échap annule.</content>
+  <content contentuid="BG3AccessKeyTakenFromGame" version="1">Le jeu utilise cette touche pour : [1]. Dans le monde, elle appartient maintenant à BG3Access.</content>
   <content contentuid="BG3AccessPreviousScannerCategory" version="1">Catégorie précédente du scanner</content>
   <content contentuid="BG3AccessPreviousScannerItem" version="1">Élément précédent du scanner</content>
   <content contentuid="BG3AccessPreviousScannerSubcategory" version="1">Sous-catégorie précédente du scanner</content>
