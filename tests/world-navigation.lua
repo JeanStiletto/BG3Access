@@ -2328,6 +2328,19 @@ do
     stickTo(2,true); ps.tick(); stickTo(2); ps.tick(0.5)
     check(#planned==before+1 and planned[#planned][3]==2,"with an action readied the stick at rest plants the spot too")
     check(rests[#rests] and rests[#rests][3]==2,"and each rest is handed to combat for an area readied (restAt)")
+    -- The key a fight's hint names: the one bound; on the pad the game's own held A (ForceCastButton in
+    -- ActionResources_c.xaml, UIAccept), but not while A is ours, after a scanner step.
+    local keyCombat={action=function() return false end,review=function() end}
+    local kc=fixture(keyCombat)
+    local function on(keyboard) kc.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true,keyboard=keyboard,yaw=0}); kc.tick() end
+    on(true); check(keyCombat.keyName("castNow")=="Shift+RETURN","the bound key, named as in the key list: "..tostring(keyCombat.keyName("castNow")))
+    on(false); check(keyCombat.keyName("castNow")=="hold A","on the pad the held A: "..tostring(keyCombat.keyName("castNow")))
+    check(keyCombat.keyName("aimDetails")==nil,"no other action is on a held A")
+    kc.nav.action("padHelp")
+    check(kc.spoken[#kc.spoken]:find("Cast with the targets chosen, hold A",1,true),"the pad's key list names it in a fight: "..kc.spoken[#kc.spoken])
+    kc.nav.touched,kc.nav.selected="scanner","goblin"
+    check(keyCombat.keyName("castNow")==nil,"after a scanner step A is the scanner's: no hold is promised")
+    kc.nav.touched,kc.nav.selected="spot",nil
     -- With a planned spot in a fight, places are said from there, as the preview is.
     local spotCombat={action=function() return false end,review=function() end,spot={point={0,0,10}}}
     local sp=fixture(spotCombat)

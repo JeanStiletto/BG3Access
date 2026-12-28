@@ -260,6 +260,11 @@ said first, before the hit chance, so a target that cannot be hit is known at th
 - Enter after a scanner step uses the action on the selected creature (the world passes it on
   as `interactReview`, what I was until 2026-12-19); Enter after a move of the cursor uses it at
   the cursor. Backspace cancels targeting and otherwise opens the target's menu.
+- An action with no target to choose (SpellType Shout: Blade Ward) is readied by the game all the
+  same: it shows "Click to confirm" at the cursor (CursorText.xaml) and casts it from the character
+  wherever the click falls. So readying it says "Confirm Blade Ward" (the pad page's words), the
+  scanner aims it at nobody else, and Enter or I, wherever the cursor is, uses it on the character
+  (2026-12-26: "Blade Ward on Astarion, 100% to hit" was said, and the caster got it).
 - An object with hit points that the game lets be targeted (the scanner item's `targetable`:
   `Health` and `CanBeTargeted`, a barrel that opens too) is aimed at like a creature while an
   action is readied, and the game's preview answers for it (an area spell that strikes its target
@@ -306,7 +311,9 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   on is said so and not clicked. Out of a fight there is no turn to plan: when the game says
   the object is too far, Enter says so with the distance, and Enter again walks the game's route there
   (our hover let go first, since the game takes no walk while its attack preview stands), to
-  the spot the game's own preview would attack from.
+  the spot the game's own preview would attack from. That second press is for the character that
+  heard it, where it stood then; an enemy in reach the game never previews an attack on is said so
+  and not clicked, as an object is.
 - Out of a fight, the outcome of a party member's own action is read from the log as in a fight
   (hit, damage, miss, resisted); another's action out of a fight stays unsaid.
 - "X on Y" and "Attacking Y" are said once the game has taken the click, and a click it does not take says
@@ -318,6 +325,13 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   on 2026-12-15 with `probes/probe-multi.lua`:
   - The readied slot's `MaxTargets` and `MaxTargetingHP` (0 without a pool). Readying says
     "Aiming Magic Missile, targets: 3" or "Aiming Sleep, targets: up to 6, hit points: 24".
+  - The slot keeps the spell's lowest level. The cast holds the spell of the level really cast
+    (`ClientSpellCastState.Spell.Prototype`, Projectile_MagicMissile_2), chosen in the bar or
+    the game's own step up once the lowest has no slots left, and that spell's stats give the
+    level (`PowerLevel`) and the targets (`AmountOfTargets`, unless it is a formula): "Aiming
+    Magic Missile, level 2 spell, targets: 4". The cast comes a moment after the slot, so the
+    sentence waits for it, half a second at most. Before, the count was the slot's three, and
+    the third dart was taken for the cast: "Nothing happened" (2026-12-27).
   - The targets taken so far are the cast's own `ClientSpellCastTargeting.Targets`, one more
     after each click (`SpellTargetingState` stayed 1 throughout). Each one taken is said from
     that list, not from the key press: "Barton, target 1 of 3", with "hit points left: 22" for
@@ -333,6 +347,11 @@ said first, before the hit chance, so a target that cannot be hit is known at th
     `Remaining`) count the hovered target in and keep a stale value off a valid target (Sleep's
     numbers were still there with Magic Missile readied), so they are not used.
   - A target over the pool is the game's own refusal, "Too many Hit Points", said as any other.
+  - When nothing is left to take (the game's "No target." on Enter, with a target taken), the
+    refusal names the way on, as the bar's tick button does: "No target. Finish Selection,
+    Shift+RETURN" (2026-12-26, Sleep with three goblins of six targets). On the pad it names the
+    game's own held button, "hold A" (`ForceCastButton` in ActionResources_c.xaml), except after a
+    scanner step, when A is the mod's and the game would not see the hold.
   - Shift+Enter casts with the targets taken so far: the bar's `ForceCastCommand`, which the
     task's `CanForceCast` allows from the first target on. O adds "targets chosen: 1 of 3" and
     the pool left. With an action of one target it casts nothing and says "Fire Bolt takes
@@ -886,6 +905,10 @@ attack never reached the target while Charge, chosen the same way, did). The rad
 combat host which action the stick is on; slot -1 holding that action within two seconds is
 readied, and stays so while the game keeps it. Lae'zel's ranged attack used by I on 2026-11-20 hit (5 piercing) and killed; two
 earlier attacks (Hamstring Shot, Fire Bolt) logged only their "uses" line, cause unknown.
+An attack chosen in the bar can sit in slot -1 too: once the game's own cast holds that action
+(`h.holds`), the choice lasts exactly as long as that (2026-12-28: forgotten here after a minute,
+still readied in the game, and a walk's click shot at the ground). One the game never held is
+forgotten after a minute.
 
 Fight state, turns and the roster come from the character's components
 (`CombatParticipant.CombatHandle.CombatState.Participants`, `TurnBased.IsActiveCombatTurn`):

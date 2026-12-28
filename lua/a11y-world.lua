@@ -2284,6 +2284,22 @@ function M.new(host,keys,audio,combat,field,minigames)
         local name=keys.padNames[button]
         return name and (name[1] and T(name[1],name[2]) or name[2]) or tostring(button)
     end
+    -- The pad's way to cast with the targets chosen is the game's own: A held (ActionResources_c.xaml
+    -- ForceCastButton, UIAccept).
+    local function padCastNow() return F("PadHold", "hold %s", padName("A")) end
+    -- The key an action is on, for a hint in a fight (a11y-combat). On the pad only the game's held A
+    -- has one, and not after a scanner step: A is ours then (padPublish), and the game sees no hold.
+    if combat then
+        function combat.keyName(id)
+            if not n.actor then return nil end
+            if n.actor.keyboard==false then
+                local ours=n.touched=="scanner" and n.selected~=nil
+                return id=="castNow" and not ours and padCastNow() or nil
+            end
+            local b=bindingNamed(id)
+            return b and b.chords[1] and keys.label(b.chords[1]) or nil
+        end
+    end
     local function padChordName(chord)
         local button,modifier=keys.padParts(chord)
         if not modifier then return padName(button) end
@@ -2394,7 +2410,8 @@ function M.new(host,keys,audio,combat,field,minigames)
             -- A is said in its own line above.
             if id=="interactCursor" then goto continue end
             local first,chords=padChordsFor(id)
-            if first then lines[#lines+1]=padLine(first,chords) end
+            if first then lines[#lines+1]=padLine(first,chords)
+            elseif id=="castNow" then lines[#lines+1]=F("PadPrompt", "%s, %s", actionName(id), padCastNow()) end
             ::continue::
         end
         lines[#lines+1]=F("KeysPadHolds", "Hold %s for navigation, hold %s for information. %s and both triggers name them all",

@@ -25,9 +25,9 @@ local PREVIEW_GIVE_UP = 1.0
 -- turn's movement before the yes is believed (attackNow); its flicker on an unreachable spider
 -- came every 0.1 to 0.2 s.
 local YES_HOLD = 0.5
--- Out of a fight: how long a "too far" answer waits for the I that walks there, and how long that
--- walk is tried while the game lets go of the attack preview our hover left.
-local FAR_AGAIN, WALK_TRY, WALK_STEP = 30, 1.5, 0.25
+-- Out of a fight: how long the walk to an object too far to attack is tried while the game lets go
+-- of the attack preview our hover left.
+local WALK_TRY, WALK_STEP = 1.5, 0.25
 -- Out of a fight, how long after a party member's action its outcome lines are still its own.
 local PARTY_ACTION = 5
 local POLL = 0.2
@@ -117,8 +117,21 @@ function M.new(host)
     -- A press the game refuses says only why: the hit chance after it belongs to the aim, and
     -- after a refusal it was heard as if the action had been taken after all (2026-12-10,
     -- "Path is interrupted!, 55% to hit" for a Fire Bolt that was never cast).
+    -- With targets of a spell for several taken and the game's "No target.", none is left to take:
+    -- the game's tick button (HotBar.xaml ForceCastButton, "Finish Selection") is what goes on, so
+    -- it is named with its key (combat.keyName, a11y-world; on the pad the held A). Sleep took all three
+    -- goblins there were of its six, and every further Enter said only "No target." (2026-12-26).
+    local NO_TARGET, FINISH = "h688e9d8ag55c9g41f8ga85bg4f527af26cb2", "h2bb01606gdea8g4ae9gbab7ge50b79a088dc"
+    local function finishHint(reason)
+        if reason ~= T(NO_TARGET, "No target.") or not (c.armed and c.keyName and host.targeting) then return nil end
+        local t = host.targeting()
+        local key = t and (t.max > 1 or t.pool) and t.chosen > 0 and t.canForce and c.keyName("castNow")
+        return key and F("PadPrompt", "%s, %s", T(FINISH, "Finish Selection"), key) or nil
+    end
     local function refusalText(p)
-        return p and reasonText(p) or T("CombatNoPreview", "No preview for this target")
+        local reason = p and reasonText(p) or T("CombatNoPreview", "No preview for this target")
+        local hint = finishHint(reason)
+        return hint and reason .. " " .. hint or reason
     end
     -- The game's preview of the readied action on the aimed creature, short form.
     local function previewText(p, full)
@@ -232,13 +245,33 @@ function M.new(host)
         return item ~= nil and item.entity ~= nil
             and (CREATURES[item.kind] or item.kind == "corpses" or item.breakable or item.targetable) and true or false
     end
+    -- A readied action with no target to choose (host.selfCast: Blade Ward). The game readies it
+    -- all the same, shows "Click to confirm" at the cursor in place of a target (CursorText.xaml,
+    -- SpellType Shout) and casts it from the character wherever the click falls. Aimed at a
+    -- companion as any other, it was said as "Blade Ward on Astarion, 100% to hit" and cast on
+    -- the caster (2026-12-26).
+    local function actorId() return c.state and c.state.actor and c.state.actor.id end
+    local function castsOnSelf()
+        return c.armed ~= nil and host.selfCast ~= nil and host.selfCast(c.armed.spell) == true
+    end
+    -- The character itself as a target.
+    local function selfItem()
+        local s = host.state()
+        local a = s and s.actor
+        return a and a.entity and { id = a.id, entity = a.entity, name = a.name, kind = "allies" } or nil
+    end
     function c.review(item)
         -- The enemy last picked, whether an action is readied yet or not: a new planned spot's
         -- sound asks about this one (reachCues). Objects and allies looked at on the way to a
         -- spot leave it.
         if item and item.kind == "enemies" and item.entity then
+            c.meant = { entity = item.entity, turn = c.turnKey, actor = actorId() }
         end
         if not c.armed or not item then return end
+        if castsOnSelf() then
+            local me = selfItem()
+            if not me or item.id ~= me.id then clearAim(); return end
+        end
         -- A creature is no target for it: nothing is aimed, and no preview is waited for.
         if c.aimsAtGround() then clearAim(); return end
         -- Moving the scanner off what can be aimed at releases the aim; the hover follows the
@@ -429,11 +462,54 @@ function M.new(host)
         local t = host.targeting()
         if t and (t.max > 1 or t.pool) then return t end
     end
+    -- The pad's words for a self-cast action's confirmation (CursorText_c.xaml), which name it;
+    -- the keyboard page's "Click to confirm" does not.
+    local CONFIRM_SELF = { "h7fea28eagf13eg4420gb634gb85d3db03fbc", "Confirm %s" }
     local function aimingText(armed)
+        if castsOnSelf() then return F(CONFIRM_SELF[1], CONFIRM_SELF[2], armed.name) end
+        -- A level other than the slot's is said: chosen in the bar, or the game's own step up once
+        -- the lowest has no slots left, which was never heard (2026-12-27).
+        local name = armed.name
+        if armed.castLevel and armed.castLevel ~= armed.level then
+            name = join({ name, F("CombatSpellLevel", "level %s spell", armed.castLevel) })
+        end
         local t = severalTargets()
-        if t and t.pool then return F("CombatAimingPool", "Aiming %s, targets: up to %s, hit points: %s", armed.name, t.max, t.pool) end
-        if t then return F("CombatAimingTargets", "Aiming %s, targets: %s", armed.name, t.max) end
-        return F("CombatAiming", "Aiming %s", armed.name)
+        if t and t.pool then return F("CombatAimingPool", "Aiming %s, targets: up to %s, hit points: %s", name, t.max, t.pool) end
+        if t then return F("CombatAimingTargets", "Aiming %s, targets: %s", name, t.max) end
+        return F("CombatAiming", "Aiming %s", name)
+    end
+    -- What is readied is said once the level it is cast at is known (host.armed, castLevel), which
+    -- comes with the game's cast a moment after the slot; at the latest after LEVEL_WAIT. A level
+    -- changed later is said again. again: the choice from the bar has been said already, so only
+    -- what it could not say, the count or the level, is worth a second sentence.
+    local LEVEL_WAIT = 0.5
+    local function sayAiming(armed, now, again)
+        c.toSay = { key = armed.key, at = now, again = again }
+    end
+    local function followAiming(now)
+        local armed, w = c.armed, c.toSay
+        if not armed then c.toSay, c.levelSaid = nil, nil; return end
+        -- A choice from the bar that waits for the game's own slot (c.chose, more), which knows the
+        -- count and the level: said as it is when the game shows none.
+        if armed.chosen then
+            c.levelSaid = nil
+            if w and (w.key ~= armed.key or now - w.at >= LEVEL_WAIT) then
+                c.toSay = nil
+                if w.key == armed.key then say(aimingText(armed)) end
+            end
+            return
+        end
+        if w and w.key ~= armed.key then c.toSay = nil; w = nil end
+        local raised = armed.castLevel and armed.castLevel ~= armed.level
+        if w then
+            if armed.levels and not armed.castLevel and now - w.at < LEVEL_WAIT then return end
+            c.toSay, c.levelSaid = nil, { key = armed.key, level = armed.castLevel or armed.level }
+            if not w.again then say(aimingText(armed))
+            elseif raised or severalTargets() then say(aimingText(armed), false) end
+        elseif c.levelSaid and c.levelSaid.key == armed.key and armed.castLevel and armed.castLevel ~= c.levelSaid.level then
+            c.levelSaid.level = armed.castLevel
+            say(aimingText(armed))
+        end
     end
     -- A click that only takes one target of several casts nothing yet, so "Magic Missile on
     -- Barton" would be false there: what the game took is said from its own list instead
@@ -648,10 +724,21 @@ function M.new(host)
                 say(F("CombatChoiceNotReadied", "The game has not readied %s", c.armed.name)); return
             end
         end
+        local there = c.heardThere
+        -- The warning for the walk to the firing spot follows the aim's sentence (followWarning): a
+        -- press before it was heard asks with it, setting or not.
+        local warned = c.warned and c.warned.id == item.id and c.warned.key == c.armed.key
+        local unwarned = p ~= nil and p.aoo and not warned and host.aimReadings
+            and (host.aimReadings(item.entity, c.armed.spell) or {}).firing ~= nil
         if not c.confirm("use " .. tostring(item.entity), function()
-            return join({ F("CombatUsingOn", "%s on %s", c.armed.name, item.name), c.aimSays(item, p) })
-        end) then return end
-        if c.armed.chosen then c.chosen = nil end
+            return join({ F("CombatUsingOn", "%s on %s", c.armed.name, item.name), c.aimSays(item, p), alliesCaught() })
+        end, unwarned or there ~= nil and c.spot ~= nil and there.id == item.id and there.key == c.armed.key) then return end
+        c.heardThere = nil
+        -- Used, the choice is over, also one the game shows readied under another name: a variant
+        -- (Hex, Strength) stood in the slot as its container, came back as a choice after the cast
+        -- and was aimed for the next character as well (2026-12-27). One the game does not take uses
+        -- nothing: the choice stays, or the next Enter would strike with the default attack.
+        local chosen = c.chosen
         -- The player's own click: the game casts, and charges the action, the cooldown and the
         -- rest, or refuses as it would a sighted player's.
         -- A new click ends the watch on the one before, whose log would otherwise be this one's
@@ -665,10 +752,12 @@ function M.new(host)
         local name = c.armed.name
         local away = not walking and firingWalk()
         local one = takesOneOfSeveral()
-        local function clicked(ok, reason)
-            if ok then orderGiven() end
+        local function clicked(ok, reason, sure)
+            if not ok and sure then say(notTaken(p)); return end
+            if ok then orderGiven(); if c.chosen == chosen then c.chosen = nil end end
             if ok and one then
-                if c.multi then c.multi.click = host.time() end
+                -- Seen in the game's list already, the pick is said from there (followTargets).
+                if c.multi and not sure then c.multi.click = host.time() end
                 return
             end
             if ok and walking then watchWalkFirst(p, item.name)
@@ -678,6 +767,16 @@ function M.new(host)
         local ok, reason
         if c.aim.point then ok, reason = host.useAt(c.aim.point, clicked) else ok, reason = host.useOn(item.entity, clicked) end
         if not ok then clicked(false, reason) end
+    end
+    -- Enter or I with a self-cast action, wherever the cursor or the scanner is: aimed at the
+    -- character and used once the game's preview has come (tick, c.pending.use).
+    local function useOnSelf(ctx)
+        local me = selfItem()
+        if not me then say(T("CombatNoCharacter", "No character")); return end
+        if notMyTurn() then return end
+        if c.aim and c.aim.id == me.id and not c.pending then useTarget(me, ctx); return end
+        c.review(me)
+        if c.pending then c.pending.use = me end
     end
     local function useOnAim(ctx)
         local item = ctx and ctx.item
@@ -717,7 +816,8 @@ function M.new(host)
         -- ("spell preview owns movement", twice on a web 13.8 m off, 2026-12-11), and the walk
         -- goes once that preview is gone (tick).
         local far = c.farObject
-        if not c.fighting and far and far.entity == item.entity and host.time() - far.at <= FAR_AGAIN then
+        -- For the character that heard it, where it stood then.
+        if not c.fighting and far and far.entity == item.entity and far.actor == actorId() and far.situation == situation() then
             c.farObject = nil
             host.aim(nil)
             c.walkThere = { point = far.point, ctx = ctx, name = item.name, at = host.time() }
@@ -737,7 +837,8 @@ function M.new(host)
         if pending.breakable and ready == false then
             say(F("CombatNoAttackOn", "The game offers no attack on %s", pending.name)); return
         end
-        local p = host.preview()
+        -- A preview that never became this enemy's (ready false) is another's: no yes and no reason.
+        local p = ready ~= false and host.preview() or nil
         -- Out of this turn's reach the character walks this turn's part of the game's route
         -- toward the enemy, as a move (c.movePart), keeps the action, and the enemy stays the
         -- goal for the next turns. In reach a refusal has another reason, said as the game
@@ -754,7 +855,7 @@ function M.new(host)
                 local last = route.nodes[#route.nodes]
                 local point = host.firingSpot and host.firingSpot()
                     or ctx.ground and ctx.ground(last) or { last[1], last[2], last[3] }
-                c.farObject = { entity = pending.entity, point = point, at = host.time() }
+                c.farObject = { entity = pending.entity, point = point, actor = actorId(), situation = situation() }
                 local why = (refusalText(p):gsub("[%.!%s]+$", ""))
                 say(F("CombatWalkThereFirst", "%s. %s away, Enter again walks there", why, metres(route.cost))); return
             end
@@ -810,6 +911,9 @@ function M.new(host)
             if ok then c.keepGoal(ctx, pending.position, pending.name, pending.entity) end
             say(text); return
         end
+        -- In reach, and the game never answered for it: no click into the dark. (The pad has no
+        -- hover of ours to answer; its refusal of the click says that A does it.)
+        if ready == false and not (host.padMode and host.padMode()) then say(F("CombatNoAttackOn", "The game offers no attack on %s", pending.name)); return end
         -- The click on the enemy with nothing readied: the game's default attack, walking into
         -- reach within the movement as it does for a sighted player.
         -- With the setting off the attack goes at once, but for the game's warning that the way
@@ -1087,6 +1191,11 @@ function M.new(host)
         return { from = firing and "firing" or "here", point = point, firing = firing, p = withBlock(p, shot, point) }
     end
     local function aimSentence(a, areaAnswer)
+        -- A self-cast action has no hit chance worth a word, and is cast from where the
+        -- character stands, whatever spot is planned.
+        if castsOnSelf() and a.p and a.p.canExecute ~= false then
+            return join({ T("CombatCanUseHere", "can be used here"), areaPart(areaAnswer) })
+        end
         if a.from == "planned" then
             -- A cone or a square from the caster turns with where it stands; the game's outline
             -- is from where it stands now, so it is not said for a planned spot.
@@ -1486,6 +1595,7 @@ function M.new(host)
         end
         if id == "castNow" then castNow(); return true end
         if c.armed then
+            if (id == "interactReview" or id == "interactCursor") and castsOnSelf() then useOnSelf(ctx); return true end
             if id == "interactReview" then useOnAim(ctx); return true end
             if id == "interactCursor" then
                 if not ctx or not ctx.cursor then return false end
@@ -1851,6 +1961,8 @@ function M.new(host)
     end
 
     local CHOSEN_FOR = 60
+    -- And one on oneself, which the game readies or does at once: it only waits for that.
+    local SELF_CHOSEN_FOR = 1
     -- How long the game may keep showing a cancelled action as readied.
     local CANCEL_SETTLE = 1
     -- The walk's own jump (a11y-world, autoJump): the game's action readied from its bar, aimed
@@ -1961,9 +2073,23 @@ function M.new(host)
             -- (host.armed: the spell and its slot level), so the game's own record takes its
             -- place as the same action, unsaid (heard 2026-12-09: every action chosen in the bar
             -- was announced twice, first as the choice, then as the game's).
-            if not armed and c.chosen then
-                if now - c.chosen.at <= CHOSEN_FOR then
-                    armed = { key = c.chosen.key, name = c.chosen.name, spell = c.chosen.spell, chosen = true }
+            -- It is the choice of that character in that turn. In a turn shared with another player the
+            -- list of who acts changes when that one ends, and ours goes on.
+            if c.chosen and c.chosen.turn and c.turnKey and s and s.myTurn then c.chosen.turn = c.turnKey end
+            if c.chosen and (c.chosen.turn ~= c.turnKey or c.chosen.actor ~= actorId()) then c.chosen = nil end
+            -- An action on oneself is the game's alone: it readies it and waits for the click (Blade
+            -- Ward), or does it at once (a rogue's Hide), and then there is nothing to confirm.
+            if not armed and c.chosen and host.selfCast and host.selfCast(c.chosen.spell) then
+                if now - c.chosen.at > SELF_CHOSEN_FOR then c.chosen = nil end
+            elseif not armed and c.chosen then
+                -- Once the game holds it, it lasts as long as the game does: the bow aimed for over
+                -- a minute was forgotten here and not by the game, and Backspace's walk shot an
+                -- arrow at the ground (2026-12-28); let go by the game, it is gone here too. The
+                -- minute is for one the game never held.
+                local holds = host.holds and host.holds(c.chosen.spell)
+                if holds then c.chosen.held = true end
+                if holds or not c.chosen.held and now - c.chosen.at <= CHOSEN_FOR then
+                    armed = { key = c.chosen.key, name = c.chosen.name, spell = c.chosen.spell, chosen = true, more = c.chosen.more }
                 else c.chosen = nil end
             end
             local before = c.armed
@@ -1973,22 +2099,29 @@ function M.new(host)
                 -- A choice from the bar is said before the game shows it readied, so without
                 -- its count ("Aiming Magic Missile", 2026-12-15); the count follows once the
                 -- game's own slot gives it.
-                if before.chosen and not armed.chosen and severalTargets() then say(aimingText(armed), false) end
+                if before.chosen and not armed.chosen then
+                    sayAiming(armed, now, not (c.toSay and c.toSay.key == armed.key))
+                end
             elseif armed then
                 c.armed = armed
                 c.plan = nil; c.areaSaid = nil
                 -- A readied action previews itself; the walk's hover is given back.
                 dropWalk()
                 -- The walk's own jump is said by the walk.
-                if not (c.auto and c.auto.spell == armed.spell) then say(aimingText(armed)) end
-                -- A creature already aimed at keeps the aim for the new action.
-                if c.aim then host.aim(c.aim.entity); c.pending = { id = c.aim.id, at = now } end
+                if not (c.auto and c.auto.spell == armed.spell) then
+                    if armed.chosen and not armed.more then say(aimingText(armed)) else sayAiming(armed, now) end
+                end
+                -- A creature already aimed at keeps the aim for the new action, but for one that
+                -- takes no target.
+                if c.aim and castsOnSelf() then clearAim()
+                elseif c.aim then host.aim(c.aim.entity); c.pending = { id = c.aim.id, at = now } end
             elseif not armed and before then
                 c.armed = nil
                 clearAim()
             end
             dropMeant()
         end
+        followAiming(now)
         followWalkFirst(now)
         followAuto(now)
         -- The game's list of targets is read once a tick for both.
@@ -2123,9 +2256,12 @@ function M.new(host)
     end
 
     -- level: the slot's SpellSlotLevel, as host.armed keys the action the game shows readied.
-    function c.chose(spell, name, level)
+    -- more: the spell has several levels or targets, which the game's own slot says a moment later:
+    -- "Aiming Guiding Bolt" and "Aiming Guiding Bolt, level 2 spell" were one too many (2026-12-27).
+    function c.chose(spell, name, level, more)
         if type(spell) ~= "string" or spell == "" then return end
-        c.chosen = { spell = spell, name = name or spell, at = host.time(), key = spell .. "/" .. tostring(level or "") }
+        c.chosen = { spell = spell, name = name or spell, at = host.time(), key = spell .. "/" .. tostring(level or ""),
+            turn = c.turnKey, actor = actorId(), more = more or nil }
     end
     -- The pad's A on the game's own target (a11y-world): the game's reason when it will not.
     function c.padConfirm()

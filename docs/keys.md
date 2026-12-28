@@ -507,7 +507,8 @@ On menus and game screens:
 In the world, out of a fight the left stick walks your character. In a fight, on your turn,
 the left stick moves the game's ground selector (the mod says the path and movement left) and
 A walks there. After a step in the scanner (the d-pad), A walks to the scanner's object and
-uses it, as Enter does; once the stick moves, A is the game's own again.
+uses it, as Enter does; once the stick moves, A is the game's own again. With a spell that takes
+several targets, the game's held A casts it with the targets chosen so far.
 
 Hold B for navigation (tap B alone for the game's B):
 

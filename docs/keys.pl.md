@@ -524,7 +524,8 @@ W menu i na ekranach gry:
 W świecie poza walką lewa gałka prowadzi Twoją postać. W walce, w Twojej turze, lewa gałka
 przesuwa znacznik gry na ziemi (mod mówi o drodze i pozostałym ruchu), a A idzie tam. Po kroku
 w skanerze (krzyżak) A podchodzi do obiektu skanera i go używa, jak Enter; gdy tylko gałka się
-poruszy, A znów należy do gry.
+poruszy, A znów należy do gry. Przy czarze z kilkoma celami przytrzymanie A (funkcja gry) rzuca go
+z dotychczas wybranymi celami.
 
 Przytrzymaj B dla nawigacji (samo stuknięcie B to B z gry):
 

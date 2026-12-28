@@ -571,7 +571,8 @@ Dans le monde, hors combat, le stick gauche fait marcher votre personnage. En co
 votre tour, le stick gauche déplace le sélecteur au sol du jeu (le mod annonce le chemin et le
 mouvement restant) et A y fait marcher. Après un pas dans le scanner (la croix directionnelle), A
 marche jusqu'à l'objet du scanner et l'utilise, comme Entrée ; dès que le stick bouge, A redevient
-celui du jeu.
+celui du jeu. Avec un sort à plusieurs cibles, maintenir A (commande du jeu) le lance avec les cibles
+déjà choisies.
 
 Maintenez B pour la navigation (un appui bref sur B seul reste le B du jeu) :
 

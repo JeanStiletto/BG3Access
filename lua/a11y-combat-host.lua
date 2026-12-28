@@ -376,8 +376,37 @@ function M.new()
         radialPick = { spell = spell, name = name, at = h.time() }
     end
 
+    -- The spell the character's cast holds, by its stats name, or nil without one.
+    local function castSpell()
+        local spell = soft(function()
+            return select(3, selected()).SpellCastIsCasting.Cast.ClientSpellCastState.Spell.Prototype
+        end)
+        spell = spell and tostring(spell) or ""
+        return spell ~= "" and spell or nil
+    end
+    -- The spell really being cast for the readied one: its slot keeps the lowest level, while the
+    -- cast holds the one of the level chosen, or of the next level up once the lowest has no
+    -- slots left (Projectile_MagicMissile readied, Projectile_MagicMissile_2 cast, 2026-12-27).
+    -- nil while the cast is not there yet, or is another action's.
+    local sameSpell -- below
+    local function readiedCast(id)
+        local spell = castSpell()
+        return spell and sameSpell(spell, id) and spell or nil
+    end
+    -- Whether the game itself holds that action readied, whatever its slot says (h.armed leaves slot
+    -- -1 out, where the main-hand and ranged attacks sit).
+    function h.holds(id) return readiedCast(id) ~= nil end
+    -- The level that spell is cast at: the slot's own for the readied spell itself, else its stats'.
+    local function castLevel(id, level)
+        local spell = readiedCast(id)
+        if not spell then return nil end
+        if spell == id then return level end
+        return tonumber((soft(function() return Ext.Stats.Get(spell).PowerLevel end))) or level
+    end
     -- The readied action: { key, name } (the slot and its level), or nil. from: the
     -- CurrentPlayer of another HUD widget (the controller HUD has no HotBar).
+    -- level is the slot's, castLevel the one it is really cast at (nil while not known yet),
+    -- levels whether the spell has several.
     function h.armed(from)
         local player = from or currentPlayer()
         local ui = prop(player, "UIData")
@@ -417,13 +446,11 @@ function M.new()
         -- every target said "No preview for this target". The key stays the slot's, so the cast
         -- appearing a moment later is the same readied action.
         local spell = id
-        if not prototype then
-            local _, _, me = selected()
-            local cast = me and soft(function() return me.SpellCastIsCasting.Cast.ClientSpellCastState.Spell.Prototype end)
-            if cast and tostring(cast) ~= "" then spell = tostring(cast) end
-        end
+        if not prototype then spell = castSpell() or id end
+        local level = tonumber(prop(content, "SpellSlotLevel"))
         return { key = id .. "/" .. tostring(prop(content, "SpellSlotLevel") or ""), name = name, spell = spell,
-            targeting = tostring(prop(content, "TargetingType") or "") }
+            targeting = tostring(prop(content, "TargetingType") or ""), level = level,
+            levels = #list(content, "SpellUpcast") > 1, castLevel = prototype and castLevel(id, level) or nil }
     end
 
     local function strings(o, name)
@@ -497,7 +524,7 @@ function M.new()
     -- Whether two spell ids name the same action, a container spell and its variants alike, and
     -- a spell and its higher levels (2026-12-09: Cure Wounds readied at level 2 had no preview,
     -- the game previewing Target_CureWounds_2 for the readied Target_CureWounds).
-    local function sameSpell(a, b)
+    function sameSpell(a, b)
         if a == nil or b == nil then return nil end
         a, b = tostring(a), tostring(b)
         if a == b or containerOf(a) == b or containerOf(b) == a then return true end
@@ -735,6 +762,16 @@ function M.new()
             creatureSpells[spell] = kind == "Projectile" or kind == "Target" and not place
         end
         return creatureSpells[spell]
+    end
+    -- Whether the spell is cast from the character with no target to choose (SpellType Shout: Blade
+    -- Ward, Arms of Hadar).
+    local selfCasts = {}
+    function h.selfCast(spell)
+        if type(spell) ~= "string" or spell == "" then return false end
+        if selfCasts[spell] == nil then
+            selfCasts[spell] = soft(function() return tostring(Ext.Stats.Get(spell).SpellType) end) == "Shout"
+        end
+        return selfCasts[spell]
     end
     -- The caught set once the game has worked out the area for our aim, not after a guessed wait:
     -- right after the spell preview system's update (its post-update, nothing runs between),
@@ -1774,6 +1811,14 @@ function M.new()
         local content = prop(prop(ui, "ActiveSlot"), "Content")
         if not content then return nil end
         local max = tonumber(prop(content, "MaxTargets")) or 1
+        -- The slot counts for the spell's lowest level: Magic Missile at level 2 has four darts,
+        -- was said with three, and the third was taken for the cast ("Nothing happened",
+        -- 2026-12-27). A count the stats give as a formula stays the slot's.
+        local id = tostring(prop(content, "PrototypeID") or "")
+        local cast = id ~= "" and readiedCast(id)
+        if cast and cast ~= id then
+            max = tonumber((soft(function() return Ext.Stats.Get(cast).AmountOfTargets end))) or max
+        end
         local pool = tonumber(prop(content, "MaxTargetingHP")) or 0
         local t = { max = max, pool = pool > 0 and pool or nil, chosen = 0, names = {},
             canForce = prop(prop(ui, "ActiveTask"), "CanForceCast") == true }
