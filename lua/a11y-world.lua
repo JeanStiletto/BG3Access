@@ -691,21 +691,22 @@ function M.new(host,keys,audio,combat,field,minigames)
         local room=host.roomAt and host.roomAt(n.cursor); n.roomId=room and room.id
     end
     local function surface(point,maxDelta)
-        local p=host.surface(point)
+        local p,_,bar=host.surface(point)
         if not p or math.abs(p[2]-point[2])>(maxDelta or 0.6) then return nil end
-        return p
+        return p,bar
     end
-    -- Known walkable ground at or around a point (a door's own tile is a blocker), nearest first.
+    -- Known walkable ground at or around a point (a door's own tile is a blocker, and so is one
+    -- under a table), nearest first.
     -- maxDelta: how far up or down from the point's own height; the map cursor's height is the
     -- character's, so the map takes the floor the game's sampler finds there (math.huge).
     local function groundNear(point,maxDelta)
         maxDelta=maxDelta or 1.5
-        local p=surface(point,maxDelta); if p then return p end
+        local p,bar=surface(point,maxDelta); if p and not bar then return p end
         for _,r in ipairs({0.5,1,1.5,2}) do
             for i=0,7 do
                 local a=i*math.pi/4
-                p=surface({point[1]+math.sin(a)*r,point[2],point[3]+math.cos(a)*r},maxDelta)
-                if p then return p end
+                p,bar=surface({point[1]+math.sin(a)*r,point[2],point[3]+math.cos(a)*r},maxDelta)
+                if p and not bar then return p end
             end
         end
     end
@@ -2767,7 +2768,7 @@ function M.new(host,keys,audio,combat,field,minigames)
         refresh(now,true)
         -- WrathAccess's cell readout: where from the party; the ground; fog; what is here.
         local parts={spatial(n.cursor,n.actor.position)}
-        local floor,fogged=host.surface(n.cursor)
+        local floor,fogged,bar=host.surface(n.cursor)
         if not floor then parts[#parts+1]=T("NotWalkable", "not walkable")
         else
             -- The radar's bands: walked up to the character's climb height, then an edge down
@@ -2778,6 +2779,7 @@ function M.new(host,keys,audio,combat,field,minigames)
             if dy<-fall then parts[#parts+1]=F("FallDrop", "fall damage, drop %s", length(-dy))
             elseif dy<-climb then parts[#parts+1]=F("EdgeDrop", "edge, drop %s", length(-dy))
             elseif dy>climb then parts[#parts+1]=F("TooHighUp", "too high to climb, up %s", length(dy))
+            elseif bar then parts[#parts+1]=T("NotWalkable", "not walkable")
             elseif dy>0.15 then parts[#parts+1]=F("WalkableUp", "walkable, up %s", length(dy))
             elseif dy<-0.15 then parts[#parts+1]=F("WalkableDown", "walkable, down %s", length(-dy))
             else parts[#parts+1]=T("Walkable", "walkable") end

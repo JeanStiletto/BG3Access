@@ -1184,8 +1184,15 @@ function M.new()
             if walked>60 then break end
         end
     end
+    -- What keeps a body off ground the cursor may pass over, by the game's own walking mask (the
+    -- fork's SampleSurface): a table or chest standing on it, or a chasm's bottom. A door's tile is
+    -- in that mask too and is let through: the game opens it. An extender without the answer says
+    -- nothing here, and the ground counts as walkable, as it did before.
+    local BARS={WalkBlockItem=true,Chasm=true}
+    -- The ground there, whether it lies under the fog, and what bars a walk on it (BARS), if anything.
     function h.surface(point)
-        local p,key,flags=api.SampleSurface(point)
+        local p,key,flags,_,bar=api.SampleSurface(point)
+        if not BARS[bar] then bar=nil end
         local function rejected(reason,hit)
             h.lastSurface={accepted=false,reason=reason,point=copy(point),sample=copy(p),flags=not p and flags or nil,
                 hit=hit and copy(hit.Position),physicsGroup=hit and tostring(hit.PhysicsGroup)}
@@ -1199,7 +1206,7 @@ function M.new()
         local fog=h.fogAt(p)
         if fog==false then
             h.lastSurface={accepted=true,fogged=true,point=copy(point),sample=copy(p),key=key}
-            return copy(p),true
+            return copy(p),true,bar
         end
         if fog==nil and not h.known[key] then
             -- The live observer has entity sight but no AiGridViewshed (those
@@ -1225,7 +1232,7 @@ function M.new()
             h.known[key]=true; h.knownCount=h.knownCount+1
         end
         h.lastSurface={accepted=true,point=copy(point),sample=copy(p),key=key}
-        return copy(p)
+        return copy(p),nil,bar
     end
     function h.heights(x,z) return Ext.Level.GetHeightsAt(x,z) end
     -- The ground's material at a point, the AI grid tile's (the fork's SampleTile): Stone, Wood,
@@ -2703,7 +2710,8 @@ function M.new()
                 -- write answers asked before the clear into the new table, and after a level
                 -- change the old level's under fog cell keys the new level's openings share.
                 local cache={at=began,scene=scene,actor=who,cells=cells,epoch=epoch,openings=_G.WorldFrontier.openings(shroud,function(point)
-                    local p=api.SampleSurface(point); return p and copy(p) or nil
+                    -- A chasm's bottom leads nowhere: the game takes back who falls there.
+                    local p,_,_,_,bar=api.SampleSurface(point); return p and bar~="Chasm" and copy(p) or nil
                 end,height)}
                 if h.reachEpoch~=epoch then return nil end
                 -- Fog the party cannot walk into (ground seen far below a deck, a sealed
@@ -2886,8 +2894,8 @@ function M.new()
         for gz=0,d-1 do
             for gx=0,w-1 do
                 local i=gz*w+gx
-                local p=api.SampleSurface({x0+(gx+0.5)*ROOM_CELL,refY,z0+(gz+0.5)*ROOM_CELL})
-                walk[i]=p~=nil and math.abs(p[2]-refY)<=ROOM_LAYER; y[i]=walk[i] and p[2] or refY
+                local p,_,_,_,bar=api.SampleSurface({x0+(gx+0.5)*ROOM_CELL,refY,z0+(gz+0.5)*ROOM_CELL})
+                walk[i]=p~=nil and bar~="Chasm" and math.abs(p[2]-refY)<=ROOM_LAYER; y[i]=walk[i] and p[2] or refY
                 -- A ground sample is the build's dearest step (about 7 microseconds).
                 R.pace(20)
             end

@@ -474,6 +474,22 @@ local marker=fixture(); marker.items[1].poi=true; marker.key("B")
 check(marker.nav.selected=="door","visible map marker remains a point of interest and an interactable")
 f.key("PAGEDOWN"); check(f.nav.selected=="door" and f.nav.cursor[3]==0,"review cursor does not move exploration cursor")
 f.key("HOME"); check(f.nav.cursor[3]==2,"explicit transfer moves exploration cursor")
+-- Ground the game walks no one on, the host's third value: under a table, or a chasm's bottom.
+do
+    local g=fixture(); local ground=g.host.surface; local bar,y=nil,0
+    g.host.surface=function(p) local at=ground(p); if not at then return nil end; at[2]=y; return at,nil,p[3]>0.5 and p[3]<2.6 and bar or nil end
+    local function step(flag,height)
+        g.key("C"); bar,y=flag,height; g.key("W",1)
+        y=0; return g.spoken[#g.spoken]
+    end
+    check(step(nil,0):find("; walkable",1,true),"open ground is walkable: "..g.spoken[#g.spoken])
+    check(step("WalkBlockItem",0.8):find("; not walkable",1,true),"a table is not: "..g.spoken[#g.spoken])
+    check(step("Chasm",-1):find("; not walkable",1,true),"nor a chasm's bottom: "..g.spoken[#g.spoken])
+    check(step("Chasm",-9):find("; fall damage, drop 9",1,true),"and how deep it drops is still said: "..g.spoken[#g.spoken])
+    bar="WalkBlockItem"; g.key("PAGEDOWN"); g.key("HOME")
+    local at=g.nav.cursor
+    check(at[3]<=0.5 or at[3]>=2.6,"the cursor sent to an object stands beside the table, not under it: "..at[3])
+end
 f.key("PERIOD"); check(f.nav.selected=="upper" and f.spoken[#f.spoken]:find("above 6.0",1,true),"overlapping floor is spoken as above")
 f.key("C"); f.key("COMMA",2); check(f.nav.cursor[2]==6,"Ctrl comma moves up a floor")
 f.route({reached=false,cost=0}); f.key("DELETE"); check(#f.acted==0,"partial path never dispatches movement on another floor")

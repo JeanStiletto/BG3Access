@@ -603,7 +603,14 @@ first; +12 was too loud and +6 still rather loud.
 A cell step reads, joined by "; ": bearing and distance from the party; "walkable",
 "walkable, up/down X", "edge, drop X", "fall damage, drop X", "too high to climb, up X" or
 "not walkable"; "fog of war"; the names of what is in the cell. The bands are the radar's
-below.
+below. "Not walkable" is a wall, and ground at a walkable height that the game walks no one on: a
+tile under a table or a chest, or a chasm's bottom. The cursor still passes over it, to find what
+stands there. The fork's `SampleSurface` tells it apart by the game's own walking mask
+(`GroundFlags.h`: 0x40000000400084, that is `WalkBlock2`, `WalkBlockItem`, `Door` and `Chasm`); on an
+extender without that answer such ground is called walkable, as it was before. On the shipped grid of
+WLD_Main_A some 428,000 of 1,089,602 tiles are chasm and 22,000 under items. The search for walkable
+ground round a target passes over both, the unexplored openings and the rooms leave out the chasm. A
+door's tile is in the mask as well and counts as walkable.
 
 Height bands. Until 2026-12-09 the cursor stopped at any change of height over the character's
 step (`MovementStepUpHeight`, 0.6 m for the party), the radar called a rise over it a wall,

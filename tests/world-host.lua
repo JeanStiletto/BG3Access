@@ -2461,6 +2461,13 @@ Ext.Level.RaycastClosest=function() return nil end
 check(not fallback.wallTrace({0,0,0},{1,0,0}),"missing navigation tiles without a physical obstacle do not sound as walls")
 Ext.Level.RaycastClosest=function() return {Position={0.4,0.6,0},Normal={-1,0,0}} end
 check(fallback.wallTrace({0,0,0},{1,0,0})[1]==0.4,"physical walls at the edge of grid coverage still produce wall distance")
+-- The fork's fifth value: which flag of the game's walking mask bars the tile, "" for none
+-- (GroundFlags.h; the bits as in the shipped aigrid of WLD_Main_A). An older extender gives four.
+for _,case in ipairs({{"WalkBlockItem","WalkBlockItem"},{"Chasm","Chasm"},{"Door",nil},{"",nil},{nil,nil}}) do
+    Ext.Navigation.SampleSurface=function(p) return {p[1],0,p[3]},"3:0:0","None","None",case[1] end
+    local p,_,bar=fallback.surface({0,0,1})
+    check(p and p[3]==1 and bar==case[2],"ground is ground, and "..tostring(case[1]).." bars it as "..tostring(case[2])..": "..tostring(bar))
+end
 Ext.Navigation.SampleSurface=originalSample
 local hiddenReads=#reads; local fallbackScan=fallback.scan({0,0,0},5,fallback.actor)
 local visibleItem=false; for _,entry in ipairs(fallbackScan) do if entry.id=="item" then visibleItem=true end end
@@ -2517,6 +2524,19 @@ do
     end
     local first,during=search()
     check(#during==0 and fogHost.jobRunning("openings")==nil,"the first search runs as background work, not in the scan's frame")
+    -- A chasm's bottom at the edge of the fog is no opening; ground under a table there is one.
+    do
+        local sample=Ext.Navigation.SampleSurface
+        local function openings(flag)
+            Ext.Navigation.SampleSurface=function(p) local at,key,ground,cloud=sample(p); return at,key,ground,cloud,flag end
+            local host=module("a11y-world-host").new(); host.reaches=function() return true end
+            host.frontier({1,0,1},math.huge,walker)
+            for _=1,50 do if not host.jobRunning("openings") then break end; host.advanceJobs() end
+            return #host.frontier({1,0,1},math.huge,walker)
+        end
+        check(openings("Chasm")==0 and openings("WalkBlockItem")==#first,"the chasm is searched for no openings")
+        Ext.Navigation.SampleSurface=sample
+    end
     cells=string.char(255,0,0,0); now=now+4000
     Ext.Navigation.GetShroud=function() return {Scale=0.125,MinX=0,MinZ=0,MaxX=16,MaxZ=16,Width=2,Height=2,Cells=cells} end
     local second,kept=search()
