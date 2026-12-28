@@ -693,7 +693,10 @@ Final keys must be checked against world navigation (L is taken) and the game de
 ## Automatic
 
 - "Your turn, Us, action, bonus action, 9 m" / "Imp's turn, enemy".
-- Every combat log line: hits, misses, damage, saves, deaths, conditions. A line is new by
+- Every combat log line: hits, misses, damage, saves, deaths, conditions. The blow that ends a
+  fight is said before "Combat over", and the log speaks on for a second after it; until
+  2026-12-27 both were lost, as the log is quiet outside a fight.
+  A line is new by
   the entry itself, not by its place: the game puts a late damage line or a death under its
   attack, above lines already shown, and reading only the end said the last line twice and
   lost the inserted one (2026-12-04). However many lines come at once, all are said: a cap of

@@ -2528,6 +2528,17 @@ do
         "a category switch names its command and its forced scan: "..tostring(lines[1]))
 end
 do
+    -- The character itself in a hazard: said once on stepping in, and behind what is being said. At a
+    -- turn's start it cut off the turn and the harm just taken (2026-12-28, 531120.433 to .744).
+    local h=fixture(); local heard={}
+    h.host.hazardAt=function(p) return p[3]>3 and "Fire" or nil end
+    h.host.speak=function(text,interrupt) heard[#heard+1]={text=text,interrupt=interrupt} end
+    local function stand(z) h.actor({context="A/player",position={0,0,z},entity="player",name="Player",combat=true}); for _=1,60 do h.tick() end end
+    stand(0); heard={}; stand(5)
+    check(#heard==1 and heard[1].text=="Standing in: Fire" and heard[1].interrupt==false,
+        "stepping into fire is said once and cuts nothing off: "..#heard.." "..tostring(heard[1] and heard[1].text).." "..tostring(heard[1] and heard[1].interrupt))
+end
+do
     -- Hazard sounds under the cursor: crossing onto fire plays the hazard sound, crossing off
     -- it the same lower, and coming to rest on it plays it once more. No loop, nothing spoken.
     local h=fixture()

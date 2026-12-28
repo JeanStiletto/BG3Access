@@ -3241,11 +3241,13 @@ function M.new(host,keys,audio,combat,field,minigames)
             watchPassage(now)
             watchJump(now)
         end
-        -- Standing in a hazard (fire, acid, a poison cloud): said once on stepping in.
+        -- Standing in a hazard (fire, acid, a poison cloud): said once on stepping in. It answers no
+        -- key, so it waits its turn: at the start of a turn it cut off whose turn it is, what they
+        -- have and the harm just taken (2026-12-28, "Ihr steht in: Feuer").
         if host.hazardAt and now-(n.hazardCheckAt or -math.huge)>=0.5 then
             n.hazardCheckAt=now
             local name=host.hazardAt(n.actor.position)
-            if name and name~=n.standingIn then speak(F("StandingInHazard", "Standing in: %s",name)) end
+            if name and name~=n.standingIn then speak(F("StandingInHazard", "Standing in: %s",name),false) end
             n.standingIn=name
         end
         lap("walk and hazard")

@@ -1775,6 +1775,7 @@ function M.new(host)
     -- announced, before or after it, is not said again.
     local SAME_MOMENT = 0.4
     local STALE = 2
+    local ENDING = 1
     local function watchCharacter(s, now)
         local id = s.actor and s.actor.id
         if id and id ~= c.actorId then
@@ -1792,7 +1793,10 @@ function M.new(host)
         c.actorPending = nil
         -- One picked under its hourglass is said so: its bar is there, but it has ended.
         local ended = s.actor and endedText(s.actor)
-        say(ended and (p.name .. ", " .. ended) or p.name)
+        -- The one the game selects as a fight ends waits for the fight's last lines: "lenar", 0.4 s
+        -- after "Combat over", cut off the blow, the kill and the experience (2026-12-27).
+        local ending = c.endedAt ~= nil and math.abs(p.at - c.endedAt) <= ENDING
+        say(ended and (p.name .. ", " .. ended) or p.name, not ending)
     end
 
     -- Harm out of a fight (live 2026-12-01: a trap shot the whole party with fire for 25 s, no
@@ -2010,6 +2014,11 @@ function M.new(host)
         else quietLog(now, fresh, kinds) end
     end
 
+    -- The blow that ends a fight reaches the log in the same look as the fight's end, a death by
+    -- it up to 0.2 s later (2026-12-27: Zurk's 15 damage, kill and death, and the summoned spider
+    -- gone, unsaid, as the log is quiet outside a fight). So that look's lines are said before
+    -- "Combat over", and the log speaks on for a second.
+    local LOG_TAIL = 1
     local CHOSEN_FOR = 60
     -- And one on oneself, which the game readies or does at once: it only waits for that.
     local SELF_CHOSEN_FOR = 1
@@ -2074,7 +2083,9 @@ function M.new(host)
                 c.state, c.fighting = s, s.inCombat == true
                 if s.inCombat and not was then say(T("CombatBegins", "Combat"), false)
                 elseif was and not s.inCombat then
-                    c.turnKey = nil; c.plan = nil; c.partial = nil; c.goal = nil
+                    c.turnKey = nil; c.plan = nil; c.partial = nil; c.goals = {}
+                    readLog(true, now)
+                    c.logUntil, c.endedAt = now + LOG_TAIL, now
                     say(T("CombatEnds", "Combat over"), false)
                 end
                 announceTurn(s, now)
@@ -2103,8 +2114,9 @@ function M.new(host)
                     c.spot = nil; dropWalk()
                 end
             end
-            if c.fighting then c.harm = nil end
-            if s then readLog(s.inCombat, now) end
+            -- The log says the harm in a fight, and for a moment after it: the blow that ended it.
+            if c.fighting or now < (c.logUntil or 0) then c.harm = nil end
+            if s then readLog(s.inCombat or now < (c.logUntil or 0), now) end
             if not c.fighting then flushHarm(now) end
             local armed = host.armed()
             -- An action just cancelled still shows as readied for a moment: "Action cancelled"

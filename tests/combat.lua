@@ -1102,8 +1102,19 @@ f.state.actor.conditions = nil
 f.combat.action("combatOrder")
 check(f.last() == "Tav 20 of 30 health; Imp enemy acting now 7 of 13 health", "Shift+R: " .. f.last())
 check(f.combat.action("combatHud") and f.hud == 1, "Tab opens the action bar")
+-- The blow that ends the fight is in the log with its end, a death by it a moment after: both are
+-- said, the blow before "Combat over"; later lines are quiet, as outside any fight (2026-12-27).
+f.lines[#f.lines + 1] = "Imp takes 15 damage."; f.kinds[#f.lines] = ""
 f.state.inCombat = false; f.tick()
 check(f.queued[#f.queued] == "Combat over", "the end of a fight is announced")
+check(f.queued[#f.queued - 1] == "Imp takes 15 damage.", "after the blow that ended it: " .. tostring(f.queued[#f.queued - 1]))
+f.lines[#f.lines + 1] = "Summoned Spider vanished."; f.kinds[#f.lines] = ""
+f.tick()
+check(f.queued[#f.queued] == "Summoned Spider vanished.", "a death just after the end is said too: " .. f.queued[#f.queued])
+for _ = 1, 20 do f.tick() end
+f.lines[#f.lines + 1] = "Halsin ended Wild Shape."; f.kinds[#f.lines] = ""
+f.tick()
+check(f.queued[#f.queued] ~= "Halsin ended Wild Shape.", "the log is quiet again after that")
 
 -- A planned walk is shown to the game as a resting cursor would be; when the game's move
 -- preview says it provokes attacks of opportunity, that follows the route, queued.
@@ -1918,6 +1929,21 @@ do
     b.preview = { canExecute = false, aoo = true, info = { "Not enough movement" } }; step(); said = #b.spoken
     for _ = 1, 4 do b.tick(0.25) end
     check(#b.spoken == said and not b.last():find(W, 1, true), "nor when refused: " .. b.last())
+end
+
+-- The character the game selects as a fight ends is named after the fight's last lines, not over
+-- them ("lenar" cut off the kill, 2026-12-27); one picked later interrupts as ever.
+do
+    local b = fixture()
+    b.state.inCombat, b.state.acting, b.state.myTurn = true, { "Wyll" }, true
+    b.state.actor.id, b.state.actor.name = "wyll", "Wyll"; b.tick(1); b.tick(3)
+    b.lines[1], b.kinds[1] = "Bear killed Zurk.", ""
+    b.state.inCombat = false; b.tick(0.25)
+    b.state.actor.id, b.state.actor.name = "lenar", "lenar"; b.tick(0.4); b.tick(0.4)
+    check(b.last() == "lenar" and b.queued[#b.queued] == "lenar", "the name waits its turn: " .. b.last())
+    local queued = #b.queued
+    b.tick(3); b.state.actor.id, b.state.actor.name = "gale", "Gale"; b.tick(0.4); b.tick(0.4)
+    check(b.last() == "Gale" and #b.queued == queued, "a later choice is said at once: " .. b.last())
 end
 
 -- A landing the game moves aside, off a creature, is answered; one still far off is not taken for it.
@@ -3551,4 +3577,108 @@ do
 end
 
 -- What the review of 2026-12-28 found.
+do
+    local goblin = { id = "gob", entity = "GOB", name = "Goblin", kind = "enemies", position = { 1, 0, 1 } }
+    local function fight(extra)
+        local b = fixture(extra); b.combat.asks = function() return b.asks ~= false end
+        b.position = { 0, 0, 0 }; b.state.actor.id = "tav"
+        b.state.inCombat, b.state.acting, b.state.myTurn = true, { "Tav" }, true; b.tick(); b.tick()
+        return b
+    end
+    -- Cleave rolls an attack as Ice Knife does (Zone_Cleave, SpellRoll "Attack(...)"), but is a zone:
+    -- with the cursor on a creature it is used at the place, not reviewed again at every Enter.
+    local b = fight({ areaKind = function() return "zone" end, strikesTarget = function() return true end,
+        caught = function() return { { name = "Goblin", side = "enemies" } } end,
+        pointPreviewMatches = function(p) return true, nil, p end })
+    b.preview = { canExecute = true, info = {} }
+    b.armed = { key = "Zone_Cleave/0", name = "Cleave", spell = "Zone_Cleave" }; b.tick()
+    for _ = 1, 2 do b.combat.action("interactCursor", { cursor = { 1, 0, 1 }, under = goblin }); for _ = 1, 9 do b.tick(0.1) end end
+    check(#b.used == 1 and b.used[1][1] == 1, "Cleave is used at the cursor, on a creature too: " .. b.last())
+    -- A click the game did not take leaves the choice from the bar, which the game still holds.
+    b = fight({ holds = function() return true end }); b.clicks = {}
+    b.combat.chose("Projectile_MainHandAttack", "Ranged Attack"); b.tick(); b.tick()
+    b.combat.review(goblin); for _ = 1, 4 do b.tick(0.1) end
+    b.combat.action("interactReview", { item = goblin }); b.combat.action("interactReview", { item = goblin })
+    b.clicks[1](false, nil, true); b.tick(); b.tick()
+    check(b.combat.status().armed == "Ranged Attack", "a refused click keeps the bow: " .. tostring(b.combat.status().armed))
+    b.combat.action("interactReview", { item = goblin }); b.combat.action("interactReview", { item = goblin })
+    b.clicks[2](true, nil, true)
+    check(b.combat.status().chosen == nil, "a taken one ends the choice")
+    -- A shared turn: another's end of turn changes who acts, not whose turn it is; the enemies' turn does.
+    b = fight({ holds = function() return true end })
+    b.state.acting = { "Tav", "Karlach" }; b.tick(); b.tick()
+    b.combat.chose("Projectile_MainHandAttack", "Ranged Attack"); b.tick(); b.tick()
+    b.state.acting = { "Tav" }; b.tick(); b.tick()
+    check(b.combat.status().armed == "Ranged Attack", "Karlach's end of turn leaves Tav's choice")
+    b.state.acting, b.state.myTurn = { "Goblin" }, false; b.tick(); b.tick()
+    check(b.combat.status().armed == nil, "the turn's end lets it go")
+    -- "From there" was heard for a spot since reached: with the setting off, one press uses it.
+    b = fight(); b.asks = false
+    b.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }; b.tick()
+    b.fromThere = { canExecute = true, info = {}, hit = 70 }
+    b.combat.planSpot({ 5, 0, 5 }); b.combat.review(goblin); b.tick(0.1); b.tick(0.1)
+    b.position = { 5, 0, 5 }; for _ = 1, 5 do b.tick() end
+    b.combat.action("interactReview", { item = goblin })
+    check(#b.used == 1, "no question for a spot that is no plan any more: " .. b.last())
+    -- Enter while the game still works out the aimed one's preview waits for it: a refusal shown
+    -- until then is the last target's, or a way round not searched yet (Magic Missile).
+    b = fight()
+    b.armed = { key = "Projectile_MagicMissile/1", name = "Magic Missile", spell = "Projectile_MagicMissile" }; b.tick()
+    b.taskMatch, b.preview = false, { canExecute = false, info = { "Path is interrupted!" } }
+    b.combat.review(goblin); b.tick(0.05); local said = #b.spoken
+    b.combat.action("interactReview", { item = goblin }); b.tick(0.05)
+    check(#b.spoken == said, "no answer before the game's: " .. b.last())
+    b.taskMatch, b.preview = nil, { canExecute = true, hit = 100, info = {} }; b.tick(0.1); b.tick(0.1)
+    check(b.last():find("^Magic Missile on Goblin") and b.last():find("press again", 1, true) and #b.used == 0, "then the question: " .. b.last())
+    b.combat.action("interactReview", { item = goblin }); check(#b.used == 1, "and the next press uses it")
+    -- With the setting off, a press before the opportunity attack warning asks with it; after it, not.
+    for _, late in ipairs({ false, true }) do
+        b = fight(); b.asks = false
+        b.armed = { key = "Projectile_FireBolt/0", name = "Fire Bolt", spell = "Projectile_FireBolt" }; b.tick()
+        b.preview = { canExecute = true, hit = 70, info = {}, aoo = true }
+        b.firing = { point = { 5, 0, 0 }, walk = 5, distance = 5, rise = 0 }
+        b.combat.review(goblin); b.tick(0.05); b.tick(0.05)
+        if late then for _ = 1, 20 do b.tick(0.1) end end
+        b.combat.action("interactReview", { item = goblin })
+        if late then check(#b.used == 1, "warned of, one press: " .. b.last())
+        else
+            check(#b.used == 0 and b.last():find("provokes", 1, true), "a walk that provokes is not begun unwarned: " .. b.last())
+            b.combat.action("interactReview", { item = goblin }); check(#b.used == 1, "the second press begins it")
+        end
+    end
+    -- A cone at the cursor is asked about once the character has turned: until then the game shows
+    -- the last direction's outline, with Gale in it.
+    do
+        local caught, answer = { { name = "Gale", side = "allies" } }, nil
+        b = fight({ areaKind = function() return "zone" end, caught = function() return caught end, aimArea = function() return true end,
+            pointPreviewMatches = function(p) return true, nil, p end,
+            watchArea = function(want, done) if want then answer = done end; return true end })
+        b.preview = { canExecute = true, info = {} }
+        b.armed = { key = "Zone_BurningHands/1", name = "Burning Hands", spell = "Zone_BurningHands" }; b.tick()
+        b.combat.restAt({ 0, 0, 4 }); said = #b.spoken
+        b.combat.action("interactCursor", { cursor = { 0, 0, 4 } }); for _ = 1, 3 do b.tick(0.1) end
+        check(#b.spoken == said, "nothing asked while it turns: " .. b.last())
+        caught = {}; answer(caught, 0, {}); b.tick(0.1)
+        check(b.last():find("press again", 1, true) and not b.last():find("Gale", 1, true) and #b.used == 0, "asked for the new direction: " .. b.last())
+        b.combat.action("interactCursor", { cursor = { 0, 0, 4 } }); for _ = 1, 9 do b.tick(0.1) end
+        check(#b.used == 1, "the second press casts, with no wait: " .. b.last())
+    end
+    -- The harm of the blow that ends the fight is the log's, once; harm a while later is said as ever.
+    b = fight(); b.lines[1], b.kinds[1] = "Tav takes 8 damage", ""
+    b.party = { { id = "tav", name = "Tav", health = { hp = 20, max = 30 } } }; b.tick(); b.tick()
+    b.state.inCombat = false; b.party[1].health.hp = 12; for _ = 1, 8 do b.tick() end
+    for _, line in ipairs(b.spoken) do check(not line:find("minus 8", 1, true), "not said again after the fight: " .. line) end
+    b.party[1].health.hp = 9; for _ = 1, 4 do b.tick() end
+    check(b.last():find("minus 3", 1, true), "harm out of a fight still is: " .. b.last())
+    -- A far spot asked about is no goal; one walked toward is.
+    for _, walks in ipairs({ false, true }) do
+        b = fight()
+        local ctx = { cursor = { 40, 0, 0 }, name = "Harpy", walkTo = function(_, done) done(true); return true end }
+        ctx.route = function() return { reached = true, cost = 40, nodes = { { 40, 0, 0 } }, destination = { 40, 0, 0 } } end; ctx.routeTo = ctx.route
+        b.combat.action("move", ctx); if walks then b.combat.action("move", ctx) end
+        b.state.acting, b.state.myTurn = { "Goblin" }, false; b.tick(); b.state.acting, b.state.myTurn = { "Tav" }, true; b.tick()
+        check((b.last():find("to Harpy", 1, true) ~= nil) == walks, (walks and "walked toward, kept: " or "only asked, not kept: ") .. b.last())
+    end
+end
+
 print("Combat: " .. checks .. " announcement, aiming, movement, answer and binding checks passed")
