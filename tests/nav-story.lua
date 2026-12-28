@@ -123,4 +123,55 @@ local accepted = story.DB_QuestIsAccepted
 for id in pairs(accepted) do accepted[id] = nil end
 check(heard() == nil and nav.questStoreLoad().quests.CHA_Chapel, "a story still loading makes nothing forgotten")
 accepted.CHA_Chapel = true
+
+-- The place the party is in, as the minimap writes it (Minimap.xaml binds CurrentPlayer
+-- .SelectedCharacter.PlayerCharacterProperties.CurrentSubregionName; a translated string reaches
+-- Lua as its handle, NsHelpers.inl). The game's banner says a place entered, ours only what no
+-- banner says: after a load, and back out in the larger place.
+do
+    local game = assert(loadfile(root .. "/tests/game-fixture.lua"))().new()
+    local function vm(name, props)
+        local d = game.view(name, props)
+        d.GetAllProperties = function(object)
+            local out = {}
+            for key, value in pairs(game.behind(object).props) do out[key] = game.hand(value) end
+            return out
+        end
+        return d
+    end
+    local where = vm("ls.VMPlayerCharacterProperties", { CurrentSubregionName = "hgrove" })
+    local minimap = vm("ls.UIWidget", { DataContext = vm("ls.DCMinimap", { CurrentPlayer = vm("ls.VMPlayer",
+        { SelectedCharacter = vm("ls.VMCharacter", { PlayerCharacterProperties = where }) }) }) })
+    local clock = 100000
+    Ext.Utils.MonotonicTime = function() return clock end
+    local me = game.entity({ Transform = game.struct("TransformComponent", { Transform = game.struct("Transform", { Translate = game.raw({ 0, 0, 0 }) }) }) })
+    nav.me = function() return game.hand(me) end
+    nav.myLevel = function() return "WLD_Main_A" end
+    Pad.findWidgets = function() return { { name = "Minimap", node = game.hand(minimap) } } end
+    -- The seconds after a change: what is said of the place in them, and after how many.
+    local function pass(seconds)
+        local before = #spoken
+        for second = 1, seconds do
+            clock = clock + 1000
+            game.call(nav.placeTick)
+            if #spoken > before then return spoken[#spoken], second end
+        end
+    end
+    local said = pass(8)
+    check(said and said:find("text hgrove", 1, true), "after a load the place is said: " .. tostring(said))
+    where.props.CurrentSubregionName = "hchambers"
+    pass(2)
+    nav.placeBanner = { name = "text hchambers", at = clock }
+    check(pass(10) == nil, "a place the banner named is not said again")
+    where.props.CurrentSubregionName = "hgrove"
+    local back, after = pass(10)
+    check(back and back:find("text hgrove", 1, true) and after >= 5, "back out, without a banner, ours says it once the banner's time is over: " .. tostring(back))
+    where.props.CurrentSubregionName = "ls::TranslatedStringRepository::s_HandleUnknown"
+    Pad.loca = function(handle) return handle:find("^h") and "text " .. handle or nil end
+    check(pass(10) == nil, "in no named place nothing is said")
+    -- The banner can be the first of the two to be seen.
+    nav.placeBanner = { name = "text hcamp", at = clock }
+    where.props.CurrentSubregionName = "hcamp"
+    check(pass(10) == nil, "a banner seen before the change counts as well")
+end
 print("Nav story: " .. checks .. " checks passed")

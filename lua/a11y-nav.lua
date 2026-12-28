@@ -1224,6 +1224,8 @@ M.placesLevel = nil
 M.placeMemo = nil       -- entity uuid -> place name, thrown away with the level
 M.placeNow = nil        -- what the character is standing in, kept by placeTick
 M.placeSaid = nil       -- the last place announced, so a boundary is not a bell
+M.placeSince = nil      -- since when the character stands in placeNow
+M.placeBanner = nil     -- the game's last banner of a place: { name, at } (a11y-notices)
 
 -- How far outside its own height band a place still owns a point. Floors are authored to the
 -- centimetre and characters stand on props, so a metre or two of slack is the difference
@@ -1659,15 +1661,50 @@ function M.placeMark(pos)
     return n
 end
 
+--- The place the game says the party is in: the name over its minimap, or nil.
+---
+--- Until 2026-12-28 our own outlines said it, the smallest that fits. The story decides by a
+--- priority of its own, renames places as it goes on, and marks some by a sphere, which the
+--- outlines leave out: in the druids' chambers we said "Emerald Grove".
+function M.placeShown()
+    local pad = _G.Pad
+    if pad == nil or pad.findWidgets == nil or pad.loca == nil then return nil end
+    local function props(o) return o ~= nil and soft(function() return o:GetAllProperties() end) or {} end
+    for _, w in ipairs(pad.findWidgets() or {}) do
+        if tostring(w.name):find("Minimap", 1, true) then
+            local player = props(soft(function() return w.node:GetProperty("DataContext") end)).CurrentPlayer
+            local handle = props(props(props(player).SelectedCharacter).PlayerCharacterProperties).CurrentSubregionName
+            if type(handle) == "string" and handle ~= "" then
+                local t = soft(function() return pad.loca(handle) end)
+                if type(t) == "string" and t ~= "" and t ~= handle then return t end
+            end
+        end
+    end
+    return nil
+end
+
+--- Say the place the party walked into, where the game itself does not.
+---
+--- The game shows a banner on entering a named place, and a11y-notices reads it. It shows none
+--- after a load and on stepping back out into the larger place. The banner waits its turn behind
+--- others: it came up to 4.9 s after the place had changed (178 places in the logs to 2026-12-28),
+--- so that long the place is held back.
+M.BANNER_MS = 5000
 function M.placeTick()
     local me = M.me()
     local pos = me and positionOf(me)
     if pos == nil then return false end
     soft(function() M.placeMark(pos) end)
-    local row = M.placeAt(pos)
-    local name = row and placeName(row) or nil
-    M.placeNow = name
+    local name = M.placeShown()
+    local now = soft(Ext.Utils.MonotonicTime) or 0
+    if name ~= M.placeNow then M.placeNow, M.placeSince = name, now end
     if name == nil or name == M.placeSaid then return false end
+    local since, banner = M.placeSince or now, M.placeBanner
+    if banner ~= nil and banner.name == name and banner.at >= since - M.BANNER_MS then
+        M.placeSaid = name
+        return false
+    end
+    if now - since < M.BANNER_MS then return false end
     M.placeSaid = name
     -- Queued: walking into a place is the world's news, not an answer to a press, and it lands
     -- while the player is listening to whatever they were already listening to.
