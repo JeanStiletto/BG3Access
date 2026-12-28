@@ -1194,6 +1194,8 @@ use through the corrected picking layout.
 are the quest markers the game's own map and minimap draw: in the HUD data context,
 `CurrentPlayer.WorldMap.Markers`, the rows with `Type` "QuestMarker". `WorldPos` is x,z,
 `Height` is y, `Name` is the marker label handle and `JournalItemView.Quest.Title` the quest.
+Targets close together are one marker, without a name and often without a quest: `h.markParts`
+opens it into its quests, by `QuestViews` and `CombinedMapMarkers`, as its tooltip does.
 On the Nautiloid they read "Helm" (Escape the Nautiloid) and "Captive" (Rescue the Illithid's
 Captive). The game adds and removes these as objectives change, so the list needs no step
 tracking and shows only what a sighted player sees; the same collection also lists party and

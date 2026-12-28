@@ -1335,6 +1335,61 @@ do
     check(table.concat(titles," ")=="hrefugees/hkagha hgoblins/hleaders",
         "a quest's open sub quests are read with it, finished ones and those of a finished quest are not: "..table.concat(titles," "))
 end
+-- Quest marks standing close together are drawn as one (map-markers record, log of 2026-12-21
+-- 08-10-30: Name s_HandleUnknown, no JournalItemView, one or two marks inside). What the inner
+-- ones hold is from the tooltip that lists them (Tooltips.xaml, the ls:MapMarker template: Name,
+-- QuestViews with Quest.Title), not from a log.
+do
+    local UNKNOWN="ls::TranslatedStringRepository::s_HandleUnknown"
+    local translated=Ext.Loca.GetTranslatedString
+    Ext.Loca.GetTranslatedString=function(handle) return handle==UNKNOWN and "" or translated(handle) end
+    local function questView(title) return vm("ls.QuestView",{Quest=vm("ls.Quest",{Title=title})}) end
+    local function mark(name,quest,views,inner)
+        local list={}
+        for i,title in ipairs(views or {}) do list[i]=questView(title) end
+        return vm("ls.MapMarker",{Type="QuestMarker",Name=name or UNKNOWN,Height=43.6,WorldPos=game.raw({343.4,-62.9}),
+            JournalItemView=quest and questView(quest) or game.none,QuestViews=game.list("Noesis::BaseCollection",list),
+            CombinedMapMarkers=game.list("Noesis::BaseCollection",inner or {})})
+    end
+    local function noted()
+        local found={}
+        for _,note in ipairs(h.diagnostics) do if note.kind=="merged-quest-mark" then found[#found+1]=note end end
+        return found
+    end
+    local function read(...)
+        local page=vm("ls.Minimap",{DataContext=vm("ls.DCMinimap",{CurrentPlayer=vm("ls.Player",
+            {WorldMap=vm("ls.WorldMap",{Markers=vmList(...)})})})})
+        local out,ids={},{}
+        for _,q in ipairs(h.readQuestMarkers(game.hand(page))) do
+            out[#out+1]=q.name:gsub("^Localized ","").."="..tostring(q.title)
+            check(not ids[q.handle] and q.position[2]==43.6 and q.position[1]==343.4,"each part has the mark's place and a name of its own")
+            ids[q.handle]=true
+        end
+        return table.concat(out," ")
+    end
+    local plain=read(mark("hgut","hpriestess",{"hpriestess"}))
+    check(plain=="hgut=hpriestess" and #noted()==0,"a mark of one quest is itself: "..plain)
+    local both=read(mark(nil,nil,{"hgoblins","hdruid"},{mark("hminthara","hgoblins"),mark("hhalsin","hdruid")}))
+    check(both=="hminthara=hgoblins hhalsin=hdruid","a merged mark gives each quest its own target: "..both)
+    local note=noted()[1]
+    check(note and #note.data.marks==2 and note.data.marks[1].quest=="Localized hgoblins","the first one met is logged with what lies in it")
+    local bare=read(mark(nil,nil,{"hgoblins","hdruid"},{mark("hminthara"),mark("hhalsin")}))
+    check(bare=="quest target=hgoblins quest target=hdruid","inner marks that name no quest leave the quests the tooltip lists: "..bare)
+    check(#noted()==1,"and only the first is logged")
+    check(read(mark("hhalsin","hdruid",{"hdruid","hcure"}))=="hhalsin=hdruid hhalsin=hcure","one target of two quests is given to both")
+    local none=read(mark())
+    check(none=="quest target=nil","a mark that says nothing is still a target")
+    -- Its row says what it is, not "?".
+    local markers=h.questMarkers
+    h.questMarkers=function() return h.readQuestMarkers(game.hand(vm("ls.Minimap",{DataContext=vm("ls.DCMinimap",{CurrentPlayer=vm("ls.Player",
+        {WorldMap=vm("ls.WorldMap",{Markers=vmList(mark(nil,nil,{"hgoblins","hdruid"}),mark())})})})}))) end
+    local rows={}
+    h.questRows(rows,nil,nil)
+    local names={}
+    for i,row in ipairs(rows) do names[i]=row.name.." "..#row.targets end
+    check(table.concat(names,", ")=="Localized hgoblins 1, Localized hdruid 1, quest target 1","each quest has its row, and a nameless one is not called \"?\": "..table.concat(names,", "))
+    h.questMarkers=markers; Ext.Loca.GetTranslatedString=translated
+end
 -- The people on the minimap, by entity (2026-12-08): a character marker with its GameObject's
 -- EntityUUID joins the sight snapshot with the marker's side; a trader at any distance, as its
 -- marker shows, for the scan to keep within its range (2026-12-20); what the server already

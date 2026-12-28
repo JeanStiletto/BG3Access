@@ -3159,10 +3159,10 @@ function M.new()
             local spec=MAP_TYPES[tostring(m.Type)]
             local kind=spec and spec.person and spec.kind
             if m.Type=="QuestMarker" and type(at)=="table" and tonumber(at[1]) and tonumber(at[2]) and tonumber(m.Height) then
-                local quest=uiProps(uiProps(m.JournalItemView).Quest)
-                quests[#quests+1]={handle=tostring(m.Name),name=loca(m.Name) or h.translate("Worldquests","quest target"),
-                    quest=loca(quest.Title),title=type(quest.Title)=="string" and quest.Title or nil,
-                    position={at[1],m.Height,at[2]}}
+                for _,part in ipairs(h.markParts(m)) do
+                    quests[#quests+1]={handle=part.handle,name=part.name or h.translate("Worldquests","quest target"),
+                        quest=part.quest,title=part.title,position={at[1],m.Height,at[2]}}
+                end
             elseif kind then
                 local id=uiProps(m.GameObject).EntityUUID
                 if type(id)=="string" and #id==36 then people[#people+1]={id=id,kind=kind,trader=m.Type=="Trader" or nil}
@@ -3210,6 +3210,63 @@ function M.new()
             h.diagnostic("minimap-trader-marks",{marks=#traderMarks,matched=matched,held=held,apart=apart})
         end
         return quests,people
+    end
+    -- What a quest marker of the map stands for: a list of { handle, name, title, quest }, title the
+    -- quest's handle, quest its words and handle what tells the parts of one marker apart.
+    -- Where targets lie close together the game draws one marker for all of them, without a name
+    -- of its own and often without a quest; its tooltip (Tooltips.xaml, the ls:MapMarker template)
+    -- lists the quests in QuestViews, else the names of the marks in CombinedMapMarkers. Until
+    -- 2026-12-28 such a marker was a row called "?".
+    function h.markParts(m)
+        local function each(list)
+            local out={}
+            for i=1,(list and soft(function() return #list end) or 0) do out[i]=uiProps(soft(function() return list[i] end)) end
+            return out
+        end
+        local function titleOf(view)
+            local title=uiProps(view.Quest).Title
+            return loca(title) and title or nil
+        end
+        local parts,quests,seen={},{},{}
+        local function add(name,title)
+            -- Several parts stand at one place, so the quest tells them apart.
+            local handle=tostring(name)..(title and "/"..title or "")
+            if seen[handle] then return end
+            seen[handle]=true; if title then quests[title]=true end
+            parts[#parts+1]={handle=handle,name=loca(name),title=title,quest=loca(title)}
+        end
+        local own,inner=titleOf(uiProps(m.JournalItemView)),each(m.CombinedMapMarkers)
+        local views={}
+        if not own or (soft(function() return #m.QuestViews end) or 0)>1 then
+            for _,view in ipairs(each(m.QuestViews)) do views[#views+1]=titleOf(view) end
+        end
+        if not own and #views==1 then own=views[1] end
+        if loca(m.Name) then add(m.Name,own) end
+        for _,mark in ipairs(inner) do
+            local view=each(mark.QuestViews)[1]
+            local title=titleOf(uiProps(mark.JournalItemView)) or view and titleOf(view)
+            -- An inner mark that names no quest, in a mark of several, cannot be given to one.
+            if title or #views<2 then add(mark.Name,title or own) end
+        end
+        for _,title in ipairs(views) do if not quests[title] then add(m.Name,title) end end
+        if own and not quests[own] then add(m.Name,own) end
+        if #parts==0 then add(m.Name,nil) end
+        -- The first one met is written down whole: no log showed yet what lies inside one.
+        if #inner>0 and not h.mergedMarkLogged then
+            h.mergedMarkLogged=true
+            local marks={}
+            for i,mark in ipairs(inner) do
+                local at,place=mark.WorldPos,nil
+                if type(at)=="table" then place={at[1],at[2]} end
+                marks[i]={type=tostring(mark.Type),name=loca(mark.Name) or tostring(mark.Name),
+                    quest=loca(titleOf(uiProps(mark.JournalItemView))),views=#each(mark.QuestViews),at=place}
+            end
+            local titles={}
+            for i,title in ipairs(views) do titles[i]=loca(title) end
+            h.diagnostic("merged-quest-mark",{name=tostring(m.Name),quest=loca(own),at={m.WorldPos[1],m.WorldPos[2]},
+                height=m.Height,questViews=titles,marks=marks,parts=parts})
+        end
+        return parts
     end
     function h.readQuestMarkers(node) return (h.readMinimap(node)) end
     function h.readMinimapPeople(node) return select(2,h.readMinimap(node)) end
@@ -3764,8 +3821,9 @@ function M.new()
             r.targets[#r.targets+1]=t; h.markers[t.id]=t
         end
         for _,m in ipairs(markers) do
-            local r=row(m.title or m.quest or "?")
-            if not r.objectives and m.quest then r.name=m.quest end
+            local r=row(m.title or "?")
+            if not m.title then r.name=h.translate("Worldquests","quest target")
+            elseif not r.objectives and m.quest then r.name=m.quest end
             target(r,{id=string.format("quest/%s/%.0f/%.0f/%.0f",m.handle,m.position[1],m.position[2],m.position[3]),
                 position=copy(m.position),name=m.name})
         end
