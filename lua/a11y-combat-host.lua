@@ -1392,10 +1392,53 @@ function M.new()
         -- The game works out what lies under it on its next frame.
         Ext.OnNextTick(function() Ext.OnNextTick(function() finishRest(rest, go, fail) end) end)
     end
-    -- settled(ok, reason), when given, is called once the click has gone (true) or was not made
+    -- Whether the game took a click, from its own state (logged 2026-12-28 for a buff, an attack, Magic
+    -- Missile's three picks and walks): the target stands in the cast's list two updates after the
+    -- click, the task it became runs (IsExecuting) after three, 18 to 42 ms. One it refuses changes
+    -- nothing at all (a Fire Bolt out of reach, 60 updates). Nil when the character cannot be read.
+    local function clickSigns()
+        local _, _, me = selected()
+        local controller = me and soft(function() return me.ClientCharacter.InputController end)
+        if not controller then return nil end
+        local running = soft(function() return controller.RunningTask end)
+        return { targets = soft(function() return #me.SpellCastIsCasting.Cast.ClientSpellCastTargeting.Targets end) or 0,
+            running = running ~= nil and tostring(soft(function() return running.Flags end)):find("IsExecuting", 1, true) ~= nil,
+            new = running ~= nil and soft(function() return controller.IsNewTaskStarted end) == true }
+    end
+    -- done(true, nil, true) once it did, done(false, nil, true) when it has not by TAKEN_UPDATES, five
+    -- times what the slowest took. A sign that comes after that, within TAKEN_LATE seconds, is told all
+    -- the same. A newer order, a cancel or another character ends the watch: a walk's task, or that
+    -- of a companion on the way, was taken for the refused attack's (review, 2026-12-28).
+    local TAKEN_UPDATES, TAKEN_LATE = 15, 1
+    local clicks = 0
+    local function awaitTaken(what, before, done)
+        clicks = clicks + 1
+        local mine, n, from, told, who = clicks, 0, h.time(), false, select(4, selected())
+        local function look()
+            if mine ~= clicks or select(4, selected()) ~= who then return end
+            n = n + 1
+            local s = clickSigns()
+            if not s then if not told then done(true) end return end
+            if s.targets > before.targets or s.new or s.running and not before.running then
+                trace(string.format("%s taken after %d updates, %.3f s", what, n, h.time() - from))
+                done(true, nil, true)
+                return
+            end
+            if not told and n >= TAKEN_UPDATES then
+                told = true
+                trace(string.format("%s not taken after %d updates, %.3f s", what, n, h.time() - from))
+                done(false, nil, true)
+            end
+            if told and h.time() - from >= TAKEN_LATE then return end
+            Ext.OnNextTick(look)
+        end
+        Ext.OnNextTick(look)
+    end
+    -- settled(ok, reason, sure), when given, is called once the click has gone (true) or was not made
     -- (false and why), and the host says nothing of its own: the caller's sentence for the click
     -- waits for it, so "Attacking" is not said for a click never made (2026-12-10). A refusal
-    -- returned at once (false, why) is not called back.
+    -- returned at once (false, why) is not called back. For a click that uses something (what "click")
+    -- it waits for the game's own sign that it was taken or not (awaitTaken, sure).
     local function fireOn(target, isPoint, event, padButton, what, settled)
         local pad = padMode()
         if pad and not (Ext.Graph and Ext.Graph.TapPad) then return false, "no pad tap in this extender build" end
@@ -1405,6 +1448,7 @@ function M.new()
             trace(string.format("%s %s pad=%s armed=%s canExecute=%s info=%s", what, isPoint and "point" or entityName(target),
                 tostring(pad), tostring(a and a.key), tostring(p and p.canExecute), table.concat(p and p.info or {}, " | ")))
         end)
+        clicks = clicks + 1
         if aimTarget ~= target then setAim(target, isPoint, h.time() + CLICK_HOLD)
         elseif aimUntil then aimUntil = h.time() + CLICK_HOLD end
         clickHold = h.time() + CLICK_HOLD
@@ -1437,13 +1481,15 @@ function M.new()
                     clickHold = h.time() + CLICK_HOLD
                     if aimTarget == target and aimUntil then aimUntil = clickHold end
                     -- A press the game never got is no action: say the refusal, not "Attacking".
+                    local before = what == "click" and settled and clickSigns() or nil
                     if not fire(true) then
                         local why = h.translate("CombatActionRefused", "The game refused the action")
                         if settled then settled(false, why) else h.speak(why) end
                         return
                     end
                     Ext.OnNextTick(function() fire(false) end)
-                    if settled then settled(true) end
+                    if before then awaitTaken(what, before, settled)
+                    elseif settled then settled(true) end
                 end, function(why)
                     if settled then settled(false, why) else h.speak(why) end
                 end)
@@ -1651,7 +1697,7 @@ function M.new()
         if h.armed() then h.cancel() end
         return fireOn({ point[1], point[2], point[3] }, true, "Action1", "A", "move")
     end
-    function h.cancel() return run(dc("HotBar"), "ActionCancelCommand", nil) end
+    function h.cancel() clicks = clicks + 1; return run(dc("HotBar"), "ActionCancelCommand", nil) end
     -- A readied action that takes several targets (Magic Missile's three darts) or spends a pool
     -- of hit points on them (Sleep's 24): { max, pool, chosen, names, left, canForce }, or nil
     -- when the game shows no readied slot. Seen live 2026-12-15 (probes/probe-multi.lua): the

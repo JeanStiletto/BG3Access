@@ -562,6 +562,14 @@ function M.new(host)
         say(join({ text(), not later and T("CombatPressAgain", "press again to confirm") or nil }))
         return false
     end
+    -- What a click the game did not take says (the host's awaitTaken): the game's reason as it stands
+    -- now, else the one it gave before, else that nothing came of it. p: the preview it was made under.
+    local function notTaken(p)
+        local now = host.preview()
+        if now and now.canExecute == false and #(now.info or {}) > 0 then return refusalText(now) end
+        if p and p.canExecute == false and #(p.info or {}) > 0 then return refusalText(p) end
+        return T("CombatActionRefused", "The game refused the action")
+    end
     -- A click the game took: the world drops the walk it replaces (c.used, a11y-world).
     local function orderGiven()
         if not c.used then return end
@@ -762,7 +770,8 @@ function M.new(host)
         end, p and p.aoo) then return end
         c.walkFirst = nil
         local away = firingWalk()
-        local function clicked(ok, reason)
+        local function clicked(ok, reason, sure)
+            if not ok and sure then say(notTaken(p)); return end
             if ok then orderGiven() end
             if ok and away then watchWalkFirst(p, pending.name, T("InteractionNothingHappened", "Nothing happened")) end
             say(ok and F("CombatAttacking", "Attacking %s", pending.name) or reason or T("CombatActionRefused", "The game refused the action"))
@@ -1296,8 +1305,9 @@ function M.new(host)
     local function clickAt(point, watch)
         local name = c.armed.name
         c.pointAnswer = nil
-        local function clicked(ok, reason)
-            if ok then orderGiven() end
+        local function clicked(ok, reason, sure)
+            if not ok and sure then say(notTaken(nil)); return end
+            if ok then orderGiven(); c.chosen = nil end
             if ok and watch then watch() end
             say(ok and F("CombatUsingAtCursor", "%s at the cursor", name) or reason or T("CombatActionRefused", "The game refused the action"))
         end

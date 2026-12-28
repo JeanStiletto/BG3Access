@@ -300,6 +300,11 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   the spot the game's own preview would attack from.
 - Out of a fight, the outcome of a party member's own action is read from the log as in a fight
   (hit, damage, miss, resisted); another's action out of a fight stays unsaid.
+- "X on Y" and "Attacking Y" are said once the game has taken the click, and a click it does not take says
+  the game's reason after 15 updates instead of a second or two (`awaitTaken`, 2026-12-28). Until then the
+  sentence came with the key press: "Fire Bolt on Eagle Eye Neem", and a second later "Target is too far!".
+  The signs are the game's: a target more in the cast's `Targets` (two updates after the click), a running
+  task with `IsExecuting` (three). Traced as "click taken" and "click not taken". Not yet heard.
 - Several targets (Magic Missile's three darts) and a pool of hit points (Sleep's 24), read live
   on 2026-12-15 with `probes/probe-multi.lua`:
   - The readied slot's `MaxTargets` and `MaxTargetingHP` (0 without a pool). Readying says

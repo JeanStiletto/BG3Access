@@ -1656,6 +1656,41 @@ do
     frame(); frame(); frame()
     check(outcome == true and table.concat(fired, " ") == "Action1+ Action1-", "and the caller is told the click went")
     fired = {}
+    -- Whether the game took the click, by the states logged on 2026-12-28 (asks, 529737.144 to
+    -- 531109.638): a target more in the cast's list at update 2, or the running task at 3; one it
+    -- refuses changes nothing. An older extender's or a character that cannot be read: as before.
+    do
+        local kept = { me.ClientCharacter, me.SpellCastIsCasting, h.time }
+        local clock = 1000
+        h.time = function() clock = clock + 0.001; return clock end
+        local controller, targets = { IsNewTaskStarted = false }, {}
+        me.ClientCharacter = { InputController = controller }
+        me.SpellCastIsCasting = { Cast = { ClientSpellCastTargeting = { Targets = targets } } }
+        local told
+        local function use() told = {}; check(h.useOn(me, function(ok, why, sure) told[#told + 1] = { ok = ok, why = why, sure = sure } end), "a click") end
+        local function frames(n) for _ = 1, n do frame() end end
+        use(); frames(4); check(#told == 0, "a click that has gone says nothing yet")
+        targets[1] = {}; frames(1); check(#told == 1 and told[1].ok == true and told[1].sure == true, "a target taken is the game's yes")
+        frames(80); check(#told == 1, "told once")
+        use(); frames(4); controller.RunningTask = { Flags = "ecl::CharacterTaskFlags(IgnoreAP,IsExecuting)" }; controller.IsNewTaskStarted = true
+        frames(1); check(#told == 1 and told[1].ok, "and so is the task it became")
+        -- The attack before still running: only a new task or target is this click's.
+        controller.IsNewTaskStarted = false
+        use(); frames(12); check(#told == 0, "the last attack still running is no sign")
+        controller.RunningTask = nil; frames(10)
+        check(#told == 1 and told[1].ok == false and told[1].sure == true and told[1].why == nil, "one that changes nothing was not taken")
+        frames(5); targets[2] = {}; frames(1)
+        check(#told == 2 and told[2].ok == true, "a sign that comes late is still told")
+        use(); frames(3); local older = told; use(); frames(3); targets[3] = {}; frames(30)
+        check(#older == 0 and #told == 1, "a newer click takes the watch over")
+        use(); frames(3); clock = clock + 5; frames(40); check(#told == 1 and #nextTicks == 0, "and the watch ends")
+        -- Refused, and then something else is ordered: its task is not the click's (review, 2026-12-28).
+        use(); frames(19); check(#told == 1 and told[1].ok == false, "refused")
+        h.moveTo({ 9, 0, 9 }); controller.RunningTask = { Flags = "ecl::CharacterTaskFlags(IsExecuting)" }; controller.IsNewTaskStarted = true
+        frames(12); check(#told == 1, "a walk ordered after it is not the attack: " .. #told)
+        controller.RunningTask, controller.IsNewTaskStarted = nil, false; h.aim(nil); frames(5)
+        fired = {}
+    end
     -- The menu: the game's ContextMenu event, the same way out of a fight.
     fired = {}
     local fighting = me.CombatParticipant; me.CombatParticipant = nil
@@ -2017,6 +2052,9 @@ do
     check(g.last() == "Gale can level up" and #g.spoken == before + 1, "the next level is said again: " .. g.last())
 end
 
+-- What is said of a click waits for the game's word on it (the host's awaitTaken: ok, no reason, sure).
+-- The case refused is the Fire Bolt of 2026-12-28, 531108.838: "Fire Bolt on Eagle Eye Neem" was said at
+-- the key press, its refusal a second later.
 -- Several targets (Magic Missile's three darts) and a pool of hit points (Sleep's 24), from the
 -- game's own list of the targets taken (host.targeting; seen live 2026-12-15). Each one taken is
 -- said with its place in the count, the click that takes the last is the cast, and Shift+Enter
