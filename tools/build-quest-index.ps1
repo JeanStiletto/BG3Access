@@ -126,6 +126,7 @@ foreach ($qn in $qdoc.SelectNodes("//node[@id='Quest']")) {
     $quests[$qid] = [pscustomobject]@{
         title    = Clean-Handle $q["QuestTitle"]
         category = $q["CategoryID"]
+        hidden   = $q["QuestVisiblity"] -eq "false"   # the game's own spelling
         steps    = $steps
     }
 }
@@ -234,7 +235,7 @@ W '-- language of its own.'
 W '--'
 W '--   M.obj[objectiveID] = { questID, descHandle, markerID... }'
 W '--   M.mk[markerID]     = { { level, type, uuid, labelHandle }, ... }'
-W '--   M.q[questID]       = { titleHandle, categoryID }'
+W '--   M.q[questID]       = { titleHandle, categoryID, hidden }  -- hidden: true when the journal never shows it'
 W '--   M.cat[categoryID]  = { sortingPriority, nameHandle }  -- the journal own sections'
 W '--   M.oh[descHandle]   = objectiveID   -- built at load: the objective a journal line is'
 if ($WithSteps) {
@@ -269,7 +270,8 @@ W ''
 
 W 'M.q = {'
 foreach ($qid in ($quests.Keys | Sort-Object)) {
-    W ('[' + (Q $qid) + ']={' + (Q $quests[$qid].title) + ',' + (Q $quests[$qid].category) + '},')
+    $more = if ($quests[$qid].hidden) { ',true' } else { '' }
+    W ('[' + (Q $qid) + ']={' + (Q $quests[$qid].title) + ',' + (Q $quests[$qid].category) + $more + '},')
 }
 W '}'
 W ''

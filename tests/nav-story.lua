@@ -1,0 +1,111 @@
+-- What the server hears of the story and what the client says of it (a11y-nav-server, a11y-nav):
+-- both halves joined by a net of the test's own. How the store is kept is nav-quests.lua's.
+local root = assert(arg[1])
+local checks = 0
+local function check(ok, message) checks = checks + 1; assert(ok, message) end
+_P = function() end
+local sent = {}
+Ext = { IO = { LoadFile = function() end, SaveFile = function() end }, Utils = { MonotonicTime = function() return 0 end },
+    Json = { Stringify = function(t) sent[#sent + 1] = t; return "#" .. #sent end,
+        Parse = function(s) return sent[tonumber(s:sub(2))] end },
+    Entity = { GetAllEntitiesWithComponent = function() return {} end } }
+A11y = assert(loadfile(root .. "/lua/a11y-menu.lua"))()
+local nav = assert(loadfile(root .. "/lua/a11y-nav.lua"))()
+local store = { quests = {} }
+nav.questStoreLoad, nav.questStoreSave = function() return store end, function() end
+
+-- What the story asks for and what the game does (2026-12-28). The events, their arguments and
+-- their order are the ones of the Osiris logs of 2026-12-07 11-38 and 2026-12-26 14-56-23:
+-- QuestAccepted, by which the story fills DB_QuestIsAccepted, then QuestUpdateUnlocked once for
+-- each character of the party; at a quest's end QuestClosed, then the last step's event.
+local osiris, story, spoken = {}, { DB_QuestIsAccepted = {}, DB_QuestIsClosed = {} }, {}
+Osi = {}
+for name, rows in pairs(story) do
+    Osi[name] = { Get = function(_, quest)
+        local out = {}
+        for id in pairs(rows) do if quest == nil or id == quest then out[#out + 1] = { id } end end
+        return out
+    end }
+end
+local halves = {}
+Ext.Osiris = { RegisterListener = function(event, arity, _, fn) osiris[event] = { arity = arity, fn = fn } end }
+Ext.Events = {
+    NetMessage = { Subscribe = function(_, fn) halves[#halves + 1] = fn; return #halves end, Unsubscribe = function() end },
+    Tick = { Subscribe = function() return 1 end, Unsubscribe = function() end } }
+Ext.Net = {
+    BroadcastMessage = function(channel, body) halves[2]({ Channel = channel, Payload = body }) end,
+    PostMessageToServer = function(channel, body) halves[1]({ Channel = channel, Payload = body }) end }
+QuestData = assert(loadfile(root .. "/lua/a11y-questdata.lua"))()
+Pad = { findWidgets = function() return {} end, loca = function(handle) return "text " .. handle end,
+    say = function(text) spoken[#spoken + 1] = text end }
+assert(loadfile(root .. "/lua/a11y-nav-server.lua"))().listen()
+nav.listen()
+local PARTY = { "S_Player_Gale", "S_Player_Wyll", "S_Player_Astarion" }
+local function event(name, ...)
+    local listener = osiris[name]
+    if listener then
+        check(listener.arity == select("#", ...), name .. " is listened to with its own arguments")
+        listener.fn(...)
+    end
+end
+local function unlocked(quest, step)
+    event("QuestUpdateUnlocked", "Elves_Female_Drow_Seldarine_Player", quest, step)
+    for _, character in ipairs(PARTY) do event("QuestUpdateUnlocked", character, quest, step) end
+end
+local function accept(quest) story.DB_QuestIsAccepted[quest] = true; event("QuestAccepted", "Elves_Female_Drow_Seldarine_Player", quest) end
+local function close(quest) story.DB_QuestIsClosed[quest] = true; event("QuestClosed", quest) end
+-- What the once-a-second pass says of the quests now.
+local function heard() local before = #spoken; nav.questTick(); return spoken[before + 1] end
+local function objective(id) return "text " .. QuestData.obj[id][2] end
+
+check(heard() == nil, "a game without quests announces nothing")
+accept("CHA_Chapel")
+unlocked("CHA_Chapel", "BanditTalking")
+local first = heard()
+check(first and first:find(objective("CHA_Chapel_FindWay"), 1, true), "a new step says its objective: " .. tostring(first))
+check(heard() == nil, "once, though the event came for each of the four")
+unlocked("CHA_Chapel", "AccessedTemple")
+heard()
+event("QuestUpdate", "Elves_Female_Drow_Seldarine_Player", "CHA_Chapel", "BanditTalking")
+check(heard() == nil, "the story asking again for a step long reached changes nothing")
+unlocked("ORI_Avatar_ShadowHeart", "AbsoluteBox")
+check(heard() == nil and nav.questStoreLoad().quests.ORI_Avatar_ShadowHeart == nil, "a quest of another hero is not announced")
+check(nav.stepsHeard["ORI_Avatar_ShadowHeart/AbsoluteBox"], "the step itself is known to be reached")
+accept("HIDDEN_WLD_Rewards")
+unlocked("HIDDEN_WLD_Rewards", QuestData.steps.HIDDEN_WLD_Rewards[1][1])
+check(heard() == nil, "a quest the journal never shows is not announced")
+
+accept("DEN_SnakeCourt")
+unlocked("DEN_SnakeCourt", "MetParent")
+check(heard() ~= nil, "a second quest moves and is announced")
+close("DEN_SnakeCourt")
+unlocked("DEN_SnakeCourt", "ParentThankful")
+local after = nav.questStoreLoad()
+check(after.quests.DEN_SnakeCourt == nil and after.last == "CHA_Chapel", "a closed quest leaves the store, the one before it is the last again")
+check(heard() == nil, "which is no news")
+
+-- A load: the client starts anew, and the store holds a quest since closed and, from before this
+-- change, one the player never had, as the last. The game is asked before anything is said.
+local function reload()
+    nav.questOpen, nav.questsAskedAt, nav.questAnnounced = {}, nil, nil
+end
+after.quests.ORI_COM_Gale = { title = "Gale", tasks = { { handle = "hgale", text = "Stabilise the orb" } } }
+after.quests.DEN_SnakeCourt = { title = "Arabella", tasks = { { handle = "hsnake", text = "Rescue Arabella" } } }
+after.last = "ORI_COM_Gale"
+reload()
+heard()
+local again = heard() or spoken[#spoken]
+check(again:find(objective(nav.objectiveId(after.quests.CHA_Chapel.tasks[1])), 1, true), "after a load the newest quest still open is said: " .. again)
+local kept = nav.questStoreLoad().quests
+check(kept.CHA_Chapel and not kept.ORI_COM_Gale and not kept.DEN_SnakeCourt, "and the others are forgotten")
+reload()
+local answer = Ext.Net.PostMessageToServer
+Ext.Net.PostMessageToServer = function() end
+check(heard() == nil, "without the game's answer a remembered objective is not said")
+Ext.Net.PostMessageToServer = answer
+reload()
+local accepted = story.DB_QuestIsAccepted
+for id in pairs(accepted) do accepted[id] = nil end
+check(heard() == nil and nav.questStoreLoad().quests.CHA_Chapel, "a story still loading makes nothing forgotten")
+accepted.CHA_Chapel = true
+print("Nav story: " .. checks .. " checks passed")

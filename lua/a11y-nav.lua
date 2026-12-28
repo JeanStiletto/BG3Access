@@ -3008,8 +3008,12 @@ local function onNet(channel, payload)
         M.stepsHeard = M.stepsHeard or {}
         M.stepsHeardCount = (M.stepsHeardCount or 0) + 1
         M.stepsHeard[tostring(msg.quest) .. "/" .. tostring(msg.step)] = M.stepsHeardCount
-        soft(function() M.questStep(tostring(msg.quest), tostring(msg.step)) end)
+        -- An objective is the player's only while the quest is open: the game also reaches steps
+        -- of quests it never gave (another hero's own story).
+        if msg.open then soft(function() M.questStep(tostring(msg.quest), tostring(msg.step)) end) end
     end
+    if msg.cmd == "questClosed" then soft(function() M.questClosed(tostring(msg.quest)) end) end
+    if msg.cmd == "quests" then soft(function() M.questsAnswered(msg.asked, msg.open) end) end
     if msg.cmd == "waypoints" then
         soft(function() M.waypointsKnown(msg.ids, msg.fresh) end)
     end
@@ -3603,18 +3607,80 @@ function M.questFold()
     M.questStoreSave(key)
 end
 
---- The one task, for the callers that want one: the last quest the journal showed.
-function M.questRecall()
+--- The quests of the store the game has said are open, in this session.
+---
+--- The store is older than the session: a save can hold a quest since closed, and those written
+--- before 2026-12-28 hold quests the player never had. So after a load the server is asked, and
+--- until it answers a remembered objective is not said.
+M.questOpen = {}
+M.questsAskedAt = nil
+M.QUESTS_RETRY_MS = 5000
+
+function M.questsAsk(store)
+    local at = soft(Ext.Utils.MonotonicTime) or 0
+    if M.questsAskedAt ~= nil and at - M.questsAskedAt < M.QUESTS_RETRY_MS then return end
+    M.questsAskedAt = at
+    local ids = {}
+    for id in pairs(store.quests) do if not M.questOpen[id] then ids[#ids + 1] = id end end
+    table.sort(ids)
+    local body = soft(Ext.Json.Stringify, { cmd = "questsAsk", quests = ids })
+    if body ~= nil then soft(function() Ext.Net.PostMessageToServer(M.CHANNEL, body) end) end
+end
+
+--- Take quests out of the store. When the last one heard goes, the newest of the others is it.
+local function questsDrop(ids)
     local store = M.questStoreLoad()
-    local q = store.last and store.quests[store.last]
-    if q == nil then
-        -- No "last" - any quest will do, and there is normally only one.
-        for key, entry in pairs(store.quests) do
-            q = entry
-            store.last = key
-            break
+    for _, id in ipairs(ids) do
+        store.quests[id], M.questOpen[id] = nil, nil
+    end
+    if store.last ~= nil and store.quests[store.last] == nil then
+        store.last = nil
+        local newest = 0
+        for id, entry in pairs(store.quests) do
+            if (tonumber(entry.at) or 0) > newest then store.last, newest = id, entry.at end
         end
     end
+    -- The keys that changed, for a store that is saved one quest at a time.
+    M.questStoreSave(table.unpack(ids))
+end
+
+--- Never in the journal: the quests the story only gives rewards through (HIDDEN_WLD_Rewards).
+local function questHidden(id)
+    local qd = _G.QuestData
+    local q = qd ~= nil and qd.q[id] or nil
+    return q ~= nil and q[3] == true
+end
+
+--- The server's answer to questsAsk. A quest heard to move since then is open whatever it says.
+function M.questsAnswered(asked, open)
+    local yes, gone = {}, {}
+    for _, id in ipairs(open or {}) do yes[id] = true end
+    for _, id in ipairs(asked or {}) do
+        if yes[id] and not questHidden(id) then M.questOpen[id] = true
+        elseif not M.questOpen[id] then gone[#gone + 1] = id end
+    end
+    if #gone > 0 then
+        _P("[nav] quests not open in this game, forgotten: " .. table.concat(gone, ", "))
+        questsDrop(gone)
+    end
+end
+
+--- A quest is over. The one that takes its place as the last heard is no news, so it is not said.
+function M.questClosed(quest)
+    local store = M.questStoreLoad()
+    local wasLast = store.last == quest
+    questsDrop({ quest })
+    if wasLast then
+        local s = M.questRecall()
+        M.questAnnounced = s and s.text or nil
+    end
+end
+
+--- The one task, for the callers that want one: that of the last quest that moved.
+function M.questRecall()
+    local store = M.questStoreLoad()
+    if store.last ~= nil and not M.questOpen[store.last] then M.questsAsk(store) return nil end
+    local q = store.last and store.quests[store.last]
     if q == nil or q.tasks == nil or q.tasks[1] == nil then return nil end
     -- The title as the entry recorded it. The key may be a quest id, which is not a thing to
     -- say out loud; entries written before this file kept titles have no title field and the
@@ -3637,7 +3703,7 @@ function M.questStep(quest, step)
     local qd = _G.QuestData
     if qd == nil or type(qd.steps) ~= "table" then return false end
     local rows = qd.steps[quest]
-    if rows == nil then return false end
+    if rows == nil or questHidden(quest) then return false end
 
     local oid = nil
     for i = 1, #rows do
@@ -3667,8 +3733,11 @@ function M.questStep(quest, step)
     -- half already made under the title is taken over rather than left to sit beside this one.
     local taken = quest ~= title and store.quests[title] ~= nil and title or nil
     if taken then store.quests[title] = nil end
-    store.quests[quest] = { title = title, tasks = { { handle = handle, text = L(handle) } } }
+    local at = 0
+    for _, entry in pairs(store.quests) do at = math.max(at, tonumber(entry.at) or 0) end
+    store.quests[quest] = { title = title, tasks = { { handle = handle, text = L(handle) } }, at = at + 1 }
     store.last = quest
+    M.questOpen[quest] = true
     M.questStoreSave(quest, taken)
     _P("[nav] quest " .. tostring(quest) .. " -> " .. tostring(step) .. " -> " .. oid)
     return true

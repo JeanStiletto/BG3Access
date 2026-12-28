@@ -1472,7 +1472,8 @@ on, the objective and the targets change with it. Quest rows are left out of Eve
 - A script target drops out in any of these cases:
   - every step it moves is reached. The server answers this every 3 s for all steps of the
     open quests, by the game's `Osi.QuestUpdateIsUnlocked(character, quest, step)`. The steps
-    heard live (`Nav.stepsHeard`) and the journal entries the HUD holds count too;
+    heard live (`Nav.stepsHeard`, the game's event `QuestUpdateUnlocked`) and the journal entries
+    the HUD holds count too;
   - the party carries the item (for take);
   - the target is dead (for defeat).
 
