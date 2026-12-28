@@ -1753,6 +1753,8 @@ do
     check(#b.spoken == said + 1 and b.last() == "Confirm Blade Ward", "Blade Ward, which waits, is: " .. b.last())
 end
 
+-- A jump's preview that never moves is the answer after a moment: beside a door or a creature the
+-- game keeps the place it has, and the rest ended in "No preview for this target" (2026-12-27).
 -- A cone's set is taken once the character has turned to the aim: read before, "catches nobody" was
 -- said of a goblin a step away (2026-12-27, the facings of that log).
 do
@@ -1795,6 +1797,22 @@ do
     -- The neighbour: a blast at a point does not depend on the facing.
     watch({ point = aimed }); frame(); check(answer and answer.n == 1, "an area at a point answers at once")
     _G.Ext, _G.Nav = saved.Ext, saved.Nav
+end
+
+-- A landing the game moves aside, off a creature, is answered; one still far off is not taken for it.
+do
+    local j
+    j = fixture({ groundOnly = function() return true end, aimArea = function() return true end,
+        pointPreviewMatches = function(p) local t = j.target; return math.sqrt((t[1] - p[1]) ^ 2 + (t[3] - p[3]) ^ 2) <= 1, "elsewhere", { t[1], t[2], t[3] } end })
+    j.armed = { key = "Projectile_Jump/0", name = "Jump", spell = "Projectile_Jump" }; j.tick()
+    j.preview, j.target = { canExecute = true, info = {} }, { 382.8, 33, -24.2 }
+    local said = #j.spoken
+    j.combat.restAt({ 383.9, 33, -24.2 }); for _ = 1, 4 do j.tick(0.05) end
+    check(#j.spoken == said, "not at once")
+    j.combat.restAt({ 387, 33, -24.2 }); for _ = 1, 24 do j.tick(0.05) end
+    check(j.last() == "No preview for this target", "4 m off is another spot's: " .. j.last())
+    j.target = { 387, 36, -24.2 }; j.combat.restAt({ 388.5, 33, -24.2 }); said = #j.spoken; for _ = 1, 15 do j.tick(0.05) end
+    check(#j.spoken == said, "nor is one on another level")
 end
 
 -- The threat key: who can attack the planned spot next turn, else the character's own, by name.
@@ -1970,7 +1988,7 @@ do
     local saved = { Ext = _G.Ext, Nav = _G.Nav }
     local routes = 0
     _G.Ext = { UI = { GetRoot = function() return root end }, Entity = { Get = function(u) return entities[u] end },
-        Stats = { Get = function() return nil end } }
+        Stats = { Get = function() return nil end }, Utils = { MonotonicTime = function() return 1000 end } }
     _G.Nav = { nameOf = function(e) return e.Uuid.EntityUuid end,
         positionOf = function(e) return e == me and { 0, 0, 0 } or { 10, 0, 0 } end }
     _G.WorldUI = { host = { path = function() routes = routes + 1; return { reached = true, cost = 7 } end } }
@@ -2016,6 +2034,35 @@ do
     preview.TaskType, preview.Spell = "Spell", { Prototype = "Projectile_FireBolt" }
     check(h.previewMatches(imp, "Projectile_FireBolt") == true, "the readied spell's own task is")
     check(h.previewMatches(mari, "Projectile_FireBolt") == false, "but not for another creature")
+    -- Magic Missile looks for a way round what blocks it, and shows the blocked flight until it
+    -- is found: that "blocked" waits until the game's search is over; another spell's does not.
+    do
+        local clock, realTime = 50, h.time
+        h.time = function() return clock end
+        preview.TaskType, preview.Target, preview.Result = "Spell", { Target = imp }, { Target = { Target = imp } }
+        preview.TaskInfo = { Succeeded = true, Error = 0, Texts = {} }
+        preview.MoveInSpellRangeCache = { Solution = {} }
+        targeting.CastStartPosition = { 0, 1, 0 }
+        local function frame(at) clock = at; h.frame(true); h.frame(false); return h.answerSettled() end
+        preview.Spell = { Prototype = "Projectile_MagicMissile" }
+        entry.PathInterrupted, entry.field_9 = true, false
+        frame(50); frame(50.02)
+        check(frame(50.1) == false and frame(50.7) == false, "Magic Missile's blocked flight waits while the game searches")
+        entry.PathInterrupted, entry.field_9 = false, true
+        frame(50.72)
+        check(frame(50.74) == true, "and the answer is taken as soon as the way is found")
+        entry.PathInterrupted, entry.field_9 = true, false
+        check(frame(60) == false and frame(60.02) == false, "a second block waits on its own")
+        entry.field_9 = true
+        check(frame(60.04) == true, "the search over with no way found, it is blocked at once")
+        preview.Spell = { Prototype = "Projectile_FireBolt" }
+        frame(70)
+        check(frame(70.02) == true, "a spell with one straight flight, which searches none, as well")
+        entry.PathInterrupted, entry.field_9 = false, nil
+        targeting.CastStartPosition = { 6, 2, 0 }
+        h.time = realTime
+        preview.Result, preview.TaskInfo, preview.MoveInSpellRangeCache = nil, nil, nil
+    end
     -- A cast with no phase to read is not one under way; a preparing phase is a readied action.
     check(h.casting() == false, "a cast without a phase is not under way")
     cast.ClientSpellCastState = { CastPhase = "PrepareUpdate" }

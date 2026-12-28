@@ -174,6 +174,13 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   said. An open route request (`PathId`) was counted as unsettled at first and is not: one
   stayed open 19 frames on an answer long final, and that ettercap was never said. Replayed
   over both fights (70 aims), every aim the game took was read on the answer that then stood.
+  A spell with a projectile that finds its own way (Magic Missile: the second of its
+  `Trajectories` has `ProjectilePath` Pathfind) shows the blocked straight flight, often still
+  ending at the last target, until the way round is found, up to 0.23 s later (2026-12-27). The
+  game says itself when that search is over: the preview's projectile step (0x141ee0b00) sets the
+  flight entry's byte at +9 (`field_9`) from the search's result, and `CannotFindPath` when there is
+  no way; for a flight that searches none it is true from the start. So "blocked" waits for it. A
+  fixed 0.4 s stood in for it until 2026-12-28.
   The waits each part of the answer had before (whose firing spot, whose flight, whether the two
   agree, whose the HUD's task is) went the same day: in the 50 aims said under the settle rule
   none of them held an aim back, and the HUD task's own target was never once readable. Only the
@@ -617,7 +624,11 @@ movement allows along the game's own route:
     refused 2 m ledge answered for the floor above, when the game took a few frames to move its
     preview (the follow-up of 2026-12-20). A new aim now notes where the preview's target stood
     before the game was aimed, and the preview counts only once it has left that place, or
-    lies within 0.1 m of the new point.
+    lies within 0.1 m of the new point. One that stays there through six looks and 0.3 s is the
+    answer all the same: 9 of 67 rests of a jump, most of them beside a creature, a door or a
+    fire bowl, waited the whole second and said "No preview for this target" (2026-12-27). The
+    trace names why a point got no answer: it showed the landing moved aside, 1.1 m off a spider,
+    so a preview that rests within 2 m on the same level counts as well.
 - That refusal had a second cause. ClientControl was on two party members, Shadowheart and
   "Us" (the intellect devourer), and `Nav.me()` took the first, Us, whose turn it was not and
   whose input controller was inactive. Routes and cuts were then measured from Us while the

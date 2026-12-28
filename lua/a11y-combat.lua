@@ -336,6 +336,21 @@ function M.new(host)
     -- How far apart two points are, in metres.
     local function apart(a, b) return math.sqrt((a[1] - b[1]) ^ 2 + (a[2] - b[2]) ^ 2 + (a[3] - b[3]) ^ 2) end
     local POINT_ON, PREVIEW_MOVED = 0.1, 0.05
+    -- How long a preview that has not moved is taken for the last point's: the game needs a few
+    -- frames to move it, so both a number of looks (one a frame) and a time, for slow computers.
+    local STILL_LOOKS, STILL_FOR = 6, 0.3
+    -- A landing spot taken by a creature or a thing is moved aside by the game: 1.1 m beside a spider
+    -- (2026-12-27), past the metre within which a preview counts for the point. One that rests
+    -- within ASIDE of it, on the same level, for as long is the game's answer there as well.
+    local ASIDE, LEVEL = 2, 2.3
+    local function restsAside(q, target, now)
+        if not target or q.zone or math.abs(target[2] - q.point[2]) > LEVEL
+            or math.sqrt((target[1] - q.point[1]) ^ 2 + (target[3] - q.point[3]) ^ 2) > ASIDE then q.aside = nil; return false end
+        local a = q.aside
+        if not a or apart(target, a.at) > PREVIEW_MOVED then q.aside = { at = target, since = now, looks = 0 }; return false end
+        a.looks = a.looks + 1
+        return a.looks >= STILL_LOOKS and now - a.since >= STILL_FOR
+    end
     -- The cursor came to rest (a11y-world's settle) with an area spell readied: the game is aimed
     -- at the point, and who the area catches there is said once the game has worked it out (tick).
     -- WrathAccess's area preview: the readout comes when the cursor stops, not on every step.
@@ -686,6 +701,12 @@ function M.new(host)
         -- second Enter or an I before the preview came clicked now and again when it came.
         if c.pending then c.pending.use = nil end
         if notMyTurn() then return end
+        -- And one while that preview is still worked out waits for it as well: read at once it was the
+        -- last target's, or a way round not searched yet, and refused what the game allows.
+        if c.pending then
+            if c.pending.id == item.id then c.pending.use, c.pending.useCtx = item, ctx; return end
+            c.pending.use = nil
+        end
         -- The game's own refusal (the cursor text a sighted player sees) instead of a dead click,
         -- unless it is one the game's click walks past.
         local p = host.preview()
@@ -2199,16 +2220,24 @@ function M.new(host)
             -- A preview still where it stood before the aim is the last point's (newPointAim).
             if match == true and q.was and target and not q.moved then
                 if apart(target, q.was) > PREVIEW_MOVED then q.moved = true
-                elseif apart(target, q.point) > POINT_ON then match, why = false, "preview still at the last point" end
+                elseif apart(target, q.point) > POINT_ON then
+                    -- One that stays there is the answer after all: beside a creature, a door or a
+                    -- fire bowl the game keeps the place it has, and the wait ended in "No preview
+                    -- for this target" (9 of 67 rests in a jump, 2026-12-27).
+                    q.looks = (q.looks or 0) + 1
+                    if q.looks <= STILL_LOOKS or now - q.at < STILL_FOR then match, why = false, "preview still at the last point" end
+                end
             end
+            if match == false and restsAside(q, target, now) then match, why = true, "moved aside" end
             local ready = settled(q, match, now)
             if ready ~= nil then
                 c.pointAim = nil
                 local p = ready and host.preview() or nil
                 local off = p and p.canExecute ~= false and host.takeoff and host.takeoff() or nil
                 if host.trace then
-                    host.trace(string.format("point preview %s at %.1f/%.1f/%.1f ready=%s canExecute=%s info=%s%s%s", tostring(c.armed.spell),
-                        q.point[1], q.point[2], q.point[3], tostring(ready), tostring(p and p.canExecute), table.concat(p and p.info or {}, " | "),
+                    host.trace(string.format("point preview %s at %.1f/%.1f/%.1f ready=%s%s canExecute=%s info=%s%s%s", tostring(c.armed.spell),
+                        q.point[1], q.point[2], q.point[3], tostring(ready), why and " (" .. tostring(why) .. ")" or "",
+                        tostring(p and p.canExecute), table.concat(p and p.info or {}, " | "),
                         q.use and ", Enter" or "",
                         off and string.format(" takeoff=%.1f/%.1f/%.1f walk=%s straight=%.1f hazard=%s", off.point[1], off.point[2], off.point[3],
                             tostring(off.walk), off.distance, off.hazard and tostring(off.hazard.name) or "-") or ""))

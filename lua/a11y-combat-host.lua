@@ -1240,6 +1240,12 @@ function M.new()
                     .. tostring(soft(function() return entry.PathInterrupted end)) .. tostring(soft(function() return entry.ReachesTarget end))
                     .. at(soft(function() return entry.EndPosition end))
                 if launch and start and flat(launch, start) > SAME_SPOT then busy = true end
+                -- A projectile that finds its own way round what blocks it (Magic Missile) shows
+                -- the blocked flight until its way is found. The game says itself when that search
+                -- is over, with a way or without (0x141ee0b00: field_9 is set from the search's
+                -- result, and stays true for a flight that searches none).
+                if soft(function() return entry.PathInterrupted end) == true
+                    and soft(function() return entry.field_9 end) == false then busy = true end
             end
         end
         return table.concat(parts, "|"), busy
@@ -1250,7 +1256,9 @@ function M.new()
             answer.frame = frameNo
             local _, _, me = selected()
             local seen, busy = nil, false
-            if me then seen, busy = answerPrint(me) end
+            if me then
+                seen, busy = answerPrint(me)
+            end
             if seen ~= answer.seen or busy then answer.seen = seen; answer.since = frameNo end
         end
         return answer.seen ~= nil and frameNo > answer.since
