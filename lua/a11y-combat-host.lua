@@ -505,6 +505,63 @@ function M.new()
         end
         return shot
     end
+    -- A ranged attack has a disadvantage of its own while an enemy other than its target threatens
+    -- the attacker (the target counts by its distance, under 3 m, from the spot GetHitChance is
+    -- given). The game reads who threatens from the character as it stands now
+    -- (eoc::combat::IsThreatenedComponent), wherever the shot is asked from: from a spot beside
+    -- another enemy the disadvantage was missing, and it stayed for a spot out of a melee. So for a
+    -- planned spot it is asked again there, by the rule the game fills that component with
+    -- (esv::combat::ThreatenedSystem, read in bg3_dx11 2026-12-29): an enemy in the fight that can
+    -- act, as far on the flat as its threat range and the character's own size reach, and less
+    -- than HighGroundThreshold above or below. Of enemies the game does not show nothing is told.
+    -- Returns { now, there, by }, or nil when it cannot be read or does not count.
+    local function threatAt(me, spell, target, point)
+        local roll = soft(function() return tostring(Ext.Stats.Get(spell).SpellRoll.Default) end)
+        if not (roll and roll:find("^%s*Attack%(AttackType%.Ranged")) then return nil end
+        local size = tonumber((soft(function() return me.Bound.Bound.AIBounds.Hit.Size * me.Bound.Bound.Scale end)))
+        if not size then return nil end
+        local world = _G.WorldUI and _G.WorldUI.host
+        local height = world and world.extraData and world.extraData("HighGroundThreshold", 2.3) or 2.3
+        local aimed = uuidOf(target)
+        local out = { now = false, there = false }
+        local by = soft(function() return me.CombatIsThreatened.ThreatenedBy end)
+        for i = 1, tonumber(by and soft(function() return #by end)) or 0 do
+            if soft(function() return uuidOf(by[i]) end) ~= aimed then out.now = true end
+        end
+        local known = false
+        for _, who in ipairs(h.enemies()) do
+            local e = who.entity
+            local at = uuidOf(e) ~= aimed and _G.Nav.positionOf(e)
+            local range = tonumber((soft(function() return e.ThreatRange.Range end)))
+            known = known or range ~= nil
+            if at and range and math.abs(at[2] - point[2]) < height
+                and math.sqrt((at[1] - point[1]) ^ 2 + (at[3] - point[3]) ^ 2) <= range + size + 0.01
+                and not soft(function() return e.StatusIncapacitated end) and not soft(function() return e.Invisibility end) then
+                out.there, out.by = true, who.name
+                break
+            end
+        end
+        -- No range read from anyone: nothing is known of the spot, and the game's answer stands.
+        return known and out or nil
+    end
+    -- hit (GetHitChance) with that one disadvantage put in or taken out, by the sums the hit chance
+    -- panel shows its base with (the fork's GetHitChance): the chance in percent and whether it has
+    -- disadvantage. How many there are tells whether another one stays.
+    local function threatened(hit, threat)
+        local chance, more = tonumber(hit.Probability), hit.Advantage == true
+        local count = tonumber(hit.DisadvantageCount) or 0
+        if not threat or threat.now == threat.there or not chance then return hit.Total, hit.Disadvantage end
+        if threat.there then
+            if hit.Disadvantage then return hit.Total, true end
+            chance = more and 1 - math.sqrt(1 - chance) or chance ^ 2
+        else
+            if not hit.Disadvantage or count ~= 1 then return hit.Total, hit.Disadvantage end
+            chance = more and 1 - (1 - chance) ^ 2 or math.sqrt(chance)
+        end
+        local total = math.floor(chance * 100 + 0.5)
+        if chance > 0 and chance <= 0.01 then total = 1 elseif chance >= 0.99 and chance < 1 then total = 99 end
+        return total, threat.there
+    end
     -- The game's answer for the readied action on a target as if the character stood at point:
     -- its targeting verdict and its hit chance, through the fork's Ext.Navigation.ValidateFrom
     -- and GetHitChance (docs/combat.md, "Targeting"; both match the game's own preview from the
@@ -513,8 +570,9 @@ function M.new()
     -- game refuses the action from where the character stands: an enemy too far from there shows
     -- none, and from a spot in range that was said as "No preview" (2026-12-26). One refused from
     -- the spot as well keeps the game's silence: a corpse is "Invalid target!" and no chance.
-    -- nil when either cannot answer.
-    function h.previewFrom(target, spell, point, base)
+    -- nil when either cannot answer. planned: a spot the character would be at by then, so who
+    -- threatens it is asked there too (threatAt); the game's own firing spot is left as the game says it.
+    function h.previewFrom(target, spell, point, base, planned)
         local nav = Ext.Navigation
         local _, _, me = selected()
         if not (nav and nav.GetHitChance and nav.ValidateFrom) or not me or not target or type(spell) ~= "string" or not point then return nil end
@@ -523,7 +581,9 @@ function M.new()
         if not okHit or not okVerdict or type(verdict) ~= "table" then return nil end
         local p = { lethal = base and base.lethal, info = {} }
         if type(hit) == "table" and (not base or base.hit ~= nil or (base.canExecute == false and verdict.Valid == true)) then
-            p.hit, p.advantage, p.disadvantage = hit.Total, hit.Advantage, hit.Disadvantage
+            p.threat = planned and threatAt(me, spell, target, point) or nil
+            p.advantage = hit.Advantage
+            p.hit, p.disadvantage = threatened(hit, p.threat)
         end
         p.canExecute = verdict.Valid == true
         -- The flight from there, checked as the game checks it from the character's own spot

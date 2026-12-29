@@ -1270,6 +1270,92 @@ do
     check(ice and not fire, "Ice Knife strikes its target, Fireball only bursts")
 end
 
+-- A shot from a planned spot: whether an enemy other than the target threatens it is asked at the
+-- spot, not where the character stands, and the one disadvantage that makes goes in or out of the
+-- game's chance. Components by the extender's headers (Combat.h, Data.h, RootTemplates.h); the
+-- rule and the 2.3 m read in the executable and Data.txt (2026-12-29).
+do
+    local game = assert(loadfile(root .. "/tests/game-fixture.lua"))().new()
+    local saved = { Ext = _G.Ext, Nav = _G.Nav, WorldUI = _G.WorldUI }
+    local places, range = {}, 1.5
+    local function creature(id, at, more)
+        local parts = { Uuid = game.struct("ls::uuid::Component", { EntityUuid = id }), CombatIsThreatened = game.none,
+            ThreatRange = range and game.struct("eoc::combat::ThreatRangeComponent", { Range = range, TargetCeiling = 0, TargetFloor = 0 }) or game.none,
+            StatusIncapacitated = game.none, Invisibility = game.none }
+        for k, v in pairs(more or {}) do parts[k] = v end
+        places[id] = at
+        return game.entity(parts)
+    end
+    local function vm(props) return { GetProperty = function(_, key) return props[key] end } end
+    local bar = { Type = "ls::UIWidget", VisualChildrenCount = 0, GetProperty = function(_, key)
+        return ({ Name = "HotBar", DataContext = vm({ CurrentPlayer = vm({ SelectedCharacter = vm({ EntityUUID = "tav" }), UIData = vm({}) }) }) })[key] end }
+    local canvas = { Type = "Canvas", VisualChildrenCount = 1, VisualChild = function() return bar end }
+    local function body() return game.struct("eoc::BoundComponent", { Bound = game.struct("Bound", { Scale = 1,
+        AIBounds = game.map("AIBounds", { Hit = game.struct("BoundData", { Size = 0.5 }) }) }) }) end
+    local target, other = creature("target", { 20, 0, 0 }), nil
+    -- by: who threatens where the character stands; hit: the game's answer for the spot.
+    local function ask(by, hit, spot, roll, planned)
+        local tav = creature("tav", { 0, 0, 0 }, { Bound = body(),
+            CombatIsThreatened = by and game.struct("eoc::combat::IsThreatenedComponent", { ThreatenedBy = game.list("Array", by) }) or game.none })
+        hit.Total = math.floor(hit.Probability * 100 + 0.5)
+        _G.WorldUI = nil
+        _G.Ext = { UI = { GetRoot = function() return canvas end }, Entity = { Get = function() return game.hand(tav) end },
+            StaticData = { GetAll = function() return {} end },
+            Stats = { Get = function() return { SpellRoll = { Default = roll or "Attack(AttackType.RangedWeaponAttack);CastOffhand[Attack(AttackType.RangedOffHandWeaponAttack)]" } } end },
+            Navigation = { GetHitChance = function() return hit end, ValidateFrom = function() return { Valid = true, Code = 1 } end } }
+        _G.Nav = { nameOf = function(e) return e.Uuid.EntityUuid end, positionOf = function(e) return places[e.Uuid.EntityUuid] end }
+        local h = module("a11y-combat-host").new()
+        h.enemies = function()
+            local out = { { name = "Target", entity = game.hand(target) } }
+            if other then out[2] = { name = "Imp", entity = game.hand(other) } end
+            return out
+        end
+        local p = game.call(h.previewFrom, game.hand(target), "Projectile_MainHandAttack", spot, nil, planned ~= false)
+        _G.Ext, _G.Nav, _G.WorldUI = saved.Ext, saved.Nav, saved.WorldUI
+        return p
+    end
+    local function plain() return { Probability = 0.7, Advantage = false, Disadvantage = false, DisadvantageCount = 0 } end
+    local function worse() return { Probability = 0.49, Advantage = false, Disadvantage = true, DisadvantageCount = 1 } end
+    local spot = { 10, 0, 0 }
+    other = creature("imp", { 12, 0, 0 })
+    local p = ask(nil, plain(), spot)
+    check(p.hit == 49 and p.disadvantage and p.threat.by == "Imp", "a spot 2 m from another enemy: at a disadvantage: " .. tostring(p.hit))
+    p = ask(nil, plain(), spot, nil, false)
+    check(p.hit == 70 and not p.disadvantage and p.threat == nil, "the game's own firing spot stays as the game says it")
+    p = ask(nil, plain(), spot, "Attack(AttackType.MeleeWeaponAttack)")
+    check(p.hit == 70 and not p.disadvantage, "a melee attack has none for it")
+    p = ask(nil, plain(), spot, "not SavingThrow(Ability.Dexterity, SourceSpellDC())")
+    check(p.hit == 70 and not p.disadvantage, "nor has a saving throw")
+    p = ask(nil, { Probability = 0.91, Advantage = true, Disadvantage = false, DisadvantageCount = 0 }, spot)
+    check(p.hit == 70 and p.advantage and p.disadvantage, "with an advantage the two cancel out: " .. tostring(p.hit))
+    p = ask(nil, worse(), spot)
+    check(p.hit == 49 and p.disadvantage, "a second disadvantage changes nothing")
+    for what, enemy in pairs({ ["2.02 m off"] = creature("imp", { 12.02, 0, 0 }), ["2.4 m below"] = creature("imp", { 11, -2.4, 0 }),
+        ["stunned"] = creature("imp", { 11, 0, 0 }, { StatusIncapacitated = game.struct("eoc::status::IncapacitatedComponent", {}) }),
+        ["invisible"] = creature("imp", { 11, 0, 0 }, { Invisibility = game.struct("eoc::InvisibilityComponent", {}) }) }) do
+        local at = what == "2.02 m off" and { 12.02, 0, 0 } or what == "2.4 m below" and { 11, -2.4, 0 } or { 11, 0, 0 }
+        other = enemy; places.imp = at
+        p = ask(nil, plain(), spot)
+        check(p.hit == 70 and not p.disadvantage, "an enemy " .. what .. " threatens nobody there: " .. tostring(p.hit))
+    end
+    -- Out of a melee: threatened where the character stands, not at the spot.
+    other = creature("imp", { 1, 0, 0 })
+    p = ask({ other }, worse(), spot)
+    check(p.hit == 70 and not p.disadvantage and p.threat.now and not p.threat.there, "a spot out of the melee has none: " .. tostring(p.hit))
+    local two = worse(); two.DisadvantageCount = 2
+    p = ask({ other }, two, spot)
+    check(p.hit == 49 and p.disadvantage, "another disadvantage stays")
+    p = ask({ other }, { Probability = 0.7, Advantage = true, Disadvantage = true, DisadvantageCount = 1 }, spot)
+    check(p.hit == 91 and p.advantage and not p.disadvantage, "and an advantage it hid counts: " .. tostring(p.hit))
+    p = ask({ target }, worse(), spot)
+    check(p.hit == 49 and p.disadvantage, "the target itself is the game's to count, by the distance from the spot")
+    -- No threat range to be read: the game's answer is left alone.
+    range = nil
+    target, other = creature("target", { 20, 0, 0 }), creature("imp", { 1, 0, 0 })
+    p = ask({ other }, worse(), spot)
+    check(p.hit == 49 and p.disadvantage and p.threat == nil, "nothing known, nothing changed")
+end
+
 -- An action allowed from the planned spot with no chance to name is said as allowed.
 do
     local b = fixture(); b.position = { 0, 0, 0 }

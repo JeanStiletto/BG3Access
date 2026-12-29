@@ -215,7 +215,10 @@ said first, before the hit chance, so a target that cannot be hit is known at th
   the first Delete plants a move is the planned spot. While it stands, a target's preview is
   the game's own answer from there, said as "From there": its targeting verdict (too far, out
   of sight, too high ...) and its hit chance with Advantage / Disadvantage, through the fork's
-  `Ext.Navigation.ValidateFrom` and `GetHitChance`. It goes when the character moves, the turn
+  `Ext.Navigation.ValidateFrom` and `GetHitChance`. One part the game takes from where the
+  character stands, whatever the spot: the disadvantage of a ranged attack while an enemy other
+  than the target threatens the attacker. `threatAt` asks that at the spot, by the game's own rule
+  (2026-12-29); the aim log has it as `threat`. It goes when the character moves, the turn
   passes or the fight ends; resting the cursor on the character, or bringing it back there, gives it up. While it stands, places (a
   target's direction and distance, the scanner's) are said from it too. The game itself only ever
   previews from where the character stands or from the spot it would walk to first; the stick

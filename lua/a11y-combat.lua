@@ -1194,7 +1194,7 @@ function M.new(host)
         local p = r.previewSpellFor ~= false and r.preview or nil
         local spell = c.armed and c.armed.spell
         if not real and c.spot and c.aim and spell and host.previewFrom then
-            local q = host.previewFrom(c.aim.entity, spell, c.spot.point, p)
+            local q = host.previewFrom(c.aim.entity, spell, c.spot.point, p, true)
             if q then return { from = "planned", point = c.spot.point, p = withBlock(q, q.shot, c.spot.point) } end
         end
         -- At a step the game's opportunity attack warning may still be the last target's: said of a
@@ -1290,7 +1290,7 @@ function M.new(host)
                 readings = { previewSpellFor = r.previewSpellFor,
                     firing = r.firing and r.firing.point, launch = r.shot and r.shot.launch,
                     aim = r.shot and r.shot.aim, finish = r.shot and r.shot.finish, waited = r.waited, gaveUp = r.gaveUp },
-                check = crossCheck(a, r), said = said })
+                threat = a.p and a.p.threat, check = crossCheck(a, r), said = said })
         end
         return said
     end
