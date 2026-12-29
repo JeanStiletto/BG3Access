@@ -1788,7 +1788,9 @@ Escape on the graph's own cursor (`noGameFocus`, opening on `initialKey`), holds
 button back from the game's page underneath (X, Y, Menu, both stick presses, each trigger; View
 stays the reader's, both triggers the key list), and takes LB to go back to the game's tab. The
 left stick still reaches that page: the extender hides it from the game only under a held
-modifier, for the flicks. The host runs an
+modifier, for the flicks. Going from the keyboard to the pad on the tab, a cursor left on the tabs
+goes to the page's first row and a key still waited for is let go; with "Pad chords" off the pad has
+no such tab, since the game's page could not be held back. The host runs an
 entry of the layer's own (`binding.layer`) on a followed screen as on a keyboard one; every
 other press there stays the game's.
 

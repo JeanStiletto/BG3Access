@@ -566,7 +566,12 @@ function M.new(host, K, T, P)
                 n.padBrowsed = nil
             end
             if snapshot.focusKey and not n.padBrowsed then n.graph:focus(snapshot.focusKey)
-            elseif snapshot.padOwn and (fresh or reset) and snapshot.initialKey then n.graph:focus(snapshot.initialKey) end
+            elseif snapshot.padOwn and snapshot.initialKey then
+                -- The pad has no way from the tabs to the page: a cursor the keyboard left there goes
+                -- to the page's first row (review of blindadventurer/BG3Access#51).
+                local at, first = entryFor(n.state.curKey.key), entryFor(snapshot.initialKey)
+                if fresh or reset or not at or first and at.stop ~= first.stop then n.graph:focus(snapshot.initialKey) end
+            end
             n.pendingFocus = nil
             if changed or snapshot.focusKey ~= n.followKey then
                 local focused = snapshot.focusKey and entryFor(snapshot.focusKey)

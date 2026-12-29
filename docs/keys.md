@@ -455,6 +455,7 @@ On the pad the game's Options list the tab too, after the game's own: RB on the 
 opens it, as RB moves through the game's tabs. On it the d-pad chooses (Up and Down) and changes
 a setting (Left and Right), A opens a page or flips a switch, B goes back to the pages and, from
 them, to the game's last tab; LB goes back as well. In the world B + Start opens the same pages.
+With "Pad chords" off the tab is not there on the pad.
 
 On a page, Left and Right change a setting, Space reads its help. On a key, Enter waits for the
 new key; press it, or Escape to cancel. A key already in use is refused. In the audio

@@ -328,6 +328,26 @@ do
     check(Host.perform(s.context, "tab/AudioOptions", "activate"), "LB's entry, the game's tab")
     s = assert(Host.snapshot())
     check(not s.padOwn and entry(s, "option/INVERT_Y"), "LB leaves the tab too")
+    -- From the keyboard to the pad (review of blindadventurer/BG3Access#51): a key still waited for
+    -- is let go, on the pad none is chosen anew, and with "Pad chords" off the tab is not there.
+    Host.perform(s.context, "tab/BG3Access", "activate"); s = assert(Host.snapshot())
+    worldHost.padMode = function() return false end
+    Host.perform(s.context, "mod/BG3Access/pages/keys", "activate")
+    local model, bound = WorldUI.nav.settings, nil
+    s = assert(Host.snapshot())
+    for _, e in ipairs(s.entries) do if e.role == "KeyBinding" then bound = e; break end end
+    check(bound and not bound.activate and not Host.perform(s.context, bound.key, "activate") and not model.listening(),
+        "the keyboard's page kept on the pad: its keys are read, not chosen anew")
+    model.listen("forward", function() end)
+    s = Host.snapshot()
+    check(s and s.padOwn and not model.listening(), "a key the keyboard waited for is let go on the pad, and the page stays")
+    WorldUI.nav.config.padChords = false
+    s = assert(Host.snapshot())
+    check(not s.padOwn and not s.padShoulders and not entry(s, "tab/BG3Access") and entry(s, "option/INVERT_Y"),
+        "with the mod's pad buttons off the pad is on the game's page, and the tab is not listed")
+    WorldUI.nav.config.padChords = true
+    s = assert(Host.snapshot())
+    check(s.padShoulders and entry(s, "tab/BG3Access") and not s.padOwn, "on again, RB opens it as before")
     check(#driven == 0, "the game's page is never driven")
     tabs[1].props.IsSelected, tabs[3].props.IsSelected = true, false
     WorldUI = nil

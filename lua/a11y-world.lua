@@ -2032,6 +2032,8 @@ function M.new(host,keys,audio,combat,field,minigames)
     local settings={}
     n.settings=settings
     function settings.pages() return PAGES end
+    -- Whether the mod may take the pad's buttons at all (the setting "Pad chords").
+    function settings.padTaken() return n.config.padChords~=false end
     -- The page a page row opens: the keys page is the pad's while the game is in its pad mode.
     function settings.open(row)
         if row.page=="keys" and padMode() then return "padKeys" end

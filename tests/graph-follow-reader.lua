@@ -516,6 +516,19 @@ do
     step()
     press(LB); step()
     check(performed[#performed] == "a:activate", "LB activates the entry it is given")
+    -- Opened on the keyboard with the cursor left on the tabs, then the pad is picked up: it could
+    -- not leave them (review of blindadventurer/BG3Access#51).
+    local rows = { { key = "tab", label = "Tab", stop = "tabs", activate = true }, { key = "m1", label = "One", stop = "mod", activate = true },
+        { key = "m2", label = "Two", stop = "mod", activate = true } }
+    current = { key = "Kept", context = "kept", title = "Mod page", back = "back", entries = rows }
+    step()
+    check(has(last(), "Tab"), "on the keyboard the cursor is on the tabs: " .. last())
+    local function onPad() return { key = "Kept", context = "kept", follow = true, padOwn = true, noGameFocus = true, initialKey = "m1",
+        title = "Mod page", back = "back", padShoulders = { LEFT = "a" }, entries = rows } end
+    current = onPad(); now = now + 1000; step(); step()
+    check(has(last(), "One"), "on the pad it goes to the page's first row: " .. last())
+    press(DOWN); step(); now = now + 1000; step()
+    check(has(last(), "Two"), "and stays where the pad moves it: " .. last())
     own.stop()
     host.perform = before
 end

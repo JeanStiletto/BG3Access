@@ -962,10 +962,19 @@ local MOD_TAB = "tab/BG3Access"
 -- The tab is kept by the screen's name, not by its widget: the keyboard's Options and the pad's
 -- are two widgets of one screen, and a change of device put the player back on the game's page,
 -- out of the tab and the page they were on (heard 2026-12-18).
+-- Three cases of a change to the pad (review of blindadventurer/BG3Access#51): a key still waited
+-- for is let go, since the graph would stand aside for it and leave the pad to the game's page
+-- underneath; a key is not chosen anew there either; and with the mod's pad buttons switched off
+-- there is no tab on the pad, as the layer could not hold the game's page back.
 local function modTab(screen, snapshot, bindings, pad)
     local model = modSettings()
     if not model then return end
     if modView and modView.screen ~= screen then leaveMod() end
+    if pad and not model.padTaken() then
+        if modView then leaveMod() end
+        return
+    end
+    if pad and modView and model.listening() then model.cancel() end
     local view = modView
     if view and model.listening() then return "capture" end
     local entries, tabsEnd, chosenTab, lastTab = {}, 0, nil, nil
@@ -1019,7 +1028,7 @@ local function modTab(screen, snapshot, bindings, pad)
         for field, name in pairs(MOD_ROLE) do if row.key and row[field] ~= nil then role = name end end
         entries[#entries + 1] = { key = key, label = model.label(row), value = value ~= "" and value or nil,
             role = role or (row.padKey and "Text" or nil), stop = "mod",
-            activate = (not row.key and not row.padKey) or row.boolean == true, adjust = row.key ~= nil }
+            activate = (not row.key and not row.padKey and not (pad and row.binding)) or row.boolean == true, adjust = row.key ~= nil }
         -- A page opens on its first row; the pages, chosen from the tab, stay on the tab. The pad has
         -- no cursor on the tabs (RB opened them), so there the pages open on their first row too.
         if (view.page or pad) and not snapshot.initialKey then snapshot.initialKey = key end
@@ -1030,6 +1039,7 @@ local function modTab(screen, snapshot, bindings, pad)
             if row.page then modView.page = model.open(row); return true end
             if row.sample then model.play(row.sample); return true end
             if row.binding then
+                if pad then return false end
                 H.speak(H.translate("PressTheNewKeyOrChordEscapeCancels", "Press the new key or chord. Escape cancels."), true)
                 model.listen(row.binding.id, function(result)
                     if result == "conflict" then
