@@ -151,10 +151,10 @@ function M.new(host)
         -- rule, 2026-12-05: blocked targets are skipped quickly).
         if p.canExecute == false then parts[#parts + 1] = reasonText(p) end
         if p.hit and p.hit > 0 then parts[#parts + 1] = F("CombatHitChance", "%s%% to hit", number(p.hit)) end
-        -- The one word the game's cursor shows under the hit chance (CursorText.xaml), each when
-        -- any applies; the reasons only in the full form.
-        if p.advantage then parts[#parts + 1] = T("h986f906agb172g4956g9567g5cbd32150349", "Advantage") end
-        if p.disadvantage then parts[#parts + 1] = T("had6da506gedf2g4c86g9324g452e287e3c47", "Disadvantage") end
+        -- The one word the game's cursor shows under the hit chance (CursorText.xaml), and none when
+        -- both apply: they cancel out, and the cursor hides both. The reasons only in the full form.
+        if p.advantage and not p.disadvantage then parts[#parts + 1] = T("h986f906agb172g4956g9567g5cbd32150349", "Advantage") end
+        if p.disadvantage and not p.advantage then parts[#parts + 1] = T("had6da506gedf2g4c86g9324g452e287e3c47", "Disadvantage") end
         if full then
             for _, a in ipairs(p.advantages or {}) do parts[#parts + 1] = F("CombatAdvantageFrom", "advantage: %s", a) end
             for _, d in ipairs(p.disadvantages or {}) do parts[#parts + 1] = F("CombatDisadvantageFrom", "disadvantage: %s", d) end

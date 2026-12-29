@@ -149,8 +149,8 @@ said first, before the hit chance, so a target that cannot be hit is known at th
 
 - Period / comma cycle enemies / allies; each entry adds the game preview:
   "Imp 2, 7 of 13 health, 4 m, 65% to hit, can kill, 1 of 3". The word the
-  cursor shows under the hit chance comes after it, "Advantage" or "Disadvantage" (both when
-  both apply), in the game's own words; the reasons only in O. It had been left out, and a 20%
+  cursor shows under the hit chance comes after it, "Advantage" or "Disadvantage" (neither when
+  both apply, as the cursor hides both then), in the game's own words; the reasons only in O. It had been left out, and a 20%
   ranged shot with an enemy beside the archer gave no hint why (2026-12-04).
   The preview is read once the game's preview task (`InputController.PreviewTask`, a
   `CharacterTask_Spell` with its `Spell` and `Target`) names the aimed creature and the readied
