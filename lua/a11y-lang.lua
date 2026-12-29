@@ -457,7 +457,8 @@ function M.stemTail() return M.STEM_TAIL[M.lang] or 2 end
 
 -- The game and the mod take keys by their place on the keyboard (SDL scancodes) and name them
 -- by the QWERTY letter at that place, so on an AZERTY keyboard the game's "CTRL + Z" is the key
--- printed W (heard 2026-12-16: jump is Ctrl+W there). Key names are said as printed on the
+-- printed W (heard 2026-12-16: jump is Ctrl+W there), and on QWERTZ the one printed Y (a German
+-- player, 2026-12-29: "STRG + Z" on the bar, and Ctrl+Y jumps). Key names are said as printed on the
 -- player's keyboard: `names` maps the mod's own key names, `printed` a key as the game writes it.
 M.LAYOUTS = {
     azerty = {
@@ -481,12 +482,6 @@ function M.keyboardLayout()
     if M.LAYOUTS[M.layout] or M.layout == "qwerty" then return M.layout end
     if M.lang == "fr" then return "azerty" elseif M.lang == "de" then return "qwertz" end
     return "qwerty"
-end
--- Whether a key label the game writes is said as printed. The game names keys by their QWERTY
--- place (heard in French, 2026-12-16: jump is Ctrl+W on AZERTY); in German that is not yet
--- confirmed, so on "auto" there only the mod's own keys are said as printed.
-local function gameLabelsPrinted()
-    return not (M.layout == "auto" and M.lang == "de")
 end
 
 -- The keys of the typing block that carry a sign: the mod's name, what QWERTY prints there, and
@@ -553,7 +548,7 @@ for name, key in pairs(SIGN_KEYS) do
 end
 function M.keyLabel(label)
     local layout = M.LAYOUTS[M.keyboardLayout()]
-    if type(label) ~= "string" or not gameLabelsPrinted() then return label end
+    if type(label) ~= "string" then return label end
     -- A keypad key ("Num -") is the same on every layout.
     local previous
     return (label:gsub("[^%s%+]+", function(part)

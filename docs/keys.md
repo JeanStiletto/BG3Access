@@ -472,8 +472,8 @@ Navigation:
 - Camera follows the cursor (on by default; see [exploration cursor](#the-world-exploration-cursor)).
 - Keyboard layout: automatic (the one Windows is set to), QWERTY, AZERTY or QWERTZ. Keys are said
   as printed on your keyboard, signs by their word ("comma", "asterisk"): the game names them by
-  their QWERTY place, so on AZERTY its Ctrl+Z (jump) is said, and pressed, as Ctrl+W. In German on
-  automatic, the game's key labels are said as the game writes them.
+  their QWERTY place, so on AZERTY its Ctrl+Z (jump) is said, and pressed, as Ctrl+W, and on
+  QWERTZ as Ctrl+Y.
 - Pad chords and Pad layout (see [Controller](#controller)).
 - Restore navigation defaults (the keys stay as they are).
 

@@ -233,10 +233,13 @@ for _, name in ipairs({ "English", "French", "German", "Polish", "Russian" }) do
 end
 check(language.f("PlayerSlot", "Player %s: %s", 2, "Alex") == "Joueur 2 : Alex", "a lobby slot is said with its values filled in")
 language.lang = "de"
--- German (review of glos-access#1): the mod's own keys as printed on QWERTZ, the game's labels
--- left as written until a German player confirms how the game names them.
-check(language.keyboardLayout() == "qwertz" and language.keyName("Y") == "Z" and language.keyLabel("CTRL + Z") == "CTRL + Z",
-    "German names the mod's keys as printed on QWERTZ and leaves the game's labels alone")
+-- German: the game's labels as printed too. The bar wrote "STRG + Z" and the key printed Y jumped
+-- (log and player, 2026-12-29). By the language first, then as Windows' German layout answers.
+check(language.layout == "auto" and language.keyboardLayout() == "qwertz" and language.keyName("Y") == "Z" and language.keyLabel("STRG + Z") == "STRG + Y",
+    "German names the mod's and the game's keys as printed on QWERTZ: " .. language.keyLabel("STRG + Z"))
+Ext.Navigation = { GetKeySign = function(scan) return scan == 29 and "Y" or scan == 28 and "Z" or string.char(scan + 61), true end }
+check(language.keyLabel("STRG + Z") == "STRG + Y" and language.keyLabel("STRG + C") == "STRG + C", "and by Windows")
+Ext.Navigation = nil
 language.lang = "fr"
 -- All executable source files are parsed using the same Lua dialect as SE.
 local pipe = assert(io.popen('cmd /c dir /b "' .. root:gsub("/", "\\") .. '\\lua\\*.lua"'))
