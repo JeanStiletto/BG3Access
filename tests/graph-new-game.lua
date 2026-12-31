@@ -1468,6 +1468,65 @@ local function checkLevelUp()
         "each of a feat's spell choices has its caption and count")
     check(s.back == "button/CloseLevelUpButton" and Host.perform(s.context, "feat/spells/2", "activate")
         and Host.snapshot().back == "feat/spells/2", "Escape closes an open spell choice before the level-up")
+    -- CharacterLevelUp.xaml: both lists use unnamed spell buttons and a Confirm toggle.
+    handles.hd19b7627gc9c3g4ff4ga827g5d68b0ce1409 = "Out"
+    handles.h19bc3d6bg4c93g413fga949g4db364084cf4 = "In"
+    featTab.props.IsSelected = false
+    tabs.children = { ccTab("spellReplaceTab", "Replace Spell", true) }
+    local details = node("ls.Progression", {})
+    lvModel.props.ClassProgressionDetails = details
+    panel.children = {}
+    local applied = {}
+    for _, side in ipairs({ "Out", "In" }) do
+        local id = "edit" .. side .. "SpellButton"
+        local ref = node("ls.VMSpellReference", {})
+        details.props[side .. "SpellReplacement"] = ref
+        local name = side == "Out" and "Cloud of Daggers" or "Misty Step"
+        local offer = node("ls.VMSpellReference", { Spell = node("ls.VMSpell", { Name = name }) })
+        local pick = button(nil, nil, function() ref.props.Spell = offer.props.Spell end,
+            { DataContext = offer, ToolTip = "Spell details" })
+        local unavailable = button(nil, nil, nil, { DataContext = node("ls.VMSpellReference", {
+            Spell = spell, NotAvailable = true }) })
+        local confirm = node("ls.LSToggleButton", {}, { label(nil, "Confirm") })
+        local popup = node("Grid", { Name = side:lower() .. "SpellOverPanel", IsVisible = false }, {
+            button(nil, nil, nil, { DataContext = ref }), node("ItemsControl", {}, { unavailable, pick }), confirm })
+        local change = node("ls.LSToggleButton", { Name = id }, { label(nil, "Change") })
+        change.click = function() popup.props.IsVisible = not popup.props.IsVisible end
+        confirm.click = function()
+            applied[#applied + 1] = ref.props.Spell.props.Name
+            popup.props.IsVisible = false
+        end
+        table.insert(panel.children, change)
+        table.insert(panel.children, popup)
+        s = assert(Host.snapshot())
+        local key = "button/" .. id
+        check(entry(s, key).label == side .. ", Change" and Host.perform(s.context, key, "activate"),
+            "the two Change buttons identify the spell to remove or add")
+        s = assert(Host.snapshot())
+        local choice = "selection/ReplacementSpell/" .. name
+        local slot = entry(s, "selection/ReplacementSlot/empty/1")
+        check(s.modal and s.back == key and not entry(s, "button/finishLevelUpButton")
+            and not Host.perform(s.context, "button/finishLevelUpButton", "activate"),
+            "only the open replacement list takes input")
+        check(slot.region == "spells/chosen" and not slot.selected and entry(s, choice).region == "spells/available"
+            and entry(s, choice).position.index == 2 and entry(s, choice).position.count == 2,
+            "the empty slot is separate from the numbered spell choices")
+        check(not Host.perform(s.context, "selection/ReplacementSpell/Fire Bolt", "activate"),
+            "an unavailable spell cannot be selected")
+        check(Host.tooltip(s.context, choice).lines[1].text == "Spell details", "the spell has its own tooltip")
+        check(Host.perform(s.context, choice, "activate") and ref.props.Spell == offer.props.Spell,
+            "Enter selects the offered spell through the native button")
+        s = assert(Host.snapshot())
+        check(entry(s, "selection/ReplacementSlot/" .. name).selected
+            and Host.perform(s.context, "button/ConfirmReplacement", "activate"), "Confirm applies the selected spell")
+        s = assert(Host.snapshot())
+        check(entry(s, key).value == name and Host.perform(s.context, key, "activate"),
+            "the replacement page reports the new selection")
+        s = assert(Host.snapshot())
+        check(Host.perform(s.context, s.back, "activate") and not popup.props.IsVisible,
+            "Escape closes only the open spell list")
+    end
+    check(table.concat(applied, ", ") == "Cloud of Daggers, Misty Step", "each Confirm applies its own spell once")
     Ext.Loca.GetTranslatedString = loca
     canvas.children = { cc }
 end

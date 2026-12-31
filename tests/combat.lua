@@ -1064,6 +1064,13 @@ do
     for _ = 1, 10 do j.tick(0.1) end
     check(#j.used == used and results[2] and results[2][1] == false and results[2][2] == "Target is too far!" and j.cancelled > 0,
         "a landing the game refuses is not jumped to, and its reason comes back")
+    j.armed = nil; j.tick(0.3); j.aimedAt = nil
+    j.preview = { canExecute = true, info = {} }
+    local cancelled = j.cancelled
+    j.combat.useAtPoint("Projectile_Jump", { 0, 0, 17 }, function() error("cancelled jump completed") end)
+    j.tick(0.1); j.combat.cancelAuto()
+    for _ = 1, 10 do j.tick(0.1) end
+    check(j.cancelled == cancelled + 1 and #j.used == used, "stopping a pending jump cancels it before the click")
     j.state.inCombat = true; j.tick(0.3)
     check(not j.combat.useAtPoint("Projectile_Jump", { 0, 0, 17 }, function() end), "and never in a fight")
 end

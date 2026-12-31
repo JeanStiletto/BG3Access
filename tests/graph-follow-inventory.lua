@@ -123,6 +123,12 @@ check(entry(snapshot, "button/PickUpButton").value == "A" and entry(snapshot, "b
 check(entry(snapshot, "button/PlayerInvToggle").label == "Open Inventory", "the bag toggle is captioned by its hint")
 check(not entry(snapshot, "button/DropButton"), "a hidden prompt is not listed")
 check(#driven == 0, "reading the container drives nothing")
+-- CellRoot carries the item's card (CharacterSheetTemplates_c.xaml, Template.InventoryContainer).
+daggerRoot.props.ToolTip = node("ls.LSTooltip", { PlacementTarget = daggerRoot, IsOpen = true },
+    { node("DockPanel", {}, { text("Dagger"), text("1d4 Piercing") }) })
+local card = assert(Host.tooltip(snapshot.context, "item/container/Dagger"))
+check(card.lines[2] and card.lines[2].text == "1d4 Piercing", "Back reads the item's own card, damage and all")
+daggerRoot.props.ToolTip = nil
 
 Nav.start()
 tick()
@@ -360,11 +366,26 @@ tav.props.Equipment.props.ShowAvailableEquipment = true
 panelPad.props.FocusedElement = selectorCell
 tick()
 check(has(last(), "Helmet") and has(last(), "Iron Helmet"), "the equipment selector opens with its slot and the item under the cursor")
+-- A puts it on: the game marks the cell (EquippedItemIconIndicator, PreloadedCharacterPanel_c.xaml).
+local helmet = selectorCell.props.DataContext.props
+helmet.Equipped, helmet.EquippedBy = "gui::VMItem::EPartyEquippedType::Equipped", tav
+tick()
+check(last() == "Equipped", "an item put on under the cursor says it is worn: " .. last())
+helmet.Equipped = "gui::VMItem::EPartyEquippedType::NotEquipped"
+tick()
 selector.props.Visibility = "Collapsed"
 tav.props.Equipment.props.ShowAvailableEquipment = false
 panelPad.props.FocusedElement = helmetRoot
 tick()
 check(has(last(), "tr:h58b71a66g5678g4147g937cg48c99e07c2d5"), "closing the selector returns to the slot")
+-- The second hand of a two-handed weapon holds the weapon again (PreloadedCharacterPanel_c.xaml, FromTwoHanded).
+local helmetSlot = helmetRoot.props.DataContext.props
+helmetSlot.Item, helmetSlot.EquippedType = item("Longbow"), "gui::VMEquipmentSlot::EEquippedType::FromTwoHanded"
+tick()
+check(has(entry(assert(Host.snapshot()), "slot/Helmet").label, "tr:h71bfc5dcg7f7dg4f57gbae4g047a4a7f6fc2"),
+    "a slot filled from the other hand says so: " .. entry(assert(Host.snapshot()), "slot/Helmet").label)
+helmetSlot.Item, helmetSlot.EquippedType = nil, nil
+tick()
 -- The filter drawer.
 filter.props.Visibility = "Visible"
 panelPad.props.FocusedElement = filterBox

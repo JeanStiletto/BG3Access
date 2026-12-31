@@ -124,10 +124,7 @@ function M.new(ui)
         local details = {}
         local description = text(read(item, "Description"))
         if description and not description:find("%[%d+%]") then details[#details + 1] = description end
-        local stats = read(item, "Stats")
-        local weight = stats and read(stats, "Weight")
-        weight = weight and number(read(weight, "Value"))
-        if weight then details[#details + 1] = ui.format("LootWeight", "Weight: %s kg", weight) end
+        details[#details + 1] = ui.weightLine(item)
         return label, value, #details > 0 and table.concat(details, ". ") or nil
     end
     local function builder(key, title)
@@ -281,15 +278,21 @@ function M.new(ui)
         local function heading(stop, line)
             if line then snapshot.stopTitles[stop] = snapshot.stopTitles[stop] .. ", " .. line end
         end
+        -- The opening leaves out a sum of 0: the two sums are filled one after the other, and "Party
+        -- gold: 0" was said with 449 and with 110 there (2026-12-24, 2026-12-27). The headings read
+        -- them again whenever Tab lands there, so a real 0 is heard there.
+        local function opening(line, field) return tonumber(read(model, field)) ~= 0 and line or nil end
+        local openingParty, openingTrader = opening(partyGold, "TradePartyGold"), opening(traderGold, "TraderInventoryGold")
+        local traderTitle = snapshot.stopTitles.trader .. (openingTrader and ", " .. openingTrader or "")
         heading("trader", traderGold)
         -- The trader's name and gold open the window with the mode, so the goods the cursor
         -- opens on are known to be the trader's (heard 2026-12-18: what was the player's and
         -- what the trader's was not clear).
         -- The pad's page keeps its opening: its cursor opens on the game's own place.
-        snapshot.title = follow and ui.sentences({ modeLabel, partyGold, traderGold, prices })
-            or ui.sentences({ modeLabel, snapshot.stopTitles.trader, partyGold, prices })
+        snapshot.title = follow and ui.sentences({ modeLabel, openingParty, openingTrader, prices })
+            or ui.sentences({ modeLabel, traderTitle, openingParty, prices })
         -- After a buy or a sale only the mode is said again; the new sums are in the headings.
-        if not follow then snapshot.shortTitle = modeLabel end
+        if not follow then snapshot.shortTitle, snapshot.saidOncePerPress = modeLabel, true end
         -- The price the trade asks (TradePrice, with the trader's modifier) where the game gives it.
         -- A pile of gold is said by its amount alone: its count is its worth, and "Gold, quantity
         -- 720, 720 gold" said it twice (heard 2026-12-18). The pile is the game's OBJ_GoldPile
@@ -358,7 +361,8 @@ function M.new(ui)
                     if item ~= nil and type(item) ~= "string" then
                         local label, description = priced(item)
                         add({ key = area.stop .. "/" .. tostring(read(item, "EntityUUID") or area.cells), label = label,
-                            stop = area.stop, parent = area.header },
+                            stop = area.stop, parent = area.header, marks = true,
+                            reason = _G.InventoryGraph.marks(ui, item, _G.InventoryGraph.worn(ui, item)) },
                             { passive = true, control = o, model = item, description = description })
                     else
                         -- Keyed by the cell itself: the grid lists its focused cell last, so a count
@@ -402,7 +406,8 @@ function M.new(ui)
                     local bag = #list(item, "Inventories") > 0
                     local command = bag and "UseGameObject" or (barter and "MoveTradeItem" or "TradeItemCommand")
                     local key = prefix .. "/" .. tostring(read(item, "EntityUUID") or read(slot, "Index") or s)
-                    add({ key = key, label = label, stop = stop, activate = true },
+                    add({ key = key, label = label, stop = stop, activate = true,
+                        reason = _G.InventoryGraph.marks(ui, item), marks = true },
                         { run = run(model, command, item), description = description, findTooltip = modelTipFinder(root, slot) })
                 end
             end end
@@ -529,13 +534,14 @@ function M.new(ui)
                 area.items = area.items + 1
                 local label, _, description = itemRow(item)
                 local key = area.stop .. "/" .. tostring(read(item, "EntityUUID") or area.cells)
+                local worn = _G.InventoryGraph.worn(ui, item)
                 if follow then
-                    add({ key = key, label = label, stop = area.stop, parent = area.header },
+                    add({ key = key, label = label, stop = area.stop, parent = area.header, reason = worn },
                         { passive = true, control = object, model = item, description = description })
                 else
                     present[key] = true
                     local donated = run(model, "DonateItemsCommand", item)
-                    add({ key = key, label = label, stop = area.stop, activate = true }, { run = function()
+                    add({ key = key, label = label, stop = area.stop, activate = true, reason = worn }, { run = function()
                         if not donated() then return false end
                         donating[key] = { label = label, since = ui.time and tonumber(ui.time()) or nil }
                         return true

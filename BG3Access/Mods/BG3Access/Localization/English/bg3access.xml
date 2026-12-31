@@ -795,6 +795,8 @@
   <content contentuid="BG3AccessLootItemCount" version="1">[1], quantity [2]</content>
   <content contentuid="BG3AccessLootValue" version="1">Value in gold: [1]</content>
   <content contentuid="BG3AccessLootWeight" version="1">Weight: [1] kg</content>
+  <content contentuid="BG3AccessItemHolds" version="1">contains [1]</content>
+  <content contentuid="BG3AccessItemHoldsNew" version="1">contains [1], some new</content>
   <content contentuid="BG3AccessLootEmpty" version="1">Empty</content>
   <content contentuid="BG3AccessLootActions" version="1">Actions</content>
   <content contentuid="BG3AccessLootContainerOf" version="1">[1], [2]</content>
@@ -829,6 +831,7 @@
   <content contentuid="BG3AccessJournalUpdated" version="1">updated</content>
   <content contentuid="BG3AccessJournalEmpty" version="1">No quests</content>
   <content contentuid="BG3AccessInventoryNew" version="1">new</content>
+  <content contentuid="BG3AccessInventoryTakenOff" version="1">taken off</content>
   <content contentuid="BG3AccessInventoryGold" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessInventoryWeight" version="1">Weight: [1] of [2]</content>
   <content contentuid="BG3AccessInventorySlotItem" version="1">[1]: [2]</content>
@@ -1032,6 +1035,8 @@
   <content contentuid="BG3AccessCombatAttackOn" version="1">Attack on [1]</content>
   <content contentuid="BG3AccessKeyBackToDefault" version="1">The key for "[1]" clashed with another and is back to its default, [2]</content>
   <content contentuid="BG3AccessJumpingAcross" version="1">Jumping across, [1]</content>
+  <content contentuid="BG3AccessJumpApproachStopped" version="1">Stopped [1] short of the jump point</content>
+  <content contentuid="BG3AccessJumpSearchLimit" version="1">Jump search limit reached</content>
   <content contentuid="BG3AccessJumpRefused" version="1">The jump is not made: [1]. [2]</content>
   <content contentuid="BG3AccessJumpNotMade" version="2">The jump was not made; the landing is under the cursor. Ctrl+[1] readies the jump, Enter jumps</content>
   <content contentuid="BG3AccessWalkStoppedShort" version="1">The walk stopped, [1] to go</content>

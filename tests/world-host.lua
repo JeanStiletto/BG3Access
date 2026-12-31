@@ -304,6 +304,48 @@ do
 end
 local Host=module("a11y-world-host"); local h=Host.new(); local actor=h.context()
 do
+    local graph=_G.GraphHost
+    local ui={
+        read=function(o,key) return o.props[key] end,
+        class=function(o) return o.Type end,
+        walk=function(widget,visit) for _,item in ipairs(widget.children) do visit(item) end end
+    }
+    _G.GraphHost={ui=function() return ui end}
+    local owner={EntityUUID="player",OwnerPlayerId=1,PlayerCharacterProperties={}}
+    local function summon(id)
+        return {EntityUUID=id,CharacterType="Summon",Owner=owner,PlayerCharacterProperties={}}
+    end
+    local raven,hand,weapon=summon("raven"),summon("hand"),summon("weapon")
+    local props=owner.PlayerCharacterProperties
+    props.Followers={raven,{CharacterType="Follower"},hand}
+    props.FollowersUnlinked={weapon}
+    local current={PlayerId=1,SelectedCharacter=owner}
+    local command={
+        CanExecute=function(_,target) return target~=hand end,
+        Execute=function(_,target) current.SelectedCharacter=target end
+    }
+    local portrait=node("ls.LSPortraitListItem",{OrderIndex=0,DataContext=node("ls.Character",owner)})
+    local host=Host.new()
+    host.portraits={DataContext={CurrentPlayer=current,SelectCharacter=command},children={portrait}}
+    local function selected() return {id=current.SelectedCharacter.EntityUUID} end
+    check(host.summonSlot(selected())==1 and host.cycleSummon(selected(),1)=="raven","F1 selects the first summon")
+    check(host.cycleSummon(selected(),1)=="weapon","skip followers and unavailable summons, include unlinked summons")
+    check(host.cycleSummon(selected(),1)=="player","the last summon returns to its owner")
+    check(host.summonSlot(selected())==1,"the original portrait is first")
+    portrait.props.OrderIndex=3
+    check(not host.cycleSummon(selected(),1) and current.SelectedCharacter==owner,"a queued key cannot act on a reordered portrait")
+    check(host.summonSlot(selected())==4,"the new order uses F4")
+    props.Followers,props.FollowersUnlinked={},{}
+    check(not host.cycleSummon(selected(),4) and not host.summonSlot(selected()),"dismissal gives the key back to the game")
+    props.Followers={raven}
+    current.PlayerId=2
+    check(not host.cycleSummon(selected(),4),"another player's portrait cannot be selected")
+    current.PlayerId=1
+    props.IsCasting=true
+    check(not host.cycleSummon(selected(),4),"a cast blocks switching")
+    _G.GraphHost=graph
+end
+do
     local getResource=Ext.StaticData.Get
     Ext.StaticData.Get=function(id,kind)
         if id=="wolf" and kind=="Race" then return {DisplayName={Get=function() return "Loup" end}} end
@@ -1200,20 +1242,79 @@ do
     local realPath,stats=h.path,Ext.Stats
     Ext.Stats={Get=function(id) return id=="Projectile_Jump" and {TargetRadius=6.5,TargetCeiling=1.2} or nil end}
     local seen
-    _G.WorldJumps={find=function(grid,nav,from,goal,o)
-        seen={o=o,heights=grid.heights(0,0),blocked=grid.blocked(0,0,0)}
-        nav.from({0,0,9},goal); nav.to({0,0,3})
+    local tile=Ext.Navigation.SampleTile
+    Ext.Navigation.SampleTile=function(p) return {Flags=p[1]==0 and {"WalkBlock2"} or {}} end
+    _G.WorldJumps=module("a11y-world-jumps")
+    _G.WorldJumps.find=function(grid,nav,from,goal,o)
+        seen={o=o,goal=goal,blocked=grid.blocked(0,0,0),open=not grid.blocked(1,0,0)}
+        nav.from({0,0,9},goal); nav.to({0,0,3}); nav.to({0,0,12},{0,0,9})
         return {takeoff={0,0,3},landing={0,0,9},gap=6,tried=1},4
-    end}
+    end
     local froms={}
     h.path=function(from,to,_,_,_,horizon,_,source) froms[#froms+1]={source=source,horizon=horizon}; return {reached=false,errorCause=1} end
     local jump=h.jumpToward({0,0,0},{0,0,30},player,3)
+    check(seen.blocked and seen.open,"the jump search rejects WalkBlock2 tiles under the dock and accepts clear ground")
     check(jump and jump.gap==6 and seen.o.gapMax==8 and seen.o.up==1.2,"the reach and ceiling are the game's Jump's: "..tostring(seen.o.gapMax))
     check(froms[1].source and froms[1].source[3]==9 and froms[2].horizon==256000 and not froms[3].source,
         "the landing is asked from itself, with the larger horizon when the default runs out")
     local before=#froms
+    check(froms[4].source and froms[4].source[3]==9,"the next takeoff is checked from the previous landing")
     check(h.jumpToward({0,0,0},{0,0,30},player,3)==jump and #froms==before,"the jump answer is kept while the party stands")
+    h.jumpToward({0,0,0},{0,0,30},player,3,2)
+    check(seen.o.maxJumps==2 and #froms>before,"a different jump allowance needs a new search")
+    h.jumpToward({0,0,0},{0,0,30},{Stats={Abilities={0,8}}},3,4)
+    check(seen.o.gapMax==6,"without a Strength bonus, use the base range in whole metres")
+    local surface=h.surface
+    h.surface=function(p) return p end
+    local start=#froms
+    local far=h.jumpToward({0,0,0},{0,0,300},player,3,4)
+    check(far.via and far.via[3]==50 and seen.goal==far.via and seen.o.expand,
+        "the jump search uses the local point for a distant target and permits a wider search")
+    check(#froms==start+4 and froms[start+2].source[3]==9 and not froms[start+2].horizon,
+        "the landing gets one local route check without a long horizon retry")
+    local probes=0
+    h.surface=function(p)
+        probes=probes+1
+        if probes==8 then return p end
+    end
+    local detour=h.jumpToward({0,0,0},{0,0,301},player,3,4)
+    check(probes==8 and detour.via and math.abs(detour.via[1]+50*math.sin(math.rad(40)))<0.01,
+        "the first walkable point can be 40 degrees left")
+    probes=0
+    local bearings={}
+    h.surface=function(p)
+        probes=probes+1
+        bearings[math.floor(math.deg(math.atan(p[1],p[3]))+0.5)%360]=true
+    end
+    local blocked=h.jumpToward({0,0,0},{0,0,302},player,3,4)
+    local fullCircle=true
+    for angle=0,350,10 do if not bearings[angle] then fullCircle=false end end
+    check(probes==36 and fullCircle and not blocked.via and seen.goal[3]==302,
+        "when all points are blocked, the search checks every direction once and keeps the original goal")
+    h.surface=surface
+    Ext.Navigation.SampleTile=tile
     h.path,Ext.Stats,_G.WorldJumps=realPath,stats,nil; h.jumpRoutes={}
+end
+-- The actual landing can be off the original grid. Recheck the crossing from there.
+do
+    local oldPath,oldSurface,oldWall,oldHazard=h.path,h.surface,h.jumpWalled,h.hazardAt
+    local plan={takeoff={0,0,12},landing={0,0,16},gap=4}
+    local from,goal={0.5,0,4.5},{0,0,30}
+    local blocked=false
+    h.surface=function(p) return p end
+    h.hazardAt=function() return nil end
+    h.jumpWalled=function() return blocked end
+    h.path=function(a,b,_,_,_,_,_,source)
+        if a==from and b==plan.takeoff then return {reached=true,destination=b,cost=8} end
+        if a==plan.landing and source==a and b==goal then return {reached=true,destination=b} end
+    end
+    local nextJump=h.resumeJump(from,player,plan,goal,3)
+    check(nextJump and nextJump.walk.cost==8,"the next takeoff gets a fresh walk from the actual landing")
+    blocked=true
+    check(not h.resumeJump(from,player,plan,goal,3),"a new obstruction invalidates the plan")
+    blocked=false
+    check(not h.resumeJump(from,player,plan,{0,0,31},3),"the walk beyond the last jump must still reach the goal")
+    h.path,h.surface,h.jumpWalled,h.hazardAt=oldPath,oldSurface,oldWall,oldHazard
 end
 -- A spoken route is kept while the party stands (2026-12-07: a quest target with no way
 -- there searched 470 to 700 ms on every switch back to it); one with no way there stays so

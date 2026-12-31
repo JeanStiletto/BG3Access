@@ -13,10 +13,10 @@
 -- the takeoff's height, not a wall) and outside the flooded ground. Landings nearer the target
 -- than their takeoff are grouped (`group` m) and tried cheapest first: walk to the takeoff,
 -- the jump, and the straight line on from the landing; the cheapest of each bearing round the
--- character before the second of any (`sectors`). A jump is kept when the game routes from
--- its landing to the target, and to its takeoff from the character, and nothing solid stands
--- between takeoff and landing (grid.wall). The game's own preview of the Jump decides at the
--- edge whether the character can make it.
+-- character before the second of any (`sectors`). If the game cannot walk from a landing to
+-- the goal, search from that landing for the next gap. If the nearby search fails, resume
+-- from the rim of the first flood and allow a detour. Check every walk to a takeoff and
+-- return the first jump with the remaining crossings linked for rechecking after landing.
 --
 -- The grid knows floors, not walls: a wall's top far above the takeoff reads as no ground near
 -- its height, a hole. On 2026-12-13 the walk sent the player to a 3 m "gap" in the Blighted
@@ -28,7 +28,8 @@
 --   grid.heights(x,z)   -> floor heights in that column, or nil
 --   grid.blocked(x,y,z) -> true where the tile at that height bars walking (WalkBlock and kin)
 --   nav.from(point,goal) -> the game's route from a point to the goal, {reached=true,...} or nil
---   nav.to(point)       -> the game's route from the character to a point, {reached=true,...}
+--   nav.to(point,start) -> walk from start to the takeoff, {reached=true,...}
+--   nav.pause()         -> optional: yield between batches of grid work
 --   nav.exhausted()     -> optional: true once the search's time is spent
 --   grid.wall(from,to)  -> optional: true where something solid stands between the two points
 --   grid.hazard(x,y,z)  -> optional: true where the ground at that height is a dangerous surface
@@ -37,10 +38,11 @@
 -- M.landingAcross is the one gap test both use.
 local M={}
 -- Tile flags that bar a takeoff or a landing.
-M.BLOCK={WalkBlock=true,SlopeBlock=true,WalkBlockItem=true}
+M.BLOCK={WalkBlock=true,WalkBlock2=true,SlopeBlock=true,WalkBlockItem=true}
 M.defaults={
     cell=1,        -- flood step, metres
     radius=20,     -- how far round the character the edge is looked for
+    widerRadius=32, -- second pass from the character only
     maxCells=1600, -- the flood stops here (a 20 m circle is about 1260 cells)
     step=1.0,      -- height a walk climbs or drops between two cells
     gapMin=2, gapMax=6,
@@ -49,7 +51,9 @@ M.defaults={
     hole=1.5,      -- ground within this of the takeoff's height is no hole
     dirs=16,
     group=3,       -- landings this near count as one
-    tries=8,       -- landings checked with the game's routes
+    tries=8,       -- landings per search point before considering the next island
+    maxJumps=1,    -- the guide supplies the number left in this walk
+    totalTries=24, -- shared by all the landings in the search
     walls=100,     -- physics rays asked for walls in one search; one each costs a ray
     sectors=16,    -- landings are tried round the character by bearing, one sector at a time
     wallSame=1,    -- a jump whose takeoff and landing both lie this near a walled one is walled too
@@ -121,20 +125,31 @@ end
 
 -- The ground the character walks to: cells keyed "i,j" from the character's own cell, with
 -- their height and how many steps away.
-function M.flood(grid,from,o)
-    local cells,queue={},{}
-    local y0=floorNear(grid,from[1],from[3],from[2],o.step) or from[2]
-    cells["0,0"]={i=0,j=0,x=from[1],y=y0,z=from[3],steps=0}
-    queue[1]=cells["0,0"]
-    local head,count=1,1
+function M.flood(grid,from,o,nav,previous)
+    local cells,queue
+    if previous then
+        cells,queue=previous.cells,previous.rim
+    else
+        cells,queue={},{}
+        local y0=floorNear(grid,from[1],from[3],from[2],o.step) or from[2]
+        cells["0,0"]={i=0,j=0,x=from[1],y=y0,z=from[3],steps=0}
+        queue[1]=cells["0,0"]
+    end
+    local head,count,rim=1,previous and previous.count or 1,{}
     local reach=o.radius/o.cell
     while head<=#queue and count<o.maxCells do
+        if nav and head%32==0 then
+            if nav.pause then nav.pause() end
+            if nav.exhausted and nav.exhausted() then return nil end
+        end
         local c=queue[head]; head=head+1
+        local onRim=false
         for di=-1,1 do for dj=-1,1 do
             if di~=0 or dj~=0 then
                 local i,j=c.i+di,c.j+dj
                 local key=i..","..j
-                if not cells[key] and i*i+j*j<=reach*reach then
+                if i*i+j*j>reach*reach then onRim=true
+                elseif not cells[key] then
                     local x,z=from[1]+i*o.cell,from[3]+j*o.cell
                     local y=floorNear(grid,x,z,c.y,o.step)
                     if y then
@@ -144,21 +159,26 @@ function M.flood(grid,from,o)
                 end
             end
         end end
+        if onRim then rim[#rim+1]=c end
     end
-    return cells
+    return cells,head<=#queue,{cells=cells,rim=rim,count=count,scan=previous and queue or cells}
 end
 
-function M.find(grid,nav,from,goal,options)
-    local o={}
-    for k,v in pairs(M.defaults) do o[k]=v end
-    for k,v in pairs(options or {}) do o[k]=v end
-    local cells=M.flood(grid,from,o)
+local function candidates(grid,nav,from,goal,o,previous)
+    local cells,limited,area=M.flood(grid,from,o,nav,previous)
+    if not cells then return {},true end
     local function outside(x,z)
         local i=math.floor((x-from[1])/o.cell+0.5); local j=math.floor((z-from[3])/o.cell+0.5)
         return cells[i..","..j]==nil
     end
     local found={}
-    for _,c in pairs(cells) do
+    local scanned=0
+    for _,c in pairs(area.scan) do
+        scanned=scanned+1
+        if scanned%16==0 then
+            if nav.pause then nav.pause() end
+            if nav.exhausted and nav.exhausted() then return {},true end
+        end
         local edge=false
         for di=-1,1 do for dj=-1,1 do
             if not cells[(c.i+di)..","..(c.j+dj)] then edge=true end
@@ -168,9 +188,9 @@ function M.find(grid,nav,from,goal,options)
             for k=0,o.dirs-1 do
                 local a=2*math.pi*k/o.dirs
                 local landing,gap,hole=M.landingAcross(grid,here,math.cos(a),math.sin(a),o,outside)
-                if landing and hole and flat(landing,goal)<flat(here,goal) then
+                if landing and hole and (o.detour or flat(landing,goal)<flat(here,goal)) then
                     found[#found+1]={takeoff=here,landing=landing,gap=gap,dy=landing[2]-c.y,
-                        score=c.steps*o.cell+gap+distance(landing,goal)}
+                        score=c.steps*o.cell+gap+distance(landing,goal)+math.abs(landing[2]-c.y)*3}
                 end
             end
         end
@@ -190,44 +210,106 @@ function M.find(grid,nav,from,goal,options)
         j.round=inSector[sector]
     end
     table.sort(found,function(a,b) if a.round~=b.round then return a.round<b.round end return cheaper(a,b) end)
-    local kept,tried,walled,rays,walls={},0,0,0,{}
-    for _,j in ipairs(found) do
-        local near=false
-        for _,k in ipairs(kept) do if distance(k.landing,j.landing)<o.group then near=true; break end end
-        -- A landing behind a wall is no landing, and does not stand in for the ones near it. Each
-        -- ray is a physics query: on a cliff or a cave rim every candidate can be walled (189 in
-        -- one search, review of 2026-12-18), so the rays share the search's time and a cap, and
-        -- a jump beside one already walled (takeoff and landing both within wallSame) is taken
-        -- as walled without another ray. What one ray costs in the game is not measured yet; the
-        -- cap was 24 and ran out behind a house (above), and at 100 it is the search's time
-        -- (nav.exhausted, 0.6 s in the host) that bounds the rays.
-        if not near and grid.wall then
-            for _,w in ipairs(walls) do
-                if distance(w.takeoff,j.takeoff)<o.wallSame and distance(w.landing,j.landing)<o.wallSame then
-                    walled=walled+1; near=true; break
+    area.scan=nil
+    return found,limited,area
+end
+
+-- Check the nearest crossings first, then the next gap from each reachable landing.
+-- The limits apply to the whole search. A dead end must not start a walk.
+function M.find(grid,nav,from,goal,options)
+    local o={}
+    for k,v in pairs(M.defaults) do o[k]=v end
+    for k,v in pairs(options or {}) do o[k]=v end
+    local queue={{start=from,depth=1}}
+    local head,count,tried,walled,rays=1,0,0,0,0
+    local limited=false
+    local kept,walls={},{}
+    local function exhausted() return nav.exhausted and nav.exhausted() end
+    while head<=#queue do
+        if exhausted() or tried>=o.totalTries then limited=true; break end
+        local stage=queue[head]
+        head=head+1
+        if not stage.found then
+            local config=o
+            if stage.previous then
+                config={radius=o.widerRadius,maxCells=3500,detour=true}
+                for k,v in pairs(o) do if config[k]==nil then config[k]=v end end
+            end
+            local found,cut,area=candidates(grid,nav,stage.start,goal,config,stage.previous)
+            if stage.depth==1 and not stage.previous and o.expand and area and #area.rim>0 then stage.wider=area end
+            stage.found=found
+            count=count+#found
+            limited=limited or cut
+        end
+        local attempts=0
+        for i=stage.next or 1,#stage.found do
+            local j=stage.found[i]
+            if nav.pause then nav.pause() end
+            if exhausted() or tried>=o.totalTries then limited=true; break end
+            local near=o.previous and distance(j.landing,o.previous)<o.group
+            for _,k in ipairs(kept) do if distance(k.landing,j.landing)<o.group then near=true; break end end
+            -- A landing behind a wall is no landing, and does not stand in for the ones near it. Each
+            -- ray is a physics query: on a cliff or a cave rim every candidate can be walled (189 in
+            -- one search, review of 2026-12-18), so the rays share the search's time and a cap, and
+            -- a jump beside one already walled (takeoff and landing both within wallSame) is taken
+            -- as walled without another ray. What one ray costs in the game is not measured yet; the
+            -- cap was 24 and ran out behind a house (above), and at 100 it is the search's time
+            -- (nav.exhausted, 2.4 s in the host) that bounds the rays.
+            if not near and grid.wall then
+                for _,w in ipairs(walls) do
+                    if distance(w.takeoff,j.takeoff)<o.wallSame and distance(w.landing,j.landing)<o.wallSame then
+                        walled=walled+1; near=true; break
+                    end
+                end
+                if not near then
+                    if rays>=o.walls then limited=true; break end
+                    rays=rays+1
+                    if grid.wall(j.takeoff,j.landing) then walled=walled+1; near=true; walls[#walls+1]=j end
                 end
             end
             if not near then
-                if rays>=o.walls or (nav.exhausted and nav.exhausted()) then break end
-                rays=rays+1
-                if grid.wall(j.takeoff,j.landing) then walled=walled+1; near=true; walls[#walls+1]=j end
-            end
-        end
-        if not near then
-            kept[#kept+1]=j
-            if tried>=o.tries or (nav.exhausted and nav.exhausted()) then break end
-            tried=tried+1
-            local after=nav.from(j.landing,goal)
-            if after and after.reached then
-                local walk=nav.to(j.takeoff)
-                if walk and walk.reached then
-                    j.after,j.walk,j.tried,j.walled=after,walk,tried,walled
-                    return j,#found
+                -- Give the next island a turn before spending the whole budget on
+                -- one shore. If there are no other islands, keep looking here.
+                if attempts>=o.tries and (head<=#queue or stage.wider) then
+                    stage.next=i
+                    queue[#queue+1]=stage
+                    break
+                end
+                attempts=attempts+1
+                tried=tried+1
+                local after=nav.from(j.landing,goal)
+                local reaches=after and after.reached
+                if reaches or stage.depth<o.maxJumps then
+                    local walk=nav.to(j.takeoff,stage.start)
+                    if walk and walk.reached then
+                        kept[#kept+1]=j
+                        j.walk=walk
+                        if reaches then
+                            -- Keep only the successful branch. A fresh grid centred on the
+                            -- actual landing can miss a gap found by the first search.
+                            local first,part=j,stage
+                            while part.jump do
+                                part.jump.next=first
+                                first,part=part.jump,part.parent
+                            end
+                            first.after,first.tried,first.walled=after,tried,walled
+                            first.jumps=stage.depth
+                            return first,count,tried,walled,rays
+                        end
+                        queue[#queue+1]={start=j.landing,depth=stage.depth+1,jump=j,parent=stage}
+                    end
+                else
+                    kept[#kept+1]=j
+                    if options and options.maxJumps then limited=true end
                 end
             end
         end
+        if stage.wider then
+            queue[#queue+1]={start=from,depth=1,previous=stage.wider}
+            stage.wider=nil
+        end
     end
-    return nil,#found,tried,walled,rays
+    return nil,count,tried,walled,rays,limited
 end
 
 return M

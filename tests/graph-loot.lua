@@ -2,6 +2,7 @@ local root = assert(arg[1])
 local K = assert(loadfile(root .. "/lua/a11y-graph.lua"))()
 Tooltips = assert(loadfile(root .. "/lua/a11y-tooltips.lua"))()
 TooltipSource = assert(loadfile(root .. "/lua/a11y-tooltip-source.lua"))()
+InventoryGraph = assert(loadfile(root .. "/lua/a11y-graph-inventory.lua"))()
 LootGraph = assert(loadfile(root .. "/lua/a11y-graph-loot.lua"))()
 local Host = assert(loadfile(root .. "/lua/a11y-graph-host.lua"))()
 local Nav = assert(loadfile(root .. "/lua/a11y-graph-nav.lua"))()
@@ -16,7 +17,8 @@ local node = game.view
 local function items(list) return game.list("Noesis::BaseCollection", list) end
 local now, published, queue, spoken, interrupts = 0, nil, {}, {}, {}
 local canvas = node("Canvas")
-Ext = { Graph = game.graph(function() return canvas end), Loca = { GetTranslatedString = function(handle) return handle end } }
+Ext = { Graph = game.graph(function() return canvas end), Loca = { GetTranslatedString = function(handle)
+    return handle == "ha342f3ebg0f8fg40d7g821agd05c5cc7673c" and "[Sehr selten]" or handle end } }
 Pad = { HUD_WIDGETS = { HotBar = true } }
 function Ext.Graph.IsKeyboardMode() return true end
 function Ext.Graph.CanOwnInput() return true end
@@ -100,6 +102,45 @@ for _, line in ipairs(page and page.lines or {}) do lines[#lines + 1] = line.tex
 local described = table.concat(lines, " ")
 check(described:find("Drink to heal.", 1, true) and described:find("50", 1, true) and described:find("0.5", 1, true),
     "Space reads description, value and weight")
+
+-- What the cell's picture tells: wares and the frame's colour (DataTemplates.xaml, Template.GameObject).
+check(entry(snapshot, "item/1/d-1").reason == nil, "a common thing that is no ware has no more to say")
+local function reread() now = now + 1000; return assert(snap()) end -- past the host's one-second reread
+dagger.props.IsWare, dagger.props.Rarity = true, game.enum("ItemDataRarity", "VeryRare", 3)
+check(entry(reread(), "item/1/d-1").reason == "Wares, Sehr selten",
+    "wares and a rarity are said, without the brackets the German word has: " .. tostring(entry(reread(), "item/1/d-1").reason))
+dagger.props.IsWare, dagger.props.Rarity = false, game.enum("ItemDataRarity", "Common", 0)
+check(entry(reread(), "item/1/d-1").reason == nil, "common is not")
+-- The slot's drawn cell carries the item's card: ListBoxItem (DataContext the slot), CellRoot (the
+-- item), ToolTip an LSTooltip (DataTemplates.xaml, BaseInvContainerItemStyle), in the list
+-- ContainerListBox inside the container's own row of MainList (Container.xaml).
+local function drawn(slot, card)
+    local cellRoot = node("ls.LSEntityObject", { Name = "CellRoot", DataContext = slot.props.Object })
+    cellRoot.props.ToolTip = node("ls.LSTooltip", { PlacementTarget = cellRoot, IsOpen = true },
+        { node("DockPanel", {}, card) })
+    return node("ListBoxItem", { DataContext = slot }, { cellRoot })
+end
+local function words(s) return node("TextBlock", { Text = s }) end
+local function cardText(context, key)
+    local read = game.update(Host.tooltip, context, key)
+    local out = {}
+    for _, line in ipairs(read and read.lines or {}) do out[#out + 1] = line.text end
+    return table.concat(out, " ")
+end
+dagger.props.Description = "A plain blade."
+widget.children = { node("ListBox", { Name = "MainList" }, { node("ListBoxItem", { DataContext = body }, {
+    node("ListBox", { Name = "ContainerListBox" }, { drawn(slots[3], { words("Dagger"), words("1d4 Piercing") }) }) }) }) }
+check(cardText(snapshot.context, "item/1/d-1"):find("1d4 Piercing", 1, true), "Space reads the item's own card, damage and all")
+check(cardText(snapshot.context, "item/1/p-1"):find("Drink to heal.", 1, true),
+    "an item whose cell is not drawn keeps its description")
+widget.children, dagger.props.Description = {}, nil
+-- Weights as the cards of 2026-12-26 and 12-03 have them: a key, a goblin's scimitar.
+local weight = potion.props.Stats.props.Weight.props
+for value, said in pairs({ [0.05] = "Weight: 0.05 kg", [1.35] = "Weight: 1.35 kg", [2] = "Weight: 2 kg", [10] = "Weight: 10 kg" }) do
+    weight.Value = value
+    check(cardText(snapshot.context, "item/1/p-1"):find(said, 1, true), "a weight keeps two decimals: " .. said)
+end
+weight.Value = 0.5
 
 check(perform(snapshot.context, "item/1/d-1", "focus"), "focusing an item needs no control")
 check(#executed == 0, "browsing takes nothing")
@@ -197,6 +238,10 @@ tick(nav)
 key(nav, "DOWN")
 check(spoken[#spoken]:find("Gold, quantity 100", 1, true) and not pickList.props.SelectedItem and not picked,
     "browsing reads the item without selecting or stealing it")
+
+pickList.children = { drawn(goldSlot, { words("Gold"), words("Worth its weight.") }) }
+check(cardText(assert(snap()).context, "item/g-1"):find("Worth its weight.", 1, true), "Space reads the card in a pocket too")
+pickList.children = {}
 
 local beforeSelection = #spoken
 key(nav, "RETURN")
