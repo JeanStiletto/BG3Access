@@ -16,14 +16,15 @@ local function fixture(combat,savedConfig)
         {id="hidden",name="Hidden",kind="items",position={0,0,1},visible=false},
     }
     local route={reached=true,cost=2,straight=true}; local blocked=false; local saved
-    local host={time=function() return clock end,context=function() return actor end,
+    local host
+    host={time=function() return clock end,context=function() return actor end,
         diagnostic=function(kind,data) diagnostics[#diagnostics+1]={kind=kind,data=data} end,
         translate=function(key, fallback) return fallback or key end,format=function(_, fallback, ...) return string.format(fallback, ...) end,speak=function(s) spoken[#spoken+1]=s end,
         plural=function(count,_,word) return count.." "..word..(count==1 and "" or "s") end,
         addMark=function(position,label) marks[#marks+1]={id="mark/"..(#marks+1),name="Mark "..(#marks+1)..(label and ", "..label or ""),position=position}; return marks[#marks] end,
         removeMark=function(id) for i,m in ipairs(marks) do if m.id==id then return table.remove(marks,i) end end end,
         loadConfig=function() return savedConfig or {} end,saveConfig=function(c) saved=c end,
-        publish=function(c) context=c end,release=function() context=nil;queue={};held={} end,
+        publish=function(c,chords) context=c;host.chords=chords end,release=function() context=nil;queue={};held={} end,
         padPublish=function(c,chords) pad.context=c; pad.chords=chords end,
         padRelease=function() pad.context=nil; pad.queue={}; pad.released=pad.released+1 end,
         padPoll=function() local e=table.remove(pad.queue,1); if e then return table.unpack(e) end end,
@@ -61,6 +62,37 @@ local function fixture(combat,savedConfig)
     function f.actor(value) actor=value end
     function f.saved() return saved end
     f.tick(); return f
+end
+do
+    local f=fixture()
+    local slot,calls=2,0
+    f.host.summonSlot=function() return slot end
+    f.host.cycleSummon=function(_,pressed) calls=calls+1; return pressed==slot and "raven" end
+    local function owns(key,mods)
+        for _,chord in ipairs(f.host.chords) do if chord==Keys.chord(key,mods) then return true end end
+    end
+    f.nav.actor.plain=true
+    f.tick()
+    check(owns("F2") and not owns("F1") and not owns("F3") and not owns("F4"),"only the current group gets its key")
+    f.key("F2")
+    f.key("F2",0,true)
+    check(calls==1,"a held key switches only once")
+    f.nav.actor.combat=true
+    f.key("F2")
+    check(calls==2,"the same key works in combat")
+    f.nav.actor.plain=false
+    f.tick()
+    check(not owns("F2"),"leave the key to the game when aiming")
+    f.nav.actor.plain=true
+    slot=nil
+    f.tick()
+    check(not owns("F2"),"the camera key is free without summons")
+    slot=1
+    f.tick()
+    check(owns("F1") and owns("F1",2),"Ctrl+F1 remains key help")
+    f.nav.keymap[Keys.chord("F1")]=f.nav.keymap[Keys.chord("F1",2)]
+    f.key("F1")
+    check(calls==2,"a custom binding takes priority")
 end
 do
     local f=fixture()
@@ -1052,12 +1084,17 @@ local function steppedSearch(g)
     return function() if pausing then coroutine.yield() end end
 end
 do
-    local function slow()
+    local function slow(pauseAtRoute)
         local g=fixture()
         local pause=steppedSearch(g)
-        g.host.path=function() return {reached=false,errorCause=1} end
+        g.host.path=function()
+            if pauseAtRoute then pause() end
+            return {reached=false,errorCause=1}
+        end
         g.host.doorOnWay=pause
-        g.host.jumpToward=function() pause()
+        g.host.jumpToward=function()
+            g.jumpChecks=(g.jumpChecks or 0)+1
+            pause()
             return {takeoff={0,0,12},landing={0,0.5,17},gap=5,walk={reached=true,cost=12,nodes={{0,0,6},{0,0,12}},destination={0,0,12}}} end
         g.tick(1); g.nav.cursor={0,0,40}
         g.key("DELETE")
@@ -1069,14 +1106,30 @@ do
     g.tick()
     check(#g.acted==1 and g.acted[1].position[3]==12 and (g.spoken[#g.spoken]):find("needs a jump",1,true),
         "and the walk begins once it is found: "..tostring(g.spoken[#g.spoken]))
-    g=slow(); local before=#g.spoken; g.key("C")
-    check(#g.acted==1 and (g.spoken[before+1] or ""):find("needs a jump",1,true) and #g.spoken>before+1,
-        "another key is answered after the walk, not instead of it")
+    for _,pauseAtRoute in ipairs({true,false}) do
+        g=slow(pauseAtRoute); g.key("C"); g.tick()
+        check(not g.jumpChecks and #g.acted==0 and not g.nav.walking() and g.nav.cursor[3]==0,
+            "recentring during the route or door check cancels the walk before the jump search")
+    end
+    g=slow(); g.tick(); g.key("C"); g.tick()
+    check(#g.acted==0 and not g.nav.walking(),"a key during the jump search interrupts it without starting a walk")
     g=slow(); g.key("BACKSPACE",1); g.tick(); g.tick()
     check(#g.acted==1 and g.acted[1].position[3]==0,"stopping ends the search: only the order to stand is given")
     g=slow(); g.actor({context="A/other",position={0,0,0},entity="other",name="Other",combat=false}); g.tick(); g.tick()
     check(#g.acted==0 and not g.nav.walking(),"another character does not walk for the one who asked")
-    g=slow(); g.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true}); before=#g.spoken; g.tick(); g.tick()
+    g=slow()
+    g.nav.actor.plain=true
+    g.host.summonSlot=function() return 1 end
+    g.host.cycleSummon=function()
+        g.actor({context="A/raven",position={2,0,0},entity="raven",id="raven",name="Raven",plain=true})
+        return "raven"
+    end
+    g.tick() -- The next step would give the order to walk to the jump.
+    g.key("F1")
+    check(#g.acted==0 and not g.nav.walking(),"switching to a summon cancels the owner's search before it can order a walk")
+    g.tick()
+    check(#g.acted==0 and g.nav.actor.id=="raven" and g.nav.cursor[1]==2,"the next frame starts at the summon")
+    g=slow(); g.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=true}); local before=#g.spoken; g.tick(); g.tick()
     check(#g.acted==0 and #g.spoken>before,"a fight beginning ends it, and says so")
     g=slow(); before=#g.spoken; g.actor(nil); g.tick(); g.actor({context="A/player",position={0,0,0},entity="player",name="Player",combat=false}); g.tick(); g.tick()
     check(#g.acted==0 and #g.spoken>before,"a page opening ends it, and says so")
@@ -1103,6 +1156,73 @@ do
     g.actor({context="A/player",position={0,0,50},entity="player",name="Player",combat=false}); g.tick(0.1); g.tick(); g.tick()
     check(#g.acted==orders and not g.nav.walking(),"a hop back is not walked: "..tostring(g.spoken[#g.spoken]))
 end
+-- A character stopped just short of the jump point needs a warning, not a jump order.
+do
+    local g=fixture()
+    g.host.path=function() return {reached=false} end
+    g.host.jumpToward=function()
+        return {takeoff={0,0,12},landing={0,0,16},gap=4,walk={reached=true,cost=12,destination={0,0,12}}}
+    end
+    g.nav.cursor={0,0,40}; g.key("DELETE")
+    g.actor({context="A/player",position={0,0,11.25},entity="player",name="Player",combat=false})
+    g.tick(0.1); local before=#g.spoken
+    for i=1,20 do g.tick(0.3) end
+    check(not g.nav.walking() and not g.nav.jumpWatch and #g.spoken==before+1
+        and g.spoken[#g.spoken]:find("short of the jump point",1,true),
+        "a stop 0.75 metres short is announced once without starting the jump")
+end
+-- A server leg must finish at the takeoff before the guide can jump.
+for _,ending in ipairs({"short","cancelled","arrived"}) do
+    local jumps=0
+    local g=fixture({action=function() return false end,review=function() end,
+        useAtPoint=function() jumps=jumps+1; return true end})
+    g.host.path=function() return {reached=false} end
+    g.host.jumpToward=function()
+        return {takeoff={0,0,12},landing={0,0,16},gap=4,
+            walk={reached=true,cost=12,nodes={{0,0,6},{0,0,12}},destination={0,0,12}}}
+    end
+    g.host.act=function() return false end
+    g.host.walkMove=function(_,_,done) done(true,7); return true end
+    g.nav.cursor={0,0,40}; g.key("DELETE"); g.tick()
+    local z=ending=="short" and 11.25 or 12
+    g.actor({context="A/player",position={0,0,z},entity="player",name="Player",combat=false})
+    g.tick()
+    check(jumps==0 and g.nav.walkWatch.server==7,"the jump waits for the server to finish the walk")
+    g.host.legEnded=function(number)
+        if number==7 then return {number=7,how=ending=="cancelled" and "cancelled" or "over",position={0,0,z}} end
+    end
+    g.tick()
+    check(jumps==(ending=="arrived" and 1 or 0) and not g.nav.walkWatch,"server leg before jump: "..ending)
+    if ending=="short" then
+        check(g.spoken[#g.spoken]:find("short of the jump point",1,true),"the server stopped short of the takeoff")
+    end
+end
+-- Enter keeps the intended use across a paused search and a jump. Delete only walks.
+for _,key in ipairs({"RETURN","DELETE"}) do
+    local g=fixture({action=function() return false end,review=function() end,
+        useAtPoint=function(_,_,done) done(true); return true end})
+    local chest={id="chest",entity="chest",name="Chest",kind="containers",position={0,0,20},visible=true}
+    g.items[#g.items+1]=chest
+    g.host.resolve=function() return {id="chest",entity="chest",position=chest.position,visible=false} end
+    local pause=steppedSearch(g)
+    g.host.path=function(from)
+        if from[3]<4 then return {reached=false} end
+        return {reached=true,cost=15,destination={0,0,19}}
+    end
+    g.host.jumpToward=function(from)
+        pause()
+        return {takeoff=from,landing={0,0,4},gap=4,walk={reached=true,cost=0,destination=from}}
+    end
+    g.tick(1); g.nav.selected="chest"; g.nav.touched="scanner"; g.key(key); g.tick()
+    g.actor({context="A/player",position={0,0,4},entity="player",name="Player",combat=false})
+    for i=1,10 do g.tick(0.3) end
+    check(g.acted[1] and g.acted[1].position[3]==19,"the walk resumes toward the chest after landing")
+    g.host.resolve=function() return chest end
+    g.actor({context="A/player",position={0,0,19},entity="player",name="Player",combat=false})
+    g.tick()
+    check(key=="RETURN" and #g.acted==2 and g.acted[2].target=="chest" or key=="DELETE" and #g.acted==1,
+        "only Enter uses the chest after the jump")
+end
 -- No way but a jump across a gap (GO Mods' idea): I walks to the edge, and there the landing
 -- goes under the cursor; the jump itself is the player's.
 do
@@ -1122,11 +1242,24 @@ do
     local walked=g.acted[#g.acted]; local said=g.spoken[#g.spoken] or ""
     check(asked and asked.goal[3]==40 and walked and walked.move and walked.position[3]==12 and said:find("needs a jump of 5",1,true),
         "with no route but a jump, I walks to the edge and says the jump: "..said)
+    g.actor({context="A/player",position={0,0,10.5},entity="player",name="Player",combat=false}); g.tick(0.1)
+    check(g.nav.walkWatch and g.nav.walkWatch.jump,"the walk continues until close enough to the takeoff")
     g.actor({context="A/player",position={0,0,12},entity="player",name="Player",combat=false}); g.tick(0.1)
     said=table.concat(g.spoken," | ")
     local cursor=g.nav.status().cursor
     check(said:find("At the edge; the landing is under the cursor",1,true) and cursor and math.abs(cursor[3]-17)<0.01,
         "at the edge the landing is under the cursor: "..said)
+end
+do
+    local g=fixture()
+    g.host.path=function() return {reached=false} end
+    g.host.jumpToward=function(_,_,_,_,remaining)
+        check(remaining==4,"a new walk can plan four jumps")
+        return nil,true
+    end
+    g.tick(1); g.nav.cursor={0,0,40}; g.key("DELETE")
+    check(#g.acted==0 and g.spoken[#g.spoken]=="Jump search limit reached",
+        "a limited search gives its own message and does not start a walk")
 end
 -- With "Jump across gaps on the way" on (the default) and the combat layer able to use an action
 -- at a point, the walk jumps itself at the edge with the game's Jump, and once landed walks on to
@@ -1172,6 +1305,66 @@ for _,case in ipairs({"jump","refused","off"}) do
         local walked=g.acted[#g.acted]
         check(#g.acted>orders and walked.move and walked.position[3]==39,"once landed the walk goes on to the target: "..table.concat(g.spoken," | "))
     end
+end
+-- Recheck the walk after landing. The intermediate point must never replace the quest.
+do
+    local g=fixture({action=function() return false end,review=function() end,
+        useAtPoint=function(_,_,done) done(true); return true end})
+    local via={0,0,50}
+    local calls=0
+    g.host.jumpToward=function(from,goal,_,_,remaining,point,previous)
+        calls=calls+1
+        check(goal[3]==300 and remaining==5-calls,"the destination and remaining jump count survive the crossing")
+        if calls==2 then check(point==via and previous[3]==0,"the second search keeps the local point and avoids the first takeoff") end
+        return {takeoff=from,landing={0,0,from[3]+4},gap=4,via=via,walk={reached=true,cost=0,destination=from}}
+    end
+    g.host.path=function(from,to)
+        if from[3]>=8 and to[3]==50 then return {reached=true,cost=42,destination=via} end
+        return {reached=false}
+    end
+    g.nav.cursor={0,0,300}; g.key("DELETE")
+    for _,z in ipairs({4,8}) do
+        g.actor({context="A/player",position={0,0,z},entity="player",name="Player",combat=false})
+        for i=1,10 do g.tick(0.3) end
+    end
+    check(calls==2 and g.nav.walkWatch and g.nav.walkWatch.hop and g.nav.walkWatch.goal[3]==300
+        and g.acted[#g.acted].position[3]==50,"two jumps lead to a walk toward the original target")
+end
+do
+    local g=fixture({action=function() return false end,review=function() end,
+        useAtPoint=function(_,_,done) done(true); return true end})
+    local plan={takeoff={0,0,12},landing={0,0,16},gap=4}
+    local searches=0
+    g.host.path=function() return {reached=false} end
+    g.host.jumpToward=function(from)
+        searches=searches+1
+        return {takeoff=from,landing={0,0,4},gap=4,next=plan,walk={reached=true,cost=0,destination=from}}
+    end
+    g.host.resumeJump=function(from,_,nextJump)
+        check(nextJump==plan and from[1]==0.5,"the next jump is checked from the actual landing")
+        return {takeoff=plan.takeoff,landing=plan.landing,gap=4,walk={reached=true,cost=8,destination=plan.takeoff}}
+    end
+    g.nav.cursor={0,0,40}; g.key("DELETE")
+    g.actor({context="A/player",position={0.5,0,4.5},entity="player",name="Player",combat=false})
+    for i=1,10 do g.tick(0.3) end
+    check(searches==1 and g.nav.walkWatch and g.nav.walkWatch.jump and g.acted[#g.acted].position[3]==12,
+        "a valid planned crossing continues without a second grid search")
+end
+-- A stop in flight must cancel the continuation, even if the game lands the jump.
+do
+    local g=fixture({action=function() return false end,review=function() end,
+        useAtPoint=function(_,_,done) done(true); return true end})
+    g.host.path=function() return {reached=false} end
+    g.host.jumpToward=function(from)
+        return {takeoff=from,landing={0,0,4},gap=4,walk={reached=true,cost=0,destination=from}}
+    end
+    g.nav.cursor={0,0,40}; g.key("DELETE")
+    check(g.nav.walking() and g.nav.jumpWatch,"the guide is active during a jump")
+    g.key("BACKSPACE",1)
+    g.actor({context="A/player",position={0,0,4},entity="player",name="Player",combat=false})
+    for i=1,10 do g.tick(0.3) end
+    check(not g.nav.walking() and not g.nav.jumpWatch and #g.acted==1 and g.acted[1].position[3]==0,
+        "Shift+Backspace stops the guide and landing does not start another walk")
 end
 -- A jump that never lands is said, and the landing stays under the cursor.
 do

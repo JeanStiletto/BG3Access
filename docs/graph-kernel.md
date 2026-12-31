@@ -1101,8 +1101,15 @@ both sums and the prices again. A screen whose title carries such lines also giv
 mode, the rest's name, the victim's, the quest's, "Choose a reaction"). A new `titleScope`
 (another reaction's event, another reason the map refuses travel) is said whole again.
 
+A page the game changes in several steps after one press also sets `saidOncePerPress` (the
+keyboard's trade: a sale rebuilds its lists up to three times within 0.3 s). The press is
+answered once; a later step that leaves the cursor's row and the `shortTitle` as they were is
+silent, and only puts the game's hover back. Trace: `settling`.
+
 - Trade: mode, party gold, trader's gold and prices open the window; the trader's gold heads
-  the trader's goods, the party's gold each member's goods, an offer's gold its offer.
+  the trader's goods, the party's gold each member's goods, an offer's gold its offer. A sum that
+  is 0 as the window opens is left out of the opening, on the pad too: the game fills the two sums
+  one after the other, and "Party gold: 0" was said over real gold. The headings say it, 0 or not.
 - Camp supplies: the count opens the page, heads the supplies, and is the value of the button
   that starts the rest.
 - Map: the region and why travel is refused open the map. The refusal also heads the
@@ -1168,10 +1175,13 @@ ContextName `ContainerInventory`, `gui::DCContainerInventory`). Its slots are ic
 models: `CurrentPlayer.ContainerInventoryList[]` gives each open container's name,
 and `LootInventory.Slots[].Object` gives the item (`Name`, `Count`, `IsStolen`,
 `Description`, `Gold`, `Stats.Weight.Value`). Each container is one group; empty
-slots are skipped and an empty container says so. Enter runs
+slots are skipped and an empty container says so. A row also says what the cell's picture tells
+(`InventoryGraph.marks`, as in the bag and in trade): wares (`IsWare`), a rarity above common
+(`Rarity`), and how many things a bag holds (`Inventories[].Slots[]`, `NewItemsInside`). Enter runs
 `TakeItemCommand.ActionCommand(item)`, the slot's double-click action; the Take all
-entry runs `TakeAllAndCloseCommand`. Space opens the item's description, value and
-weight. Escape is left to the game, which closes the window. The persistent HUD
+entry runs `TakeAllAndCloseCommand`. Space opens the item's own card, which the slot's cell
+carries (`CellRoot`, `LSTooltip`) as the bag's does; its description, value and weight stand in
+while no cell is drawn. The pad's window and both pickpocket pages do the same. Escape is left to the game, which closes the window. The persistent HUD
 does not count as an overlay. Ext.Graph has no parameterised command call, so the
 adapter uses SE's Noesis `CanExecute`/`Execute` bindings and refuses a command the
 game reports as unavailable.
@@ -1453,15 +1463,26 @@ ignored `build/native/ui-reference`.
 | --- | --- |
 | tabs | Equipment, Spellbook, Alchemy and Illithid Powers (`CustomEvent Toggle*`), under the game's tooltip names. Only the inventory page is adapted; another page shows its tabs and a "not available yet" line, and Escape closes it. |
 | (no stop) | The rendered `Level N`, party gold (`CurrentPlayer.PartyGold`) and the weight bar's rendered `currentWeightText` / `maxWeightText` are said with the character's name as the panel opens and head the items stop. They were a stop, `summary`, until 2026-12-18. |
-| equipment | One entry per slot button (DataContext the slot VM: `SlotType`, `Item`, `IsEnabled`), named by `SelectedEquipmentSlotTextBlockStyle`, with the worn item or Empty. Enter presses the slot (`ShowAvailableEquipmentDelayedCommand`). |
-| items | The realized `InventoryHolder` rows (the `LSGrid` panel does not virtualize), so the game's filter and sort apply. Name, quantity, new, stolen. Enter runs `UseGameObject(item)`, the double click. |
+| equipment | One entry per slot button (DataContext the slot VM: `SlotType`, `Item`, `IsEnabled`), named by `SelectedEquipmentSlotTextBlockStyle`, with the worn item or Empty; the second hand of a two-handed weapon (`EquippedType` `FromTwoHanded`) says "Two-Handed", not the weapon again. Enter presses the slot (`ShowAvailableEquipmentDelayedCommand`). |
+| items | The realized `InventoryHolder` rows (the `LSGrid` panel does not virtualize), so the game's filter and sort apply. Name, quantity, new, stolen, then what else the picture tells (`M.marks`): wares, a rarity above common, and what a container holds. Enter runs `UseGameObject(item)`, the double click. |
 | actions | Lock Inventory (checkbox). Close is no entry: Escape presses it. |
 
 While the available-equipment popup (`EquipmentInvHolder`) is shown it is the screen: its
 header and the `PopOutInventoryHolder` items (Enter presses the item's button, which equips
-it); Escape presses its Close (`HideAvailableEquipmentCommand`), which is no entry. Space reads an item's native tooltip, found on
+it, or takes it off when it is worn), the worn one marked as its cell is (`Equipped`, `EquippedBy`:
+"Equipped", or "Equipped by" somebody else); Escape presses its Close (`HideAvailableEquipmentCommand`), which is no entry. Space reads an item's native tooltip, found on
 demand (`findTooltip`), else its description, value and weight. Arrows only scroll a row into
-view. Party members switch with the game's own `[`, `]` and F1-F4, which the graph leaves alone.
+view, and landing on something new runs the command the game runs as the pointer enters it
+(`ClearItemNewFlag`, a slot's `UpdateEquipmentSlotNewFlagCommand`), so "new" is said once; on
+the pad the game does that itself. Party members switch with the game's own `[`, `]` and F1-F4,
+which the graph leaves alone.
+
+Enter on something to wear is answered. In a slot's list the row's mark comes or goes; from the bag
+the item leaves, and the game's own Osiris events `Equipped` and `Unequipped`, which the server half
+passes on (`a11y-nav-server.lua`, `wearListen`), say what became of it: "Dagger: Equipped". A press
+after which the item is still there, with the same mark and no event, says "Nothing happened" after a
+second (heard 2026-12-26 as silence). Without the server half (a host who lacks the mod) an item
+that left the bag goes unanswered, as before.
 
 **Backspace is the graph's right click.** An entry with `secondary = true` owns Backspace and
 the navigator performs the `secondary` action. On an item or a worn slot it calls the new
@@ -1472,7 +1493,9 @@ the navigator performs the `secondary` action. On an item or a worn slot it call
 `targetElement`; when the game did not handle it, the adapter opens that element's
 `ContextMenu` (`PlacementTarget`, `IsOpen`). No OS mouse input is used. The open menu then
 becomes the screen: `MenuItem` entries read from their Header view model (`Header`, `IsTitle`,
-`IsEnabled`), Enter raises a click on the entry (`ClickControl`), and Escape sets
+`IsEnabled`), one that is a crime (`IsLegal` false, drawn in the alert colour) said as "forbidden",
+Enter runs the entry's own command and then closes the menu as the click would
+(`runMenuCommand`; without a command it raises a click, `ClickControl`), and Escape sets
 `IsOpen` false. A requested menu that does not open within a second is forgotten.
 
 `tests/graph-inventory.lua` covers the adapter, Backspace and both menu paths against
@@ -1494,8 +1517,8 @@ expanded state, and each cell is its item, with new and stolen, or Empty. The sl
 keyboard's slot handles, and each paperdoll section is a zone named by its heading on screen
 (camp clothes, melee, ranged, light; the main section is the equipment): the game calls camp
 shoes "Boots" as it does the real ones, and on 2026-12-03 the two were heard as two boots. When A on a slot opens `EquipmentSelector` (while
-`Equipment.ShowAvailableEquipment`), the selector is the screen, titled by its slot, until it
-closes; when `UIFilter` opens `InventoryFilter` (or the selector's `EquipmentFilter`), the
+`Equipment.ShowAvailableEquipment`), the selector is the screen, titled by its slot and with the
+worn item marked, until it closes; when `UIFilter` opens `InventoryFilter` (or the selector's `EquipmentFilter`), the
 drawer is the screen, its filters and sort options in two groups and the checked ones
 "selected". On the other tabs the rows are the elements the game's focus lands on, as on the
 examine sheet: the stat entries (`EntryRoot`), each condition, resistance, feature and skill

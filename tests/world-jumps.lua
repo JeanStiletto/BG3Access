@@ -138,4 +138,68 @@ do
     local _,_,_,overPlain=J.landingAcross(map(7,0),{0,0,3},0,1,o)
     check(not overPlain,"without hazard reads nothing is a patch")
 end
+-- A wide shore with enough distinct landing points to exceed the first batch.
+do
+    local attempts=0
+    local paths={to=nav.to,from=function()
+        attempts=attempts+1
+        if attempts==9 then return {reached=true} end
+    end}
+    local jump=J.find(map(7,0),paths,from,goal,{maxJumps=4,group=1})
+    check(jump and jump.tried==9 and jump.jumps==1,"a ninth landing can still give a direct route")
+end
+-- Four gaps with a short walk on each island. The game can route only on one island at a time.
+do
+    local function island(p)
+        local z=p[3]
+        if math.abs(p[1])<=1 and z>=0 and z<=35 and z%8<=3 then return math.floor(z/8) end
+    end
+    local grid={heights=function(x,z) if island({x,0,z}) then return {0} end end,
+        blocked=function() return false end}
+    local function route(a,b)
+        if island(a)==island(b) then return {reached=true,destination=b} end
+    end
+    local pauses=0
+    local paths={from=route,to=function(p,start) return route(start,p) end,
+        pause=function() pauses=pauses+1 end}
+    local target={0,0,35}
+    local first=J.find(grid,paths,from,target,{maxJumps=4})
+    check(first and first.jumps==4 and island(first.landing)==1 and island(first.walk.destination)==0,
+        "only the first jump and its own approach are returned for a four-jump crossing")
+    check(island(first.next.landing)==2 and island(first.next.next.landing)==3
+        and island(first.next.next.next.landing)==4 and not first.next.next.next.next,
+        "the plan keeps only the successful crossings in order")
+    check(pauses>0,"the search gives the host chances to pause")
+    local nextJump=J.find(grid,paths,first.landing,target,{maxJumps=3})
+    check(nextJump and nextJump.jumps==3 and island(nextJump.landing)==2,"the next search starts at the landing")
+    local none,_,_,_,_,limited=J.find(grid,paths,from,target,{maxJumps=3})
+    check(not none and limited,"a route beyond the remaining jumps is not started")
+    local tried
+    none,_,tried,_,_,limited=J.find(grid,paths,from,target,{maxJumps=4,totalTries=2})
+    check(not none and tried==2 and limited,"all islands share the search limit")
+    paths.to=function(p,start) if island(start)~=1 then return route(start,p) end end
+    check(not J.find(grid,paths,from,target,{maxJumps=4}),"a blocked walk between two jumps rules out the crossing")
+    paths.to=function(p,start) return route(start,p) end
+    grid.wall=function(a,b) return island(a)==2 end
+    check(not J.find(grid,paths,from,target,{maxJumps=4}),"a wall across a later jump rules out the first jump")
+end
+-- The only crossing is 23 metres east. The goal is north, and the first jump
+-- takes the character farther east. The game confirms the route on from there.
+do
+    local reads=0
+    local grid={heights=function(x,z)
+        if x==0 and z==0 then reads=reads+1 end
+        if math.abs(z)<=1 and (x>=0 and x<=23 or x>=27 and x<=30) then return {0} end
+    end,blocked=function() return false end}
+    local paths={to=function(p) return {reached=p[1]<=23,destination=p} end,
+        from=function(p,to) return {reached=p[1]>=27 and to[3]==50} end}
+    local target={0,0,50}
+    local jump=J.find(grid,paths,from,target,{maxJumps=4,expand=true})
+    check(jump and jump.takeoff[1]==23 and jump.landing[1]>=27,"the wider search finds a crossing away from the goal")
+    check(reads==1,"the wider search resumes at the rim without flooding from the start again")
+    check(not J.find(grid,paths,from,target,{maxJumps=4,expand=true,previous={27,0,0}}),
+        "the return landing is skipped")
+    paths.from=function() return {reached=false} end
+    check(not J.find(grid,paths,from,target,{maxJumps=4,expand=true}),"a detour must lead to a verified route")
+end
 print("World jumps: "..checks.." jump finder checks passed")
