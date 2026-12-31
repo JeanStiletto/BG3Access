@@ -101,9 +101,10 @@ function M.new(host, items)
                 if menu then return menu, menuBindings end
                 -- Camp storage has its own native item menu. Use its explicit transfer choices.
                 add({ key = key, label = itemLabel(item), stop = "items", reason = itemStates(item),
-                    activate = true, secondary = true }, { container = container, list = inventory, model = slot,
+                    marks = true, activate = true, secondary = true }, { container = container, list = inventory, model = slot,
                     menuOnEnter = true, itemCard = true, description = detailsOnDemand(item),
-                    findTooltip = container and tooltipFinder(container) })
+                    findTooltip = container and tooltipFinder(container),
+                    visited = items.visited(model, "ClearItemNewFlag", item) })
                 firstItem = firstItem or key
             end
         end

@@ -795,6 +795,8 @@
   <content contentuid="BG3AccessLootItemCount" version="1">[1], ilość [2]</content>
   <content contentuid="BG3AccessLootValue" version="1">Wartość w złocie: [1]</content>
   <content contentuid="BG3AccessLootWeight" version="1">Waga: [1] kg</content>
+  <content contentuid="BG3AccessItemHolds" version="1">w środku [1]</content>
+  <content contentuid="BG3AccessItemHoldsNew" version="1">w środku [1], są nowe</content>
   <content contentuid="BG3AccessLootEmpty" version="1">Pusto</content>
   <content contentuid="BG3AccessLootActions" version="1">Akcje</content>
   <content contentuid="BG3AccessLootContainerOf" version="1">[1], [2]</content>
@@ -832,6 +834,7 @@
   <content contentuid="BG3AccessJournalUpdated" version="1">zaktualizowano</content>
   <content contentuid="BG3AccessJournalEmpty" version="1">Brak zadań</content>
   <content contentuid="BG3AccessInventoryNew" version="1">nowe</content>
+  <content contentuid="BG3AccessInventoryTakenOff" version="1">zdjęte</content>
   <content contentuid="BG3AccessInventoryGold" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessInventoryWeight" version="1">Waga: [1] z [2]</content>
   <content contentuid="BG3AccessInventorySlotItem" version="1">[1]: [2]</content>
@@ -1034,6 +1037,8 @@
   <content contentuid="BG3AccessCombatAttackOn" version="1">Atak na: [1]</content>
   <content contentuid="BG3AccessKeyBackToDefault" version="1">Klawisz dla „[1]” był już zajęty i wraca do domyślnego, [2]</content>
   <content contentuid="BG3AccessJumpingAcross" version="1">Skaczę, [1]</content>
+  <content contentuid="BG3AccessJumpApproachStopped" version="1">Zatrzymano się [1] przed miejscem skoku</content>
+  <content contentuid="BG3AccessJumpSearchLimit" version="1">Osiągnięto limit wyszukiwania skoków</content>
   <content contentuid="BG3AccessJumpRefused" version="1">Skoku nie będzie: [1]. [2]</content>
   <content contentuid="BG3AccessJumpNotMade" version="2">Skok się nie udał; miejsce lądowania jest pod kursorem. Ctrl+[1] przygotowuje skok, Enter skacze</content>
   <content contentuid="BG3AccessWalkStoppedShort" version="1">Marsz się zatrzymał, zostało [1]</content>

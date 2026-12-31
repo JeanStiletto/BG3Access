@@ -875,7 +875,79 @@ function M.new()
         local graph=_G.GraphHost
         if graph and graph.padNavPress then return graph.padNavPress() end
     end
+    -- SummonPortrait uses the same SelectCharacter command as a party portrait.
+    -- Only the local player's summons can join the cycle, in linked then unlinked order.
+    local function summonTarget(widget,id)
+        local model=widget.DataContext
+        local player=model.CurrentPlayer
+        local selected=player.SelectedCharacter
+        if selected.EntityUUID~=id then return end
+        local owner=selected
+        if selected.CharacterType=="Summon" then owner=selected.Owner end
+        if owner.OwnerPlayerId~=player.PlayerId or selected.PlayerCharacterProperties.IsCasting then return end
+        local command=model.SelectCharacter
+        local properties=owner.PlayerCharacterProperties
+        local nextOne=owner.EntityUUID==id
+        for _,list in ipairs({properties.Followers,properties.FollowersUnlinked}) do
+            for i=1,#list do
+                local follower=list[i]
+                if follower.EntityUUID==id then
+                    nextOne=true
+                elseif nextOne and follower.CharacterType=="Summon" and command:CanExecute(follower) then
+                    return owner.EntityUUID,follower,command
+                end
+            end
+        end
+        if nextOne and owner.EntityUUID~=id and command:CanExecute(owner) then
+            return owner.EntityUUID,owner,command
+        end
+    end
+    -- The game binds UISelectChar1..4 to OrderIndex on the portrait, which can
+    -- change when the player drags a portrait. Never walk inside the portraits.
+    local function portraitSlot(widget,ownerId)
+        local ui=_G.GraphHost.ui()
+        local slot
+        ui.walk(widget,function(o)
+            if slot then return true end
+            if ui.class(o):find("LSPortraitListItem",1,true) then
+                local character=ui.read(o,"DataContext")
+                if ui.read(character,"EntityUUID")==ownerId then
+                    local index=ui.read(o,"OrderIndex")
+                    if type(index)=="number" and index>=0 and index<4 then slot=index+1 end
+                end
+                return true
+            end
+        end,400,48)
+        return slot
+    end
+    local function summonSlot(id,pressed)
+        local widget=h.portraits
+        if not widget then return end
+        local ownerId,target,command=summonTarget(widget,id)
+        if not ownerId then return end
+        local slot=portraitSlot(widget,ownerId)
+        if not pressed then return slot end
+        if slot==pressed then
+            command:Execute(target)
+            return target.EntityUUID
+        end
+    end
+    -- Cache only the key, never the UI objects. On a press read the live list
+    -- and order again, since a summon can disappear between input and the tick.
+    local lastSlot
+    function h.summonSlot(actor)
+        local now=h.time()
+        if not lastSlot or lastSlot.id~=actor.id or now>=lastSlot.untilTime then
+            lastSlot={id=actor.id,untilTime=now+0.25,slot=soft(function() return summonSlot(actor.id) end)}
+        end
+        return lastSlot.slot
+    end
+    function h.cycleSummon(actor,slot)
+        lastSlot=nil
+        return soft(function() return summonSlot(actor.id,slot) end)
+    end
     function h.context()
+        h.portraits=nil
         -- An A counts only if it came while the world was read: one pressed on a screen or in
         -- dialogue is taken here, before any of them returns.
         local confirmSerial=_G.Pad and _G.Pad.confirmSerial
@@ -930,6 +1002,7 @@ function M.new()
         if _G.Pad.contextPopup(widgets) then return blocked("context menu open") end
         for _,widget in ipairs(widgets) do
             if widget.visible~=false and (widget.name=="Dialogue" or widget.name=="Dialogue_c") then return blocked("dialogue screen") end
+            if widget.visible~=false and widget.name=="PlayerPortraits" then h.portraits=widget.node end
         end
         local mapWidget,mapLookat
         if mapMode then
@@ -1729,7 +1802,7 @@ function M.new()
         if jumpStats==nil then
             local stat=soft(function() return Ext.Stats.Get("Projectile_Jump") end)
             local radius=tonumber(stat and soft(function() return stat.TargetRadius end)) or 4.5
-            jumpStats={gapMax=math.max(4,math.min(8,math.floor(radius+1.5))),
+            jumpStats={radius=radius,gapMax=math.max(4,math.min(8,math.floor(radius+1.5))),
                 up=tonumber(stat and soft(function() return stat.TargetCeiling end)) or 0.8}
         end
         return jumpStats
@@ -1763,18 +1836,42 @@ function M.new()
         end
         return J.wallAcross(hits,from)~=nil
     end
-    function h.jumpToward(from,goal,entity,near)
+    -- Reuse the planned crossing, never its old walk order. The player can land
+    -- a fraction of a metre away, changing which cells the next scan samples.
+    function h.resumeJump(from,entity,planned,goal,near)
+        local takeoff,landing=h.surface(planned.takeoff),h.surface(planned.landing)
+        if not takeoff or not landing or distance(takeoff,planned.takeoff)>0.5
+            or distance(landing,planned.landing)>0.5 or h.hazardAt(landing)
+            or h.jumpWalled(takeoff,landing) then return nil end
+        local walk
+        if distance(from,takeoff)<=0.5 then walk={reached=true,cost=0,destination=from}
+        else walk=h.path(from,takeoff,entity,nil,0.25) end
+        if not walk or not walk.reached or not walk.destination or distance(walk.destination,takeoff)>0.75 then return nil end
+        if not planned.next then
+            local after=h.path(landing,goal,entity,nil,near or 1,nil,nil,landing)
+            if not after or not after.reached then return nil end
+        end
+        return {takeoff=takeoff,landing=landing,gap=planned.gap,walk=walk,next=planned.next}
+    end
+    function h.jumpToward(from,goal,entity,near,maxJumps,via,previous)
         local J=_G.WorldJumps
         if not J or not from or not goal then return nil end
         local now=h.time()
-        local key=routeKey("jump",goal,nil,near)
+        local key=routeKey("jump",goal,nil,near).."|"..tostring(maxJumps or 1)
+        if via then key=key..routeKey("via",via) end
+        if previous then key=key..routeKey("previous",previous) end
         h.jumpRoutes=h.jumpRoutes or {}
         local kept=h.jumpRoutes[key]
         if kept and now<kept.due and distance(kept.from,from)<=ROUTE_MOVE and not (h.routesFreshUntil and now<h.routesFreshUntil) then
-            return kept.jump or nil
+            return kept.jump or nil,kept.limited
         end
         h.betweenSearches()
         local reach=h.jumpReach()
+        -- With no Strength bonus use the spell's base range. For stronger characters
+        -- keep the extra allowance and let the game preview decide.
+        local strength=soft(function() return entity.Stats.Abilities[2] end)
+        local gapMax=reach.gapMax
+        if strength and strength<=10 then gapMax=math.min(gapMax,math.floor(reach.radius)) end
         local heights,flags={},{}
         local grid={}
         function grid.heights(x,z)
@@ -1789,7 +1886,8 @@ function M.new()
                     if api.SampleTile then return api.SampleTile({x,y,z}) end
                     return Ext.Level.GetTileDebugInfo({x,y,z})
                 end)
-                local blocked=false
+                local blocked=info and (hazardous[tostring(soft(function() return info.GroundSurface end))]
+                    or hazardous[tostring(soft(function() return info.CloudSurface end))]) or false
                 for _,f in ipairs(info and soft(function() return info.Flags end) or {}) do
                     if J.BLOCK[tostring(f)] then blocked=true; break end
                 end
@@ -1799,20 +1897,46 @@ function M.new()
         end
         grid.wall=h.jumpWalled
         local began=h.searchTime()
-        local nav={}
-        function nav.exhausted() return h.searchTime()-began>0.6 end
+        local nav={pause=h.betweenSearches}
+        function nav.exhausted() return h.searchTime()-began>2.4 end
+        -- For a long trip, look for a reachable stretch of ground beyond the gap.
+        -- A single local target avoids a full search to the quest for every landing.
+        local dx,dz=goal[1]-from[1],goal[3]-from[3]
+        if not via and dx*dx+dz*dz>64*64 then
+            local heading=math.atan(dx,dz)
+            -- Alternate left and right, keeping the nearest bearings first.
+            -- Visit each direction once, including the point directly behind us.
+            for i=0,35 do
+                local offset=math.ceil(i/2)*10
+                if i%2==1 then offset=-offset end
+                local a=heading+math.rad(offset)
+                local point=h.surface({from[1]+50*math.sin(a),from[2],from[3]+50*math.cos(a)})
+                if point then
+                    local direct=h.path(from,point,entity,nil,3)
+                    if not direct or not direct.reached then via=point end
+                    break
+                end
+            end
+        end
         function nav.from(point,to)
-            local r=h.path(point,to,entity,nil,near or 1,nil,nil,point)
-            if r and not r.reached and r.errorCause==1 then r=h.path(point,to,entity,nil,near or 1,LONG_HORIZON,nil,point) end
+            local tolerance=via and 3 or near or 1
+            local r=h.path(point,to,entity,nil,tolerance,nil,nil,point)
+            if not via and r and not r.reached and r.errorCause==1 then r=h.path(point,to,entity,nil,tolerance,LONG_HORIZON,nil,point) end
             return r
         end
-        function nav.to(point) return h.path(from,point,entity,nil,1) end
-        local jump,candidates,tried,walled=J.find(grid,nav,from,goal,{gapMax=reach.gapMax,up=reach.up})
+        function nav.to(point,start)
+            start=start or from
+            if distance(start,point)<=0.5 then return {reached=true,cost=0,destination=start} end
+            return h.path(start,point,entity,nil,0.25,nil,nil,start~=from and start or nil)
+        end
+        local jump,candidates,tried,walled,_,limited=J.find(grid,nav,from,via or goal,
+            {gapMax=gapMax,up=reach.up,maxJumps=maxJumps,expand=true,previous=previous})
+        if jump then jump.via=via end
         h.diagnostic("route-jump",{to=copy(goal),candidates=candidates,tried=tried or (jump and jump.tried),
-            walled=walled or (jump and jump.walled),
+            walled=walled or (jump and jump.walled),jumps=jump and jump.jumps,limited=limited,via=via,
             gap=jump and jump.gap,takeoff=jump and jump.takeoff,landing=jump and jump.landing,ms=(h.searchTime()-began)*1000})
-        h.jumpRoutes[key]={jump=jump or false,from=copy(from),due=now+ROUTE_FOR}
-        return jump
+        h.jumpRoutes[key]={jump=jump or false,limited=limited,from=copy(from),due=now+ROUTE_FOR}
+        return jump,limited
     end
     -- An entity's components, name and furniture mark are read once and kept: all its
     -- component names with a match on each, for every item every 0.4 s, were most of a scan
@@ -1828,7 +1952,7 @@ function M.new()
     -- keepReach: the unexplored openings' verdicts stay (h.frontier), for a fight beginning.
     function h.forgetFacts(id,keepReach)
         if id then h.facts[id]=nil; return end
-        h.facts={}; h.routes={}
+        h.facts={}; h.routes={}; h.jumpRoutes={}
         -- The characters' kept searches stay (h.frontierBy, h.frontierBorrowed), as the selected
         -- one's does: each is searched anew once stale, and a level change drops them all in
         -- h.frontier. Dropped here, a dialogue's or a fight's end left F2 an empty list for seconds.

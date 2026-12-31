@@ -107,6 +107,8 @@ add_test(NAME graph-journal COMMAND lua-check "${ROOT}/tests/graph-journal.lua" 
 set_tests_properties(graph-journal PROPERTIES TIMEOUT 15)
 add_test(NAME graph-inventory COMMAND lua-check "${ROOT}/tests/graph-inventory.lua" "${ROOT}")
 set_tests_properties(graph-inventory PROPERTIES TIMEOUT 15)
+add_test(NAME graph-items COMMAND lua-check "${ROOT}/tests/graph-items.lua" "${ROOT}")
+set_tests_properties(graph-items PROPERTIES TIMEOUT 15)
 add_test(NAME graph-panels COMMAND lua-check "${ROOT}/tests/graph-panels.lua" "${ROOT}")
 set_tests_properties(graph-panels PROPERTIES TIMEOUT 15)
 

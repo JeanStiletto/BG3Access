@@ -3016,6 +3016,9 @@ local function onNet(channel, payload)
         M.stepsHeard[tostring(msg.quest) .. "/" .. tostring(msg.step)] = M.stepsHeardCount
         soft(function() M.questStep(tostring(msg.quest), tostring(msg.step)) end)
     end
+    if msg.cmd == "wear" then
+        soft(function() _G.InventoryGraph.wearing(tostring(msg.item), msg.on == true) end)
+    end
     if msg.cmd == "waypoints" then
         soft(function() M.waypointsKnown(msg.ids, msg.fresh) end)
     end
