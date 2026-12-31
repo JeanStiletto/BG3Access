@@ -224,6 +224,16 @@ function M.new(host, K, T, P)
         end
     end
 
+    -- Of an item's marks (entry.marks) that changed, those it gained: "new, stolen" with the new
+    -- gone once it was visited says nothing, as what is left was heard.
+    local function gainedMarks(old, marks)
+        local gained = {}
+        for mark in (marks .. ", "):gmatch("(.-), ") do
+            if not (", " .. (old or "") .. ", "):find(", " .. mark .. ", ", 1, true) then gained[#gained + 1] = mark end
+        end
+        return #gained > 0 and table.concat(gained, ", ") or nil
+    end
+
     -- fromStop: the stop the player last heard, when its entry is gone (an item taken).
     local function announce(from, title, fromStop, queued)
         local key = n.state.curKey and n.state.curKey.key
@@ -638,7 +648,21 @@ function M.new(host, K, T, P)
                 title = snapshot.shortTitle ~= previous.shortTitle and snapshot.shortTitle or nil
             elseif snapshot.shortTitle and again then title = snapshot.shortTitle end
             n.titleScope = snapshot.titleScope
-            if swap then
+            -- A page the game goes on changing after one press (saidOncePerPress: a sale fills the
+            -- trade's lists in up to three steps, 0.1 s apart, and each said the mode and the row
+            -- again, 2026-12-28): once the press is answered, a step that leaves the cursor's row
+            -- as it was is silent. The place in the list is no part of that: it moved from 80 to 81.
+            local now = entryFor(key)
+            local settling = again and snapshot.saidOncePerPress and not n.pressOwed and not snapshot.follow
+                and previous.shortTitle == snapshot.shortTitle and oldEntry and now and oldEntry.key == key
+                and oldEntry.stop == now.stop and oldEntry.label == now.label and oldEntry.value == now.value
+                and oldEntry.reason == now.reason and oldEntry.enabled == now.enabled and oldEntry.selected == now.selected
+            if settling then
+                trace("settling screen=" .. snapshot.key .. " key=" .. key)
+                n.lastKey, n.lastText = key, currentText
+                -- The page is built fresh: put the game's hover back on the cursor.
+                host.perform(snapshot.context, key, "focus")
+            elseif swap then
                 trace("twin screen=" .. snapshot.key .. " follow=" .. tostring(snapshot.follow == true)
                     .. " focus=" .. key .. " was=" .. tostring(before.focus))
                 if key ~= before.focus then focusAndAnnounce(before.focus)
@@ -693,7 +717,11 @@ function M.new(host, K, T, P)
             elseif snapshot.quietAttach then
                 n.lastKey, n.lastText = key, currentText
                 n.pendingBrowse = true
-            else focusAndAnnounce(nil, title) end
+            else
+                focusAndAnnounce(nil, title)
+                -- A row still being realized is not said yet, so the press is not answered yet.
+                if not n.waitingFocus then n.pressOwed = nil end
+            end
         elseif n.waitingFocus then
             local pending = n.waitingFocus
             if pending.key ~= key then n.waitingFocus = nil
@@ -751,7 +779,10 @@ function M.new(host, K, T, P)
             if (oldEntry.enabled ~= false) ~= (current.enabled ~= false) then
                 parts[#parts + 1] = (current.enabled == false and host.translate("Unavailableba691ba0", "unavailable") or host.translate("h76bfc212gcdd9g4c2ag899eg6bbeaf84f1e5", "available"))
             end
-            if oldEntry.reason ~= current.reason and current.reason then parts[#parts + 1] = current.reason end
+            if oldEntry.reason ~= current.reason and current.reason then
+                parts[#parts + 1] = current.marks and gainedMarks(oldEntry.reason, current.reason)
+                    or not current.marks and current.reason or nil
+            end
             if #parts > 0 then host.speak(table.concat(parts, ", "), true) end
             traceValue(current)
             n.lastKey, n.lastText = key, currentText
@@ -1156,6 +1187,7 @@ function M.new(host, K, T, P)
             else host.release() end
             if action == "activate" and entry.stop == "tabs" and before == entry.key then n.pendingFocus = before end
             local dispatched = host.perform(n.snapshot.context, before, action, direction, shift)
+            n.pressOwed = dispatched and true or n.pressOwed
             if n.skillsOpening and not dispatched then
                 n.skillsOpening = nil
                 publish()

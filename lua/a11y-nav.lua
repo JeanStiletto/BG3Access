@@ -3083,6 +3083,9 @@ local function onNet(channel, payload)
         -- of quests it never gave (another hero's own story).
         if msg.open then soft(function() M.questStep(tostring(msg.quest), tostring(msg.step)) end) end
     end
+    if msg.cmd == "wear" then
+        soft(function() _G.InventoryGraph.wearing(tostring(msg.item), msg.on == true) end)
+    end
     if msg.cmd == "questClosed" then soft(function() M.questClosed(tostring(msg.quest)) end) end
     if msg.cmd == "quests" then soft(function() M.questsAnswered(msg.asked, msg.open) end) end
     if msg.cmd == "waypoints" then

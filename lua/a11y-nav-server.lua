@@ -804,6 +804,24 @@ function M.readyListen()
     return ok
 end
 
+--- Tell the clients what was put on or taken off, whoever did it: the bag's reader
+--- (a11y-graph-inventory, M.wearing) waits for the one item its player pressed Enter on. The
+--- events are the game's own, `Equipped(item, character)` and `Unequipped(item, character)`, raised
+--- between RequestCanUse and UseFinished (Osiris logs, 2026-12-26). Guarded as the quest listener.
+function M.wearListen()
+    if _G.A11Y_WEAR_OSI ~= nil then return true end
+    for event, on in pairs({ Equipped = true, Unequipped = false }) do
+        local r = try(function()
+            Ext.Osiris.RegisterListener(event, 2, "after", function(item)
+                M.reply({ cmd = "wear", item = tostring(item):sub(-36), on = on })
+            end)
+        end)
+        if r.ok then _G.A11Y_WEAR_OSI = true
+        else _P("[nav-srv] " .. event .. " listener failed: " .. tostring(r.error)) end
+    end
+    return _G.A11Y_WEAR_OSI == true
+end
+
 function M.listen()
     -- A reload leaves the previous listener alive and answering from a dead closure, the
     -- same way input subscriptions do, so the id is kept in a global and dropped first.
@@ -840,6 +858,7 @@ function M.listen()
     _P("[nav-srv] listening on " .. M.CHANNEL .. " (" .. tostring(id) .. ")")
     pcall(M.questListen)
     pcall(M.readyListen)
+    pcall(M.wearListen)
     pcall(M.reportCalls)
     return true
 end

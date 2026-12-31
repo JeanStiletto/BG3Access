@@ -797,6 +797,8 @@
   <content contentuid="BG3AccessLootItemCount" version="1">[1], Anzahl [2]</content>
   <content contentuid="BG3AccessLootValue" version="1">Wert in Gold: [1]</content>
   <content contentuid="BG3AccessLootWeight" version="1">Gewicht: [1] kg</content>
+  <content contentuid="BG3AccessItemHolds" version="1">enthält [1]</content>
+  <content contentuid="BG3AccessItemHoldsNew" version="1">enthält [1], darunter Neues</content>
   <content contentuid="BG3AccessLootEmpty" version="1">Leer</content>
   <content contentuid="BG3AccessLootActions" version="1">Aktionen</content>
   <content contentuid="BG3AccessLootContainerOf" version="1">[1], [2]</content>
@@ -831,6 +833,7 @@
   <content contentuid="BG3AccessJournalUpdated" version="1">aktualisiert</content>
   <content contentuid="BG3AccessJournalEmpty" version="1">Keine Quests</content>
   <content contentuid="BG3AccessInventoryNew" version="1">neu</content>
+  <content contentuid="BG3AccessInventoryTakenOff" version="1">abgelegt</content>
   <content contentuid="BG3AccessInventoryGold" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessInventoryWeight" version="1">Gewicht: [1] von [2]</content>
   <content contentuid="BG3AccessInventorySlotItem" version="1">[1]: [2]</content>
@@ -1034,6 +1037,8 @@
   <content contentuid="BG3AccessCombatAttackOn" version="1">Angriff auf [1]</content>
   <content contentuid="BG3AccessKeyBackToDefault" version="1">Die Taste für „[1]“ war doppelt belegt und steht wieder auf dem Standard, [2]</content>
   <content contentuid="BG3AccessJumpingAcross" version="1">Springe, [1]</content>
+  <content contentuid="BG3AccessJumpApproachStopped" version="1">[1] vor dem Absprungpunkt angehalten</content>
+  <content contentuid="BG3AccessJumpSearchLimit" version="1">Suchgrenze für Sprünge erreicht</content>
   <content contentuid="BG3AccessJumpRefused" version="1">Kein Sprung: [1]. [2]</content>
   <content contentuid="BG3AccessJumpNotMade" version="2">Der Sprung kam nicht zustande; der Landepunkt ist unter dem Cursor. Strg+[1] bereitet den Sprung vor, Eingabe springt</content>
   <content contentuid="BG3AccessWalkStoppedShort" version="1">Stehen geblieben, noch [1]</content>

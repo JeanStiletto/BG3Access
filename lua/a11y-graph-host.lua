@@ -238,6 +238,16 @@ local function statsId(model)
     local ok, id = pcall(function() return Ext.Entity.Get(tostring(uuid)).Data.StatsId end)
     return ok and type(id) == "string" and id or nil
 end
+-- An item's weight for a row's own description, to two decimals as its card has it (Tooltips.xaml,
+-- 'Weight N2'): one decimal made a scroll "0.0 kg".
+local function weightLine(item)
+    local stats = read(item, "Stats")
+    local weight = stats and read(stats, "Weight")
+    weight = weight and tonumber((read(weight, "Value")))
+    if not weight then return nil end
+    weight = string.format("%.2f", weight):gsub("0+$", ""):gsub("%.$", "")
+    return H.format("LootWeight", "Weight: %s kg", weight)
+end
 local function visible(object)
     if read(object, "IsVisible") == false then return false end
     if read(object, "Opacity") == 0 then return false end
@@ -816,7 +826,7 @@ panelFor = function(name, widget)
             buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, twinClaim = H.twinClaim,
             sentences = H.sentences, time = function() return H.time() end,
             resourceLines = function(previews) return combatAdapterFor().resourceLines(previews) end,
-            contextText = contextText,
+            contextText = contextText, weightLine = weightLine,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
             keepOutOfLog = function(value) if _G.A11y and _G.A11y.keepOutOfLog then _G.A11y.keepOutOfLog(value) end end })
@@ -850,6 +860,7 @@ local function inventoryAdapterFor()
     if not inventoryAdapter then
         inventoryAdapter = _G.InventoryGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, read = read, text = text, walk = walk, class = class, label = label,
             renderedText = renderedText, characterName = characterName, api = api, time = function() return H.time() end,
+            weightLine = weightLine, speak = function(line) H.speak(line, false) end,
             recordGap = function(what, example) pcall(H.recordGap, what, example) end,
             translate = function(key, fallback) return H.translate(key, fallback) end,
             format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
@@ -1064,6 +1075,7 @@ local function inspectUncached(widget)
             lootAdapter = _G.LootGraph.new({ buttonName = padButton, promptValue = H.promptValue, promptLine = H.promptLine, sentences = H.sentences, read = read, text = text, walk = walk, named = H.named, class = class,
                 label = label, renderedText = renderedText, api = api,
                 translate = function(key, fallback) return H.translate(key, fallback) end,
+                weightLine = weightLine,
                 format = function(key, fallback, ...) return H.format(key, fallback, ...) end,
                 speak = function(line) H.speak(line, true) end })
         end

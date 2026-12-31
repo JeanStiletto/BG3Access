@@ -92,13 +92,40 @@ function M.new(ui)
         if description and not description:find("%[%d+%]") then details[#details + 1] = description end
         local gold = number(read(item, "Gold"))
         if gold then details[#details + 1] = ui.format("LootValue", "Value in gold: %s", gold) end
-        local stats = read(item, "Stats")
-        local weight = stats and read(stats, "Weight")
-        weight = weight and number(read(weight, "Value"))
-        if weight then details[#details + 1] = ui.format("LootWeight", "Weight: %s kg", weight) end
+        details[#details + 1] = ui.weightLine(item)
         return #details > 0 and table.concat(details, ". ") or nil
     end
     local function id(object) return tostring(object) end
+    -- The element inside a cell that carries the item's card (DataTemplates.xaml, CellRoot).
+    local function cardIn(cell)
+        local found
+        pcall(ui.walk, cell, function(object)
+            if not found and read(object, "ToolTip") ~= nil then found = object end
+            return found ~= nil
+        end, 600, 32)
+        return found
+    end
+    -- The keyboard windows list their slots from the model; the cell drawn for a slot is looked
+    -- for only when Space asks for its card, once for the whole window.
+    local function cardFinder(root)
+        local cells
+        return function(slot)
+            return function()
+                if not cells then
+                    cells = {}
+                    pcall(ui.walk, root, function(object)
+                        if not ui.class(object):find("ListBoxItem", 1, true) then return end
+                        local held = read(object, "DataContext")
+                        if held == nil or not ui.class(held):find("InventorySlot", 1, true) then return end
+                        cells[id(held)] = object
+                        return true
+                    end, 12000, 96)
+                end
+                local cell = cells[id(slot)]
+                return cell and cardIn(cell)
+            end
+        end
+    end
 
     -- The controller twin: the game's cursor walks the cells, the graph says where it is. Cells
     -- come from the realized lists, empty ones included, so the d-pad is heard on every step.
@@ -176,8 +203,10 @@ function M.new(ui)
                 if item then
                     local key = "item/" .. side.side .. "/" .. tostring(read(item, "EntityUUID") or i)
                     if bindings[key] then key = key .. "/" .. i end
-                    add({ key = key, label = (itemLabel(item)), stop = side.side, selected = selected },
-                        { passive = true, container = cell, model = item, description = itemDetails(item) })
+                    add({ key = key, label = (itemLabel(item)), stop = side.side, selected = selected,
+                        reason = _G.InventoryGraph.marks(ui, item), marks = true },
+                        { passive = true, container = cell, model = item, description = itemDetails(item),
+                          findTooltip = function() return cardIn(cell) end })
                 else
                     add({ key = "empty/" .. side.side .. "/" .. i, label = ui.translate("LootEmpty", "Empty"),
                         stop = side.side, role = "Text", selected = selected }, { passive = true, container = cell })
@@ -265,6 +294,7 @@ function M.new(ui)
             signature[#signature + 1] = token(row.key) .. token(row.label)
         end
         local items, selectedKey, selectedLabel, selectedName, selectedCount = 0, nil, nil, nil, nil
+        local card = cardFinder(root)
         local selected = read(inventory, "SelectedItem")
         for s, slot in ipairs(list(read(victim, "Inventory"), "Slots")) do
             local item = read(slot, "Object")
@@ -273,8 +303,10 @@ function M.new(ui)
                 local label, count, itemName = itemLabel(item, true)
                 local key = "item/" .. tostring(read(item, "EntityUUID") or item)
                 if bindings[key] then key = key .. "/" .. s end
-                add({ key = key, label = label, stop = "items", activate = true },
-                    { layer = function(action) return itemAction(slot, key, label, action) end, description = itemDetails(item) })
+                add({ key = key, label = label, stop = "items", activate = true,
+                    reason = _G.InventoryGraph.marks(ui, item), marks = true },
+                    { layer = function(action) return itemAction(slot, key, label, action) end, description = itemDetails(item),
+                      findTooltip = card(slot) })
                 signature[#signature + 1] = token(item) .. token(count)
                 snapshot.initialKey = snapshot.initialKey or key
                 if id(slot) == id(selected) then
@@ -361,7 +393,7 @@ function M.new(ui)
             binding.enabled = row.enabled ~= false
             signature[#signature + 1] = token(row.key) .. token(row.label) .. token(row.enabled)
         end
-        local names = {}
+        local names, card = {}, cardFinder(root)
         for c, container in ipairs(containers) do
             local name = ui.text(read(container, "Name")) or ui.translate("Loot", "Loot")
             names[#names + 1] = name
@@ -377,8 +409,10 @@ function M.new(ui)
                     local id = read(item, "EntityUUID")
                     local key = "item/" .. c .. "/" .. tostring(id or read(slot, "Index") or s)
                     if bindings[key] then key = key .. "/" .. s end
-                    add({ key = key, label = label, stop = stop, activate = true },
-                        { command = "TakeItemCommand", owner = model, parameter = item, description = description })
+                    add({ key = key, label = label, stop = stop, activate = true,
+                        reason = _G.InventoryGraph.marks(ui, item), marks = true },
+                        { command = "TakeItemCommand", owner = model, parameter = item, description = description,
+                          findTooltip = card(slot) })
                     signature[#signature + 1] = token(item) .. token(count)
                     if not snapshot.initialKey then snapshot.initialKey = key end
                 end

@@ -230,6 +230,9 @@ trade.children[2].children = filled
 snapshot = assert(Host.snapshot())
 check(snapshot.follow and snapshot.key == "Trade" and snapshot.focusKey == "trader/potion", "trade is followed on the focused ware")
 check(snapshot.title == "Trade mode. Party gold: 100. Trader's gold: 500", "its title is the mode and the gold: " .. snapshot.title)
+tradeModel.props.TradePartyGold = 0
+check(Host.snapshot().title == "Trade mode. Trader's gold: 500", "a sum of 0, which may not be filled in yet, is left out of it")
+tradeModel.props.TradePartyGold = 100
 check(entry(snapshot, "trader/potion").label == "Potion, 25 gold" and snapshot.stopTitles.trader == "Arron, Trader's gold: 500",
     "a ware says its price, under the trader's name and gold")
 check(snapshot.stopTitles["party/1"] == "Tav" and not entry(snapshot, "mode"),
@@ -238,6 +241,14 @@ check(entry(snapshot, "button/BalanceOfferHolder").value == "hold X" and entry(s
     "balancing is held X, buying is A")
 check(entry(snapshot, "party/1/header").label == "Tav, Weight: 92.9 of 120, Party gold: 100" and entry(snapshot, "party/1/header").expanded == true,
     "a bag's header says its owner and weight once, and that it is open: " .. entry(snapshot, "party/1/header").label)
+dagger.props.Equipped, dagger.props.EquippedBy = "gui::VMItem::EPartyEquippedType::Equipped", node("ls.Character", { Name = "Tav" })
+check(entry(assert(Host.snapshot()), "party/1/dagger").reason == "Equipped by Tav" and not entry(snapshot, "trader/potion").reason,
+    "a worn item is marked as its cell is (EquippedItemIconIndicator, Trade_c.xaml)")
+dagger.props.Equipped = nil
+potion.props.IsWare = true
+now = now + 1000
+check(entry(assert(Host.snapshot()), "trader/potion").reason == "Wares", "and a ware is marked as its picture is")
+potion.props.IsWare = nil
 local emptyRow
 for _, row in ipairs(snapshot.entries) do if row.label == "Empty" and row.stop == "party/1" then emptyRow = row break end end
 check(emptyRow and emptyRow.parent == "party/1/header",
@@ -327,6 +338,10 @@ check(snapshot.follow and snapshot.key == "Donate" and snapshot.focusKey == "par
     "the donate page is followed on the focused item")
 check(snapshot.stopTitles["party/1"] == "Tav" and entry(snapshot, "party/1/header").expanded == true,
     "each bag is headed by its owner, and says it is open")
+ring.props.Equipped, ring.props.EquippedBy = "gui::VMItem::EPartyEquippedType::Equipped", node("ls.Character", { Name = "Tav" })
+check(entry(assert(Host.snapshot()), "party/1/ring of protection").reason == "Equipped by Tav",
+    "a worn item is marked as its cell is (EquippedItemIconIndicator, Donate_c.xaml)")
+ring.props.Equipped = nil
 check(entry(snapshot, "button/DonateButton").value == "A" and entry(snapshot, "button/CloseButton").value == "B",
     "Donate is A, Close is B")
 fresh(); Nav.start(); tick()
@@ -409,9 +424,10 @@ check(snapshot.title == "Actions, 3" and entry(snapshot, "button/UICancel").valu
 fresh(); Nav.start(); tick()
 check(has(last(), "Actions, 3") and has(last(), "Pick up") and has(last(), "2 of 3"), "opening says the menu and the row: " .. last())
 check(has(table.concat(logs, "|"), "context menu open on WorldContextEntity"), "which element carried the menu is logged")
-menu.props.FocusElement = examine
+menu.props.FocusElement, examine.props.IsLegal = examine, false
 tick()
-check(has(last(), "Examine") and has(last(), "3 of 3"), "the game's next row is said")
+check(has(last(), "Examine, forbidden") and has(last(), "3 of 3"), "the game's next row is said, a crime as one: " .. last())
+examine.props.IsLegal = nil
 menu.props.IsOpen = false
 tick()
 check(quiet(), "the menu took no key and drove nothing")

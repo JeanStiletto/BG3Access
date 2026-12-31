@@ -990,6 +990,8 @@
   <content contentuid="BG3AccessJumpingAcross" version="1">건너편으로 도약 중, [1]</content>
   <content contentuid="BG3AccessJumpRefused" version="1">도약하지 못했습니다: [1]. [2]</content>
   <content contentuid="BG3AccessJumpNotMade" version="2">도약하지 못했습니다. 착지 지점은 커서 위치입니다. Ctrl+[1]를 누르면 도약을 준비하고, Enter를 누르면 도약합니다</content>
+  <content contentuid="BG3AccessJumpApproachStopped" version="1">도약 지점까지 [1] 남기고 멈췄습니다</content>
+  <content contentuid="BG3AccessJumpSearchLimit" version="1">도약 경로 탐색 한도에 도달했습니다</content>
   <content contentuid="BG3AccessCountLadderOne" version="1">사다리 [1]개</content>
   <content contentuid="BG3AccessCountLadderFew" version="1">사다리 [1]개</content>
   <content contentuid="BG3AccessCountLadderMany" version="1">사다리 [1]개</content>
@@ -1365,4 +1367,7 @@
   <content contentuid="BG3AccessDangerZoneLeft" version="1">위험 구역을 벗어남</content>
   <content contentuid="BG3AccessHealthWithTemporary" version="1">[1], 임시 [2] 추가</content>
   <content contentuid="BG3AccessPartyDeathSaves" version="1">죽음 내성 굴림: 성공 [1], 실패 [2]</content>
+  <content contentuid="BG3AccessItemHolds" version="1">내용물: [1]</content>
+  <content contentuid="BG3AccessItemHoldsNew" version="1">내용물: [1], 새 아이템 있음</content>
+  <content contentuid="BG3AccessInventoryTakenOff" version="1">해제됨</content>
 </contentList>

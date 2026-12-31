@@ -1749,6 +1749,14 @@ function M.new(host)
         c.auto = { spell = spell, point = { point[1], point[2], point[3] }, at = host.time(), done = done }
         return true
     end
+    -- Stop the guide's pending jump before the click. A jump already sent is
+    -- handled by the game, and the guide must not start another walk on landing.
+    function c.cancelAuto()
+        if not c.auto then return end
+        c.auto = nil
+        if c.armed then c.cancelled = { key = c.armed.key, at = host.time() } end
+        clearAim(); host.cancel(); c.armed = nil
+    end
     local function followAuto(now)
         local u = c.auto
         if not u then return end

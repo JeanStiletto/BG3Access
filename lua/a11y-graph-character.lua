@@ -78,8 +78,15 @@ local MOD_LABELS = { leftBtn = { "LevelUpPreviousClass", "Previous class" },
 -- The last two are what a feat gives to spend: ability points and skills (CCLib_k featsPanel).
 local LEVELUP_ABILITY = { editSkillsButton = true, skillsOverPanel = true, AbilityRoot = true,
     abilitySelection = true, skillSelection = true }
+-- CharacterLevelUp.xaml gives both Change buttons the same caption.
+local REPLACEMENTS = {
+    editOutSpellButton = { field = "OutSpellReplacement", label = "hd19b7627gc9c3g4ff4ga827g5d68b0ce1409" },
+    editInSpellButton = { field = "InSpellReplacement", label = "h19bc3d6bg4c93g413fga949g4db364084cf4" },
+}
+local REPLACEMENT_PANELS = { outSpellOverPanel = "editOutSpellButton", inSpellOverPanel = "editInSpellButton" }
 local SPELL_BUTTONS = { SelectSelectableSpell = false, SelectAvailableSpell = false,
-    DeselectAddedSpell = true, DeselectPreparedSpell = true, SelectSpell = false, DeselectSpell = true }
+    DeselectAddedSpell = true, DeselectPreparedSpell = true, SelectSpell = false, DeselectSpell = true,
+    ReplacementSlot = true, ReplacementSpell = false }
 -- DataTemplates.xaml's AbilityDisplayName and StatsDisplayName(Wrap).
 local ABILITY_NAMES = {
     Strength = "hc8c67074g3c19g44d1g8b7bg9e5a8d06d87f", Dexterity = "hc30ef867gedecg4c22ga387g648ea8224248",
@@ -1027,8 +1034,13 @@ function M.new(host)
             end
         end
         local levelPanel, levelAbility, respecGameplayParent
-        walk(root, function(object, _, parent)
+        local replacement, panelDepth, slot, confirm
+        walk(root, function(object, depth, parent)
             local kind, id = class(object), read(object, "Name")
+            if panelDepth and depth <= panelDepth then panelDepth = nil end
+            if levelUp and REPLACEMENT_PANELS[id] then
+                replacement, panelDepth, slot = REPLACEMENT_PANELS[id], depth, true
+            end
             if id == "abilityPanel" then abilityPanel = object end
             if id == "gamePlayPage" then
                 gameplayPage = true
@@ -1098,6 +1110,15 @@ function M.new(host)
             end
             local dc = read(object, "DataContext")
             local dcKind = dc and class(dc) or ""
+            -- The panel's first unnamed spell button is the selected slot. Its list
+            -- follows, and the final toggle runs the game's ApplySpellReplacement.
+            if panelDepth and kind == "ls.LSButton" and dcKind == "ls.VMSpellReference" then
+                id = slot and "ReplacementSlot" or "ReplacementSpell"
+                slot = false
+            elseif panelDepth and kind == "ls.LSToggleButton" then
+                confirm = object
+                return true
+            end
             local enhancement = kind == "ContentControl" and
                 (dcKind == "ls.VMCharacterCreationPassive" or dcKind == "ls.VMCharacterCreationEquipment")
             if (SPELL_BUTTONS[id] ~= nil and kind:find("Button", 1, true)) or enhancement then
@@ -1153,7 +1174,15 @@ function M.new(host)
                 local title = caption(object) or text(respecLabel or ACTION_LABELS[id])
                     or (MOD_LABELS[id] and host.translate(MOD_LABELS[id][1], MOD_LABELS[id][2]))
                 if not title then unsupported = "character action label not ready: " .. id; return true end
-                bind({ key = "button/" .. id, label = title, enabled = read(object, "IsEnabled") ~= false,
+                local value
+                local edit = levelUp and REPLACEMENTS[id]
+                if edit then
+                    local ref = read(read(model, "ClassProgressionDetails"), edit.field)
+                    local side = text(edit.label)
+                    if side then title = side .. ", " .. title end
+                    value = modelName(read(ref, "Spell")) or text("h823595e6g550fg4614gb1ddgdcd323bb4c69")
+                end
+                bind({ key = "button/" .. id, label = title, value = value, enabled = read(object, "IsEnabled") ~= false,
                     activate = true, stop = "actions" }, { control = object }, actions)
                 return true
             end
@@ -1161,6 +1190,19 @@ function M.new(host)
         end, 12000, 64)
         if unsupported then return nil, unsupported end
         if not gameplayPage then return nil, "character gameplay page not visible" end
+        if replacement then
+            -- The disabled page behind the list must not receive Enter or Escape.
+            tabs, info, sheet, actions = {}, {}, {}, {}
+            local toggle = "button/" .. replacement
+            local previous = bindings
+            bindings = { [toggle] = previous[toggle] }
+            for _, entry in ipairs(choices) do bindings[entry.key] = previous[entry.key] end
+            if confirm then
+                bind({ key = "button/ConfirmReplacement", label = caption(confirm) or text("h5ec59419gbcbag4572gbf24g259ad7f261f2"),
+                    activate = true, enabled = read(confirm, "IsEnabled") ~= false, stop = "actions" },
+                    { control = confirm }, actions)
+            end
+        end
         if respecGameplayParent then
             -- The unnamed X is the sole LSButton next to gamePlayPage in CharacterRespec.xaml.
             -- If the layout gains another button here, do not guess which one cancels.
@@ -1207,12 +1249,12 @@ function M.new(host)
         end
         -- Prefer the most specific authored panels, then pick up summary and
         -- subpage content. Each visible object contributes only once.
-        if not (abilityResult and abilityResult.popup) then
+        if not replacement and not (abilityResult and abilityResult.popup) then
             for i = #detailRoots, 1, -1 do scanDetails(detailRoots[i][1], detailRoots[i][2]) end
         end
         -- The moment Accept starts working is shown only by a heading turning white; say it.
         -- While choices are missing the game's own MissingRequirementsError is in the details.
-        if levelUp and read(model, "IsLevelUpComplete") == true and not (abilityResult and abilityResult.popup) then
+        if levelUp and not replacement and read(model, "IsLevelUpComplete") == true and not (abilityResult and abilityResult.popup) then
             bind({ key = "levelup/complete", stop = "actions",
                 label = host.translate("EveryChoiceIsMadeTheLevelUpCanBeFinished", "Every choice is made. The level-up can be finished") },
                 { passive = true, control = root }, actions)
@@ -1232,12 +1274,13 @@ function M.new(host)
             end
         end
         local page = (selectedSubtab or activeTab) .. "/" .. subpage
+        if replacement then page = page .. "/" .. replacement end
         if abilityResult and abilityResult.popup then page = page .. "/skills" end
         local screen = respec and "CharacterRespec" or levelUp and "CharacterLevelUp" or "CharacterCreation"
         local screenTitle = levelUp and host.translate("LevelUp", "Level up")
             or (respec and host.translate("Respec", "Respec"))
             or host.translate("h380aaa99gcf8bg4506gb7a7g547004b51261", "Character creation")
-        local back = abilityResult and abilityResult.back
+        local back = replacement and "button/" .. replacement or abilityResult and abilityResult.back
             or openSpellChoice
             or (respec and bindings["button/OpenClassDetailsButton"] and "button/OpenClassDetailsButton" or nil)
             or (bindings["button/ExitRespec"] and "button/ExitRespec" or nil)
@@ -1246,14 +1289,15 @@ function M.new(host)
         local screenInstance = screen .. ":" .. tostring(root) .. ":" .. tostring(model)
         local snapshot = { key = screen .. "/" .. page,
             context = screenInstance .. ":" .. page .. ":" .. tostring(selectionModel),
-            title = abilityResult and abilityResult.popup and abilityResult.title or screenTitle, entries = {},
+            title = replacement and text(REPLACEMENTS[replacement].label)
+                or abilityResult and abilityResult.popup and abilityResult.title or screenTitle, entries = {},
             stopTitles = { tabs = host.translate("Sections", "Sections"), choices = featsTitle or host.translate("Choices", "Choices"),
                 feat = featName or activeTabTitle,
                 description = host.translate("Description", "Description"),
                 sheet = host.translate("CharacterSheet", "Character sheet"),
                 actions = host.translate("h1988a9a5g8b63g4d67gb237ga5ec8f73f748", "Actions") },
             initialKey = selectedChoice or (choices[1] and choices[1].key) or (tabs[1] and tabs[1].key),
-            modal = abilityResult and abilityResult.popup or false,
+            modal = replacement ~= nil or abilityResult and abilityResult.popup or false,
             back = back }
         -- Each spell list under the game's own header, its rows counted in that list alone.
         if respec then

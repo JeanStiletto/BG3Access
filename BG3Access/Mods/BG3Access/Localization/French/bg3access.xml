@@ -797,6 +797,8 @@
   <content contentuid="BG3AccessLootItemCount" version="1">[1], quantité [2]</content>
   <content contentuid="BG3AccessLootValue" version="1">Valeur en or : [1]</content>
   <content contentuid="BG3AccessLootWeight" version="1">Poids : [1] kg</content>
+  <content contentuid="BG3AccessItemHolds" version="1">contient [1]</content>
+  <content contentuid="BG3AccessItemHoldsNew" version="1">contient [1], dont du nouveau</content>
   <content contentuid="BG3AccessLootEmpty" version="1">Vide</content>
   <content contentuid="BG3AccessLootActions" version="1">Actions</content>
   <content contentuid="BG3AccessLootContainerOf" version="1">[1], [2]</content>
@@ -831,6 +833,7 @@
   <content contentuid="BG3AccessJournalUpdated" version="1">mise à jour</content>
   <content contentuid="BG3AccessJournalEmpty" version="1">Aucune quête</content>
   <content contentuid="BG3AccessInventoryNew" version="1">nouveau</content>
+  <content contentuid="BG3AccessInventoryTakenOff" version="1">retiré</content>
   <content contentuid="BG3AccessInventoryGold" version="1">[1] : [2]</content>
   <content contentuid="BG3AccessInventoryWeight" version="1">Poids : [1] sur [2]</content>
   <content contentuid="BG3AccessInventorySlotItem" version="1">[1] : [2]</content>
@@ -1034,6 +1037,8 @@
   <content contentuid="BG3AccessCombatAttackOn" version="1">Attaque sur [1]</content>
   <content contentuid="BG3AccessKeyBackToDefault" version="1">La touche pour « [1] » était déjà prise et revient à sa valeur par défaut, [2]</content>
   <content contentuid="BG3AccessJumpingAcross" version="1">Saut en cours, [1]</content>
+  <content contentuid="BG3AccessJumpApproachStopped" version="1">Arrêt à [1] du point de départ du saut</content>
+  <content contentuid="BG3AccessJumpSearchLimit" version="1">Limite de recherche de sauts atteinte</content>
   <content contentuid="BG3AccessJumpRefused" version="1">Le saut n'est pas effectué : [1]. [2]</content>
   <content contentuid="BG3AccessJumpNotMade" version="2">Le saut n'a pas eu lieu ; le point d'atterrissage est sous le curseur. Ctrl+[1] prépare le saut, Entrée saute</content>
   <content contentuid="BG3AccessWalkStoppedShort" version="1">La marche s’est arrêtée, encore [1]</content>

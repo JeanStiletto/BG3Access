@@ -797,6 +797,8 @@
   <content contentuid="BG3AccessLootItemCount" version="1">[1], количество [2]</content>
   <content contentuid="BG3AccessLootValue" version="1">Стоимость в золоте: [1]</content>
   <content contentuid="BG3AccessLootWeight" version="1">Вес: [1] кг</content>
+  <content contentuid="BG3AccessItemHolds" version="1">внутри [1]</content>
+  <content contentuid="BG3AccessItemHoldsNew" version="1">внутри [1], есть новое</content>
   <content contentuid="BG3AccessLootEmpty" version="1">Пусто</content>
   <content contentuid="BG3AccessLootActions" version="1">Действия</content>
   <content contentuid="BG3AccessLootContainerOf" version="1">[1], [2]</content>
@@ -831,6 +833,7 @@
   <content contentuid="BG3AccessJournalUpdated" version="1">обновлено</content>
   <content contentuid="BG3AccessJournalEmpty" version="1">Заданий нет</content>
   <content contentuid="BG3AccessInventoryNew" version="1">новое</content>
+  <content contentuid="BG3AccessInventoryTakenOff" version="1">снято</content>
   <content contentuid="BG3AccessInventoryGold" version="1">[1]: [2]</content>
   <content contentuid="BG3AccessInventoryWeight" version="1">Вес: [1] из [2]</content>
   <content contentuid="BG3AccessInventorySlotItem" version="1">[1]: [2]</content>
@@ -1034,6 +1037,8 @@
   <content contentuid="BG3AccessCombatAttackOn" version="1">Атаковать: [1]</content>
   <content contentuid="BG3AccessKeyBackToDefault" version="1">Клавиша для «[1]» совпала с другой и возвращена к исходной, [2]</content>
   <content contentuid="BG3AccessJumpingAcross" version="1">Прыгаю, [1]</content>
+  <content contentuid="BG3AccessJumpApproachStopped" version="1">Остановка за [1] до места прыжка</content>
+  <content contentuid="BG3AccessJumpSearchLimit" version="1">Достигнут предел поиска пути с прыжками</content>
   <content contentuid="BG3AccessJumpRefused" version="1">Прыжка не будет: [1]. [2]</content>
   <content contentuid="BG3AccessJumpNotMade" version="2">Прыжок не состоялся; место приземления под курсором. Ctrl+[1] — приготовить прыжок, Enter — прыгнуть</content>
   <content contentuid="BG3AccessWalkStoppedShort" version="1">Движение остановилось, осталось [1]</content>

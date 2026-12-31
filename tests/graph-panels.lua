@@ -156,6 +156,11 @@ canvas.children = { hotbar, tradeWidget }
 s = assert(Host.snapshot())
 check(s.key == "Trade" and s.initialKey == "trader/sw", "trade opens on the trader's goods")
 check(entry(s, "trader/sw").label == "Longsword, 30 gold", "a trader's item says its price")
+loca.h7682e16bg7c69g4a72g8f1fg1b32519665f3 = "Uncommon"
+sword.props.IsWare, sword.props.Rarity = true, "ItemDataRarity::Uncommon"
+check(entry(assert(Host.snapshot()), "trader/sw").reason == "Wares, Uncommon" and entry(s, "trader/sw").reason == nil,
+    "and wares and a rarity above common, as its picture does (DataTemplates.xaml, Template.GameObject)")
+sword.props.IsWare, sword.props.Rarity = nil, nil
 check(s.title:find("Party gold: 120", 1, true) and s.title:find("Prices: 110%", 1, true)
     and not entry(s, "gold/party") and not entry(s, "prices") and not entry(s, "mode"),
     "gold and the price modifier are said as the window opens, and are no stop of text: " .. tostring(s.title))
@@ -281,6 +286,21 @@ do
     t = Host.snapshot()
     check(t and t.key == "Trade" and t.title:find("Prices: 0%", 1, true) and entry(t, "trader/empty")
         and t.initialKey == "trader/empty", "a trader with no goods at 0% is read at once: " .. tostring(t and t.title))
+    check(not t.title:find("Trader's gold", 1, true) and t.stopTitles.trader == "Trader's goods, Trader's gold: 0"
+        and t.title:find("Party gold: 50", 1, true), "a sum of 0 is not in the opening, and is in the heading of its goods: " .. t.title)
+    -- The two sums come one after the other (2026-12-27, 474551390: the trader's gold there, "Gold
+    -- der Gruppe: 0" said, 110 on Tab): the opening leaves the 0 out, the heading has the sum.
+    local halfway = node("ls.DCTrade", { Mode = "Trade", TradePartyGold = 0, TraderInventoryGold = 712,
+        PriceModifierPercentage = 100, TraderInventory = slots({ sword }),
+        PartyCharacterInventories = { node("ls.VMCharacter", { Name = "Tav", Inventory = slots({ potions }) }) } })
+    canvas.children = { hotbar, node("ls.UIWidget", { Name = "Trade", ContextName = "Trade", DataContext = halfway },
+        { button("TradeCloseBtn", nil, {}) }) }
+    t = assert(Host.snapshot())
+    check(t.title:find("Trader's gold: 712", 1, true) and not t.title:find("Party gold", 1, true),
+        "gold not filled in yet is left out of the opening: " .. t.title)
+    halfway.props.TradePartyGold = 110
+    t = assert(Host.snapshot())
+    check(t.stopTitles["party/1"] == "Tav, Party gold: 110", "and is in the heading of the party's goods: " .. t.stopTitles["party/1"])
     -- Should the party's list never come, the page is read as it stands after a second.
     local savedTime, clock = Host.time, 5000
     function Host.time() return clock end
@@ -371,6 +391,10 @@ donors.children = built
 s = assert(Host.snapshot())
 check(s.key == "Donate" and s.title == "Consumable Items" and s.initialKey == "party/1/ring",
     "the page opens on its first item, under the game's title")
+ring.props.Equipped, ring.props.EquippedBy = "gui::VMItem::EPartyEquippedType::Equipped", node("ls.Character", { Name = "Tav" })
+check(entry(assert(Host.snapshot()), "party/1/ring").reason == "Equipped by Tav" and not entry(s, "party/1/amulet").reason,
+    "a worn item is marked as its cell is (EquippedItemIconIndicator, Donate.xaml)")
+ring.props.Equipped = "gui::VMItem::EPartyEquippedType::NotEquipped"
 check(entry(s, "party/1/amulet").label == "Amulet of Misty Step" and s.stopTitles["party/1"] == "Tav",
     "each member's items are their own stop")
 check(entry(s, "party/2/empty").label == "Empty" and s.stopTitles["party/2"] == "Gale", "a member with nothing to give says so")
@@ -847,6 +871,46 @@ do
     tradeModel.props.TraderInventory = slots({}); tradeModel.props.TradePartyGold = 90; tick(); tick()
     check(not saidSince(mark, "Party gold") and not saidSince(mark, "Prices"),
         "a buy does not say the gold and the prices again: " .. tostring(said[#said]))
+    -- A sale the game settles in steps (log of 2026-12-28, 532787.843 to 532788.082: the lists
+    -- rebuilt three times under one press, the cursor on the same row, its place 80 and then 81).
+    do
+        local more = {}
+        for i = 1, 4 do more[i] = item("Ware " .. i, { EntityUUID = "w" .. i, Gold = i }) end
+        local function goods(...) tradeModel.props.TraderInventory = slots({ ... }) end
+        local function count(from, text)
+            local n = 0
+            for i = from + 1, #said do if said[i]:find(text, 1, true) then n = n + 1 end end
+            return n
+        end
+        goods(sword, more[1], more[2]); tick(); tick()
+        while nav.status().focus ~= "trader/sw" do press("HOME") end
+        local performed = {}
+        local perform = Host.perform
+        Host.perform = function(context, key, action, ...)
+            performed[#performed + 1] = action .. " " .. key
+            if action == "activate" then return true end
+            return perform(context, key, action, ...)
+        end
+        mark = #said
+        press("RETURN")
+        goods(sword, more[1]); tick()
+        check(count(mark, "Longsword") == 1 and saidSince(mark, "Trade mode"), "the press is answered: " .. table.concat(said, " / ", mark + 1))
+        performed = {}
+        goods(sword, more[1], more[3]); tick(); goods(sword, more[1], more[3], more[4]); tick(); tick()
+        check(count(mark, "Longsword") == 1 and count(mark, "Trade mode") == 1,
+            "and the steps after it are silent: " .. table.concat(said, " / ", mark + 1))
+        check(table.concat(performed, ","):find("focus trader/sw", 1, true), "the game's hover is put back on the row each time")
+        sword.props.Gold = 25; tick(); tick()
+        check(count(mark, "25 gold") == 1, "a row that did change is said: " .. tostring(said[#said]))
+        mark = #said
+        tradeModel.props.Mode = "Barter"; tick(); tick()
+        check(saidSince(mark, "Barter mode"), "so is another mode: " .. tostring(said[#said]))
+        tradeModel.props.Mode = "Trade"; tick(); tick()
+        mark = #said
+        press("RETURN"); goods(sword); tick(); tick()
+        check(count(mark, "Longsword") == 1, "and the next press is answered again: " .. table.concat(said, " / ", mark + 1))
+        Host.perform, sword.props.Gold = perform, 30
+    end
     canvas.children = { hotbar }; tick(); tick()
     -- Camp: a supply chosen says the rest's name again, not the count in the title.
     canvas.children = { hotbar, campWidget }; tick(); tick()
