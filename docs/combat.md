@@ -529,8 +529,24 @@ heard for another place, so the question holds only for the same target, turn, p
 and readied action, and any other command lets it go. With the setting off one press acts, but an
 attack whose way provokes says the game's warning first, since nothing said it before.
 
-A spot too far for this turn has the warning for this turn's part of the way (`c.watchWalk`), at
-the cursor's rest and at the first Delete; until 2026-12-23 it had none.
+A way too far for this turn has the warning for this turn's part of it, at the cursor's rest, at the
+first Delete and at Enter's question; until 2026-12-23 it had none. What speaks against a way goes
+together wherever one is planned, in the world or the fight, and is worded in one place
+(`Reasons.way`): the hazard on it, and who attacks the character as it leaves their reach.
+
+That second answer is the game's own for the very way (`opportunityAttacks` in the world host, the
+fork's `GetOpportunityAttacks`, 2027-01-01): its `ecl::attack_range::TrackingSystem` puts a mark at each
+attacker on a previewed walk, by one check per straight stretch (`0x141b2d420`) with those who can
+react at all (`0x141b2dc40`), and the same two are asked about our route, for the part the movement left
+covers. So it is said at once with the way, and by name ("provokes attacks of
+opportunity from ..."), as the mark stands at the attacker; one the game does not show stays nameless.
+It answers for ways the game does not preview as well: toward an enemy too far away, or to a firing
+spot with an action readied. The move preview's flag (below) is only
+traced beside it then ("opportunity attacks: ours ..., the game's preview ..."). An extender without
+the function falls back to the flag (`c.warnWay`). There, on the pad, the hover goes to the way's end
+for the question, as on the keyboard: with the stick on Gale the game previewed the walk onto Gale,
+1 m and more from where it ends, the answer counted as another walk's, and Wyll left a spider's reach
+unwarned (2027-01-01).
 
 A planned walk that would provoke attacks of opportunity says so after the route, queued:
 "provokes attacks of opportunity". The answer is the game's own move preview, the

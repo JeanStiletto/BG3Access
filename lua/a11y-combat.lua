@@ -57,16 +57,15 @@ function M.new(host)
     local function metres(v) return F("CombatMetres", "%s m", number(v)) end
     -- The hazard a walk begins in and the one it ends in or crosses (the world's hazardOnRoute), as
     -- the cursor's route says it. Every plan and question with a walk in it says it (wayHazard), at
-    -- any distance; the walk itself does not again.
-    local function hazardText(hazard)
-        if not hazard then return nil end
-        return join({ hazard.begins and F("HazardAtRouteStart", "begins in %s", hazard.begins) or nil,
-            hazard.ends and F("HazardAtRouteEnd", "ends in %s", hazard.name)
-                or hazard.name and F("HazardOnRoute", "on the way: %s, in %s", hazard.name, metres(hazard.at)) or nil })
-    end
-    local function wayHazard(route)
-        return host.hazardOnRoute and route and route.nodes
-            and hazardText(host.hazardOnRoute(route.nodes, host.position and host.position())) or nil
+    -- any distance; the walk itself does not again. With it who attacks on the part this turn walks
+    -- (host.opportunityAttacks), but for a walk whose own preview says so beside it (hazardOnly).
+    local function hazardText(hazard, attacks) return (hazard or attacks) and _G.Reasons.way(hazard, attacks, F, metres) or nil end
+    local function wayHazard(route, hazardOnly)
+        if not (route and route.nodes) then return nil end
+        local s = c.state
+        local attacks = not hazardOnly and host.opportunityAttacks
+            and host.opportunityAttacks(route, s and s.resources and s.resources.movement) or nil
+        return hazardText(host.hazardOnRoute and host.hazardOnRoute(route.nodes, host.position and host.position()), attacks)
     end
     -- The walk before an action aimed at a point (host.takeoff): its length by the game's route,
     -- else the straight line, and the hazard on that route, as the cursor's route says it.
@@ -926,6 +925,7 @@ function M.new(host)
                 c.approach = key
                 say(join({ F("CombatMovePartialPlan", "Too far, %s. This turn %s of the way, %s still to go",
                     metres(route.cost), metres(left), metres(route.cost - left)), wayHazard(route) }))
+                c.warnWay(route)
                 return
             end
             c.approach = nil
@@ -943,7 +943,7 @@ function M.new(host)
             local way = spot and ctx and ctx.routeTo and ctx.routeTo(spot)
             return join({ F("CombatAttackOn", "Attack on %s", pending.name),
                 way and way.reached and F("RouteLength", "route %s", metres(way.cost)) or nil,
-                way and way.reached and wayHazard(way) or nil, p and previewText(p, false) or nil })
+                way and way.reached and wayHazard(way, true) or nil, p and previewText(p, false) or nil })
         end, p and p.aoo) then return end
         c.walkFirst = nil
         local away = firingWalk()
@@ -1111,8 +1111,18 @@ function M.new(host)
             if asking then say(T("CombatPressAgain", "press again to confirm"), false) end
             return
         end
-        host.previewWalk(point)
+        host.previewWalk(point, true)
         c.walk = { at = host.time(), point = { point[1], point[2], point[3] }, passing = true, asking = asking }
+    end
+    -- The same for a whole way, wherever one is planned or asked about: for the part this turn's
+    -- movement covers, or to the end (to) where it covers all of it. Where the way itself has been asked
+    -- about (wayHazard, the world's costText) the preview's answer is only traced beside it.
+    function c.warnWay(route, to, asking)
+        if not (route and route.reached) then if asking then c.watchWalk(nil, true) end return end
+        local s = c.state
+        local left = s and s.resources and s.resources.movement
+        if left and route.cost > left + 0.05 then to = farGoal(route, left) end
+        if to or asking then c.watchWalk(to, asking) end
     end
     -- beyond: no walk of this turn goes there, so there is none to preview.
     function c.planSpot(point, beyond)
@@ -1448,7 +1458,7 @@ function M.new(host)
                 c.partial = { point = point, left = left, rest = route.cost - left, name = ctx.name, goal = ctx.cursor }
                 text = F("CombatMovePartialPlan", "Too far, %s. This turn %s of the way, %s still to go",
                     metres(route.cost), metres(left), metres(route.cost - left))
-                c.watchWalk(point)
+                c.warnWay(route)
             else
                 text = F("CombatMoveTooFar", "Too far, %s, %s left", metres(route.cost), metres(left))
                 c.plan = nil
@@ -2284,7 +2294,14 @@ function M.new(host)
                         at and string.format("%.1f/%.1f/%.1f", at[1], at[2], at[3]) or "-",
                         tostring(path and path.calculated), tostring(path and path.distance), tostring(p and p.aoo)))
                 end
-                local words = join({ p and p.aoo and T("CombatProvokes", "provokes attacks of opportunity") or nil,
+                local own = host.lastAttacks and host.lastAttacks() or nil
+                if own and host.trace then
+                    local names = {}
+                    for i, who in ipairs(own) do names[i] = tostring(who.name) end
+                    host.trace(string.format("opportunity attacks: ours %s [%s], the game's preview %s", #own > 0 and "yes" or "no",
+                        table.concat(names, ", "), p and tostring(p.aoo == true) or "none"))
+                end
+                local words = join({ not own and p and p.aoo and T("CombatProvokes", "provokes attacks of opportunity") or nil,
                     c.walk.asking and c.asked and T("CombatPressAgain", "press again to confirm") or nil })
                 if words ~= "" then say(words, false) end
                 if c.walk.passing then dropWalk() end

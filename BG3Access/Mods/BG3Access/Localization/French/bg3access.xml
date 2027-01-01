@@ -926,6 +926,7 @@
   <content contentuid="BG3AccessCombatOrderSelectedOnly" version="1">[1], personnage sélectionné</content>
   <content contentuid="BG3AccessCombatOrderUnknown" version="1">Ordre des tours indisponible</content>
   <content contentuid="BG3AccessCombatProvokes" version="1">provoque des attaques d'opportunité</content>
+  <content contentuid="BG3AccessCombatProvokesFrom" version="1">provoque des attaques d'opportunité de [1]</content>
   <content contentuid="BG3AccessCombatAreaYou" version="1">vous</content>
   <content contentuid="BG3AccessCombatAreaAllies" version="1">touche des alliés : [1]</content>
   <content contentuid="BG3AccessCombatAreaCatches" version="1">touche [1]</content>

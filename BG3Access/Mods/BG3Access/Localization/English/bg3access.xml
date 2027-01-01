@@ -924,6 +924,7 @@
   <content contentuid="BG3AccessCombatOrderSelectedOnly" version="1">[1], selected</content>
   <content contentuid="BG3AccessCombatOrderUnknown" version="1">Turn order unavailable</content>
   <content contentuid="BG3AccessCombatProvokes" version="1">provokes attacks of opportunity</content>
+  <content contentuid="BG3AccessCombatProvokesFrom" version="1">provokes attacks of opportunity from [1]</content>
   <content contentuid="BG3AccessCombatAreaYou" version="1">you</content>
   <content contentuid="BG3AccessCombatAreaAllies" version="1">hits allies: [1]</content>
   <content contentuid="BG3AccessCombatAreaCatches" version="1">catches [1]</content>

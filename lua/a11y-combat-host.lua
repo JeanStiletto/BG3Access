@@ -1141,6 +1141,16 @@ function M.new()
         local world = _G.WorldUI and _G.WorldUI.host
         return world and world.hazardAt and point and world.hazardAt(point) or nil
     end
+    -- Who attacks the character on a route, by the world layer's own opportunityAttacks.
+    function h.opportunityAttacks(route, left)
+        local world = _G.WorldUI and _G.WorldUI.host
+        return world and world.opportunityAttacks and world.opportunityAttacks(route, left) or nil
+    end
+    -- The last such answer, for the trace beside the game's own warning.
+    function h.lastAttacks()
+        local world = _G.WorldUI and _G.WorldUI.host
+        return world and world.lastAttacks or nil
+    end
     -- The hazard a route ends in or crosses (its nodes from the start): the world layer's own
     -- hazardOnRoute, { name, at, ends }, or nil.
     function h.hazardOnRoute(nodes, from)
@@ -1493,11 +1503,14 @@ function M.new()
     -- The game's own move preview of a planned walk (a11y-combat's planSpot): on the keyboard the
     -- hover names the spot, as the mouse resting there would, and the game fills ActiveTask for
     -- the walk, its AoOWarning among it ("Provokes Attack of Opportunity" on the sighted
-    -- player's cursor, CursorText.xaml). On the pad the game's cursor already stands there.
+    -- player's cursor, CursorText.xaml). On the pad the game's cursor already stands at a planned
+    -- spot. It does not for a way asked about in passing, let go once answered: with the stick on
+    -- Gale the game previewed the walk onto Gale, not to where it ends beside, and the attack of
+    -- opportunity on the way went unsaid (2027-01-01).
     -- Clearing takes back only this hover, never an aim set since.
     local walkAim
-    function h.previewWalk(point)
-        if point and not padMode() then
+    function h.previewWalk(point, passing)
+        if point and (passing or not padMode()) then
             walkAim = { point[1], point[2], point[3] }
             setAim(walkAim, true, nil)
         elseif not point then

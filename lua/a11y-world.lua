@@ -183,11 +183,9 @@ function M.new(host,keys,audio,combat,field,minigames)
     end
     -- The hazard a route meets (host.hazardOnRoute), said after the route: the one it begins in, then
     -- the one it ends in, else the first it crosses and how far on; "" for a clean route.
-    local function hazardPart(hazard)
-        if not hazard then return "" end
-        return (hazard.begins and ", "..F("HazardAtRouteStart", "begins in %s",hazard.begins) or "")
-            ..(hazard.ends and ", "..F("HazardAtRouteEnd", "ends in %s",hazard.name)
-                or hazard.name and ", "..F("HazardOnRoute", "on the way: %s, in %s",hazard.name,length(hazard.at)) or "")
+    local function hazardPart(hazard,attacks)
+        local words=(hazard or attacks) and _G.Reasons.way(hazard,attacks,F,length)
+        return words and ", "..words or ""
     end
     -- Hidden, where the cursor rests: the light there when it differs from the last spot said
     -- (the game's own words, the sun on a sighted player's cursor), then who would notice the
@@ -1579,22 +1577,13 @@ function M.new(host,keys,audio,combat,field,minigames)
         return T("PathLength", "Path length")..", "..length(route.length or route.cost)
             ..(route.length and route.cost>route.length+0.05 and ", "..F("PathCosts","costs %s",length(route.cost)) or "")
             ..movementPart(route)
-            ..hazardPart(hazard)
-    end
-    -- The game's warning for the part of a way this turn's movement covers (a11y-combat watchWalk).
-    -- asking: Enter's question stands, and its "press again" comes after the warning.
-    local function watchRoute(route,to,asking)
-        if not (combat and combat.watchWalk) then return end
-        if not (route and route.reached) then if asking then combat.watchWalk(nil,true) end return end
-        local left=n.actor.movement
-        if left and route.cost>left+0.05 then to=combat.farGoal and combat.farGoal(route,left) end
-        if to or asking then combat.watchWalk(to,asking) end
+            ..hazardPart(hazard,host.opportunityAttacks and host.opportunityAttacks(route,n.actor.movement))
     end
     -- The cursor's place in a fight as the planned spot (a11y-combat's planSpot).
     local function planHere(route)
         local reach=route and route.reached and (not n.actor.movement or route.cost<=n.actor.movement+0.05)
         combat.planSpot(copy(n.cursor),not reach)
-        if not reach then watchRoute(route) end
+        if not reach and combat.warnWay then combat.warnWay(route) end
     end
     -- Enter on something the world itself uses or goes to in a fight (a door, a person, a way out,
     -- bare ground): what it is and what the way costs first, the same press again does it.
@@ -1605,7 +1594,8 @@ function M.new(host,keys,audio,combat,field,minigames)
             route=point and reach(n.actor.position,point,n.actor.entity,entity,near)
             return name..", "..(route and route.reached and costText(route) or T("NoRoute", "no route"))
         end,nil,true)
-        if not go then watchRoute(route,route and route.destination or point,true) end
+        -- "Press again" comes after the game's warning for the way.
+        if not go and combat.warnWay then combat.warnWay(route,route and route.destination or point,true) end
         return go
     end
     -- An action used (a11y-combat, c.used) is a new order: the walk under way and the use at its

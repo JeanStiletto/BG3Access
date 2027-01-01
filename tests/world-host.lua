@@ -2092,6 +2092,21 @@ do
     check(r and r.name=="Acid" and r.ends and r.begins=="Fire","another one beside it")
     burning=function() end
     check(h.hazardOnRoute(nodes,{0,0,0})==nil,"a clean way has none")
+    -- Who attacks on a route: the part the movement left covers is asked about, out of a fight nothing.
+    local saved,actor=Ext.Navigation,h.actor
+    local given
+    Ext.Navigation=setmetatable({GetOpportunityAttacks=function(mover,from,way) given={mover=mover,from=from,way=way}; return {{Entity="imp",Stretch=1}} end},{__index=saved})
+    h.actor={entity="me",position={0,0,0},combat=true}
+    local route={cost=12,length=12,nodes={{0,0,0},{0,0,4},{0,0,12}}}
+    local who=h.opportunityAttacks(route,9)
+    check(who and #who==1 and #given.way==2 and given.way[1][3]==4 and math.abs(given.way[2][3]-9)<0.001,"a way is cut where the movement ends: "..#given.way)
+    h.opportunityAttacks({cost=24,length=12,nodes=route.nodes},9)
+    check(math.abs(given.way[#given.way][3]-4.5)<0.001,"ground that costs double is walked half as far: "..given.way[#given.way][3])
+    h.opportunityAttacks(route,nil); check(given.way[#given.way][3]==12,"all of it where no movement is counted")
+    Ext.Navigation.GetOpportunityAttacks=function() return nil,"no world" end
+    check(h.opportunityAttacks(route,9)==nil and h.lastAttacks==nil,"no answer is not a clean way")
+    h.actor.combat=false; check(h.opportunityAttacks(route,9)==nil,"nothing out of a fight")
+    Ext.Navigation,h.actor=saved,actor
     h.hazardAt=hazardAt
 end
 h.cue("door",0.5,0,1); check(files[#files]:find("interactables/door.wav",1,true),"original category sound path loaded")

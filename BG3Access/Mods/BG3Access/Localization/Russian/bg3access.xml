@@ -924,6 +924,7 @@
   <content contentuid="BG3AccessCombatOrderSelectedOnly" version="1">[1], выбранный персонаж</content>
   <content contentuid="BG3AccessCombatOrderUnknown" version="1">Порядок ходов недоступен</content>
   <content contentuid="BG3AccessCombatProvokes" version="1">провоцирует атаки по возможности</content>
+  <content contentuid="BG3AccessCombatProvokesFrom" version="1">провоцирует атаки по возможности: [1]</content>
   <content contentuid="BG3AccessCombatAreaYou" version="1">вас</content>
   <content contentuid="BG3AccessCombatAreaAllies" version="1">заденет союзников: [1]</content>
   <content contentuid="BG3AccessCombatAreaCatches" version="1">заденет: [1]</content>

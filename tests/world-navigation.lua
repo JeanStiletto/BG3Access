@@ -1,4 +1,5 @@
 local root=assert(arg[1]); local function module(name) return assert(loadfile(root.."/lua/"..name..".lua"))() end
+_G.Reasons=module("a11y-reasons")
 local Keys,Core,Audio=module("a11y-world-keys"),module("a11y-world"),module("a11y-world-audio")
 local Field=module("a11y-world-field")
 local checks=0

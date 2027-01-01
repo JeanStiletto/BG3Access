@@ -1284,6 +1284,44 @@ function M.new()
         end
         return begins and {begins=begins} or nil
     end
+    -- Who attacks the character on a route in a fight, by the game's own check behind the marks a
+    -- sighted player gets on a previewed walk (the fork's GetOpportunityAttacks): asked for any way, as
+    -- the hazards are, and only for the part the movement left covers. { {entity, name} }, no name for
+    -- one the game does not show, empty when nobody attacks; nil out of a fight and with an extender
+    -- without it, where the game's preview of the walk has to answer (a11y-combat, warnWay).
+    function h.opportunityAttacks(route,left)
+        h.lastAttacks=nil
+        local a=h.actor
+        local ask=Ext.Navigation and Ext.Navigation.GetOpportunityAttacks
+        if not (a and a.combat and a.entity and ask and type(route)=="table" and type(route.nodes)=="table") then return nil end
+        -- Movement goes faster than the metres in a web or up a climb.
+        local pace=route.cost and route.length and route.length>0 and math.max(1,route.cost/route.length) or 1
+        local way,walked,last={},0,a.position
+        for _,node in ipairs(route.nodes) do
+            local d=distance(last,node)
+            local room=left and left/pace-walked or math.huge
+            if room<=0 then break end
+            if d>room then
+                local f=room/d
+                way[#way+1]={last[1]+(node[1]-last[1])*f,last[2]+(node[2]-last[2])*f,last[3]+(node[3]-last[3])*f}; break
+            end
+            if d>0.01 then way[#way+1]=copy(node) end
+            walked=walked+d; last=node
+        end
+        local ok,found,why=pcall(ask,a.entity,a.position,way)
+        if not ok or not found then
+            local reason=tostring(not ok and found or why)
+            if h.attacksError~=reason then h.attacksError=reason; h.diagnostic("opportunity-attacks",{reason=reason}) end
+            return nil
+        end
+        local out={}
+        for i,attack in ipairs(found) do
+            local hidden=_G.Shown and _G.Shown.hidden(attack.Entity)
+            out[i]={entity=attack.Entity,stretch=attack.Stretch,name=not hidden and soft(function() return _G.Nav.nameOf(attack.Entity) end) or nil}
+        end
+        h.lastAttacks=out
+        return out
+    end
     function h.surface(point)
         local p,key,flags=api.SampleSurface(point)
         local function rejected(reason,hit)

@@ -1,5 +1,6 @@
 local root = assert(arg[1])
 local function module(name) return assert(loadfile(root .. "/lua/" .. name .. ".lua"))() end
+_G.Reasons = module("a11y-reasons")
 local Combat, Keys, Core, Audio = module("a11y-combat"), module("a11y-world-keys"), module("a11y-world"), module("a11y-world-audio")
 local checks = 0
 local function check(ok, message) checks = checks + 1; assert(ok, message) end
@@ -584,6 +585,28 @@ do
         routeTo = far.routeTo, walkTo = far.walkTo }
     w.combat.action("interactReview", enemy); w.tick(0.2); w.tick(0.02)
     check(w.last() == "Too far, 15 m. This turn 9 m of the way, 6 m still to go" .. said, "Enter on an enemy too far away: " .. w.last())
+    -- And the game's own warning follows, for this turn's part: until 2027-01-01 only the hazard did.
+    w.preview = { task = true, aoo = true, info = {} }; for _ = 1, 4 do w.tick() end
+    check(w.last() == "provokes attacks of opportunity" and w.walks[#w.walks] == false, "the attack of opportunity on the way too: " .. w.last())
+    walked = {}
+end
+-- Who attacks on the way is asked for the way itself, for the movement left, and said with it; the
+-- game's preview of the walk, which comes later, does not say it a second time.
+do
+    local asked, attacks = nil, { { name = "Imp" } }
+    local w = fixture({ opportunityAttacks = function(route, left) asked = { route = route, left = left }; return attacks end,
+        lastAttacks = function() return attacks end })
+    w.state.inCombat = true; w.state.acting = { "Tav" }; w.state.myTurn = true; w.tick()
+    w.preview = { task = true, aoo = true, info = {} }
+    w.combat.action("move", far)
+    check(w.last() == "Too far, 12 m. This turn 9 m of the way, 3 m still to go, provokes attacks of opportunity from Imp" and asked.left == 9,
+        "the way says who attacks: " .. w.last())
+    local said = #w.spoken; for _ = 1, 6 do w.tick() end
+    check(#w.spoken == said, "and the preview not again: " .. w.last())
+    attacks = {}; w.combat.plan = nil; w.combat.action("move", far)
+    check(w.last() == "Too far, 12 m. This turn 9 m of the way, 3 m still to go", "a way nobody attacks on: " .. w.last())
+    said = #w.spoken; for _ = 1, 6 do w.tick() end
+    check(#w.spoken == said, "the game's answer for the way stands over its preview's: " .. w.last())
     walked = {}
 end
 -- Every use is the player's own click (host.useOn): the game casts and charges for it. Beyond
@@ -2545,6 +2568,14 @@ do
     keyboardMode = false
     h.aim(me); postUpdate()
     check(hovers[3] and hovers[3].e == nil and hovers[3].p[1] == 4, "on the pad an entity aim leaves the stepped point in place")
+    -- On the pad the game's cursor is at a planned spot already; a way asked about in passing ends
+    -- elsewhere (beside the one the stick is on), so there the hover names its end.
+    h.aimPoint(nil)
+    local before = #hovers
+    h.previewWalk({ 6, 0, 3 }); postUpdate(); check(#hovers == before, "on the pad a planned spot is the game's own")
+    h.previewWalk({ 7, 0, 3 }, true); postUpdate()
+    check(hovers[#hovers].p[1] == 7 and hovers[#hovers].e == nil, "a way in passing is hovered at its end")
+    h.previewWalk(nil); before = #hovers; postUpdate(); check(#hovers == before, "and let go")
     keyboardMode = true
     -- A click is the game's own Action1 event, pressed and a frame later released, on what the
     -- hover names; no raw click is injected (it dies while the keyboard and mouse belong to no

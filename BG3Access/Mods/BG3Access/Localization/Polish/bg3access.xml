@@ -924,6 +924,7 @@
   <content contentuid="BG3AccessCombatOrderSelectedOnly" version="1">[1], wybrana postać</content>
   <content contentuid="BG3AccessCombatOrderUnknown" version="1">Kolejność tur niedostępna</content>
   <content contentuid="BG3AccessCombatProvokes" version="1">prowokuje ataki okazyjne</content>
+  <content contentuid="BG3AccessCombatProvokesFrom" version="1">prowokuje ataki okazyjne: [1]</content>
   <content contentuid="BG3AccessCombatAreaYou" version="1">ciebie</content>
   <content contentuid="BG3AccessCombatAreaAllies" version="1">trafi sojuszników: [1]</content>
   <content contentuid="BG3AccessCombatAreaCatches" version="1">obejmie: [1]</content>
