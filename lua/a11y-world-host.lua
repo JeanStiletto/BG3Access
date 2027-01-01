@@ -4046,27 +4046,12 @@ function M.new()
     -- Ways off the character's island, listed among the exits wherever the cursor is: the way
     -- back always while on that island, and any other portal whose door or ladder the party
     -- has seen, within the scanner's range of the cursor (an unseen hidden door is not given
-    -- away). Named by what stands at the portal (the level index), else "way out".
-    h.portalThing={}
-    -- What stands at portal row i's door end (the level index's nearest thing within 5 m): its
-    -- uuid, false when nothing does, nil while the index is not loaded. Kept per level and row.
-    function h.portalThingAt(level,i,r)
-        local key=level.."/"..i
-        if h.portalThing[key]==nil then
-            local nav=_G.Nav
-            local index=nav and nav.levelIndex and nav.levelIndex()
-            local src={r[1],r[2],r[3]}
-            local best,bd=false,nil
-            for u,row in pairs(index or {}) do
-                if row.x then
-                    local d=distance(src,{row.x,row.y,row.z})
-                    if d<=5 and (not bd or d<bd) then best,bd=u,d end
-                end
-            end
-            if index then h.portalThing[key]=best end
-        end
-        return h.portalThing[key]
-    end
+    -- away). Named by the object the portal is used by, else "way out".
+    -- The object a portal row is used by, as the game's own navigationPortals name it (the row's
+    -- ninth value). Until 2027-01-01 the nearest thing of the level index was taken: at the
+    -- tiefling hideout's hatch ladder that was the pull rope beside it, and the way back was
+    -- listed as a nameless "way out" next to the ladder itself.
+    function h.portalThingAt(r) return r and r[9] or nil end
     -- A passage's name as the party sees it: the game's own name for the thing ("Деревянный
     -- люк"), else what the level index calls it (its kinds are coarse: a hatch on a door's
     -- template was "door"), once the party has seen it; nil before (a hidden hatch is not
@@ -4138,19 +4123,7 @@ function M.new()
         if not (route and route.first and route.firstIndex) then return nil end
         local rows=nav.portalTables()
         local row=rows and rows[route.firstIndex]
-        local thing=row and h.portalThingAt(roomLevel(),route.firstIndex,row) or nil
-        -- The level index knows things by template, and may not be loaded: else the passage
-        -- or ladder item itself nearest the portal's near end, within 5 m.
-        if not thing and row then
-            local src,bd={row[1],row[2],row[3]},nil
-            for _,component in ipairs({"ItemPortal","Ladder"}) do
-                for _,e in ipairs(soft(function() return Ext.Entity.GetAllEntitiesWithComponent(component) end) or {}) do
-                    local p=soft(function() return e.Transform.Transform.Translate end)
-                    local d=p and distance(src,{p[1],p[2],p[3]})
-                    if d and d<=5 and (not bd or d<bd) then thing,bd=uuid(e),d end
-                end
-            end
-        end
+        local thing=row and h.portalThingAt(row)
         local usable,fits=true,nil
         if thing then usable,fits=h.passageUsable(thing,walker) end
         return {id=thing or nil,position={route.first[1],route.first[2],route.first[3]},hops=route.hops,
@@ -4173,7 +4146,7 @@ function M.new()
         for i,r in ipairs(rows) do
             local src={r[1],r[2],r[3]}
             if r[7]==here and r[8]~=here and (i==backRow or distance(center,src)<=range) then
-                local thing=h.portalThingAt(level,i,r)
+                local thing=h.portalThingAt(r)
                 local item=thing and byId[thing]
                 if not item and (i==backRow or thing and h.seen(thing)) then
                     local entity=thing and soft(function() return Ext.Entity.Get(thing) end)
@@ -4577,7 +4550,7 @@ function M.new()
                     end
                     if via then
                         item.position=copy(via.position); item.entrance=true; item.door=via.index
-                        local thing=h.portalThingAt(level,via.index,rows[via.index])
+                        local thing=h.portalThingAt(rows[via.index])
                         item.passage=thing or nil
                         local index=thing and nav.levelIndex and nav.levelIndex()
                         local kind=index and index[thing] and index[thing].kind

@@ -1940,9 +1940,9 @@ h.visible.door=doorVisible
 do
     local nav=_G.Nav
     _G.Nav=setmetatable({
-        portalTables=function() return {{100,0,100,0,0,0,1,2},{1,0,0,100,0,100,2,1},{5,0,5,200,0,200,2,3}} end,
+        portalTables=function() return {{100,0,100,0,0,0,1,2,"outside"},{1,0,0,100,0,100,2,1,"door"},{5,0,5,200,0,200,2,3,"hatch"}} end,
         regionOf=function(p) return p[1]<50 and 2 or 1 end,
-        levelIndex=function() return {door={x=1,y=0,z=0},hatch={x=5,y=0,z=5}} end},{__index=nav})
+        levelIndex=function() return {door={x=1,y=0,z=0},hatch={x=5,y=0,z=5},rope={x=1,y=0,z=0}} end},{__index=nav})
     h.noteJump({100,0,101},{0,0,1})
     local saved=_G.Knowledge.get("wayBack")
     check(savedLater({"wayBack","A","2"}) and saved.A and saved.A["2"] and saved.A["2"].row==2,"the way back is saved in the save, for the island arrived on")
@@ -1957,6 +1957,11 @@ do
     local back,hatch=wayBackRow()
     check(back and back.roomExit,"the way back is an exit wherever the cursor is")
     check(not hatch,"an unseen portal door is not listed")
+    -- The hideout's hatch ladder (navigationPortals.lsf 8bc74024, log 2026-12-27): a pull rope
+    -- stands nearer to the portal's ground than the ladder, and is not what the portal is used by.
+    local ways=0
+    for _,entry in ipairs(h.scan({40,0,40},10,actor,{})) do if entry.leads=="the way you came in" then ways=ways+1 end end
+    check(ways==1 and h.portalThingAt({0,0,0,1,1,1,1,2,"ladder"})=="ladder","the way back is listed once, as the object the game names")
     -- Out of the cave through its entrance: the island outside has its own way back now, and
     -- the cave keeps its own (2026-12-13: one per level, and a save loaded in the cave had none).
     h.noteJump({1,0,1},{100,0,99})
@@ -2872,7 +2877,7 @@ do
     local routed=true
     _G.Nav=setmetatable({
         regionOf=function(p) return p[1]>400 and 2 or 1 end,
-        portalTables=function() return {{30,0,30,490,0,490,1,2}} end,
+        portalTables=function() return {{30,0,30,490,0,490,1,2,"hatch"}} end,
         routeTo=function(goal,from,opts) check(opts and opts.uncapped,"a place's door is asked for without the length cap")
             return routed and {first={30,0,30,490,0,490,1,2},firstIndex=1} or nil end,
         levelIndex=function() return {hatch={x=30,y=0,z=30,kind="hatch"}} end},{__index=nav})
@@ -2902,7 +2907,7 @@ do
         {"VAULT","hvault",600,0,600,-5,20,{580,580,620,580,620,620,580,620}},
         {"YARD","hyard",50,0,50,-5,20,{0,0,100,0,100,100,0,100}}}}}
     _G.Nav=setmetatable({regionOf=function(p) return p[1]>400 and 2 or 1 end,
-        portalTables=function() return {{30,0,30,490,0,490,1,2}} end,
+        portalTables=function() return {{30,0,30,490,0,490,1,2,"hatch"}} end,
         routeTo=function() return {first={30,0,30,490,0,490,1,2},firstIndex=1} end,
         levelIndex=function() return {} end},{__index=nav})
     local ph=module("a11y-world-host").new()
@@ -2937,7 +2942,7 @@ do
     local places,nav=_G.PlaceData,_G.Nav
     _G.PlaceData={sub={TST_B={{"CAMP","hcamp",50,0,50,-5,20,{0,0,100,0,100,100,0,100}}}}}
     _G.Nav=setmetatable({regionOf=function(p) return p[2]<-1 and 2 or 1 end,
-        portalTables=function() return {{30,0,30,50,-3,50,1,2}} end,
+        portalTables=function() return {{30,0,30,50,-3,50,1,2,"hatch"}} end,
         routeTo=function() return {first={30,0,30,50,-3,50,1,2},firstIndex=1} end,
         levelIndex=function() return {} end},{__index=nav})
     local ph=module("a11y-world-host").new()
