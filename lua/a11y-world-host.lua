@@ -2301,6 +2301,43 @@ function M.new()
         out.concentration=s and statName(s) or nil
         return out
     end
+    -- Which creatures alone the game lets through a passage, when the acting character is none of
+    -- them (the goblin camp's tunnels, heard 2027-01-01; spider webs, a rat tunnel): its
+    -- InteractionFilter allows only creature tags and the character carries none of them. Asked
+    -- on every scan, so a druid in spider form has the web as an exit at once. A filter that
+    -- allows anyone else (PLAYABLE: the prison's escape tunnel) or cannot be read keeps no one
+    -- out. Each answer is logged once.
+    local ALLOW=1
+    local CREATURES={
+        ["608597d9-bf00-4ede-aabe-767457280925"]="goblins", -- GOBLIN
+        ["8c8932c5-45f7-4d45-8f62-182db82ddcb0"]="spiders", -- SPIDER
+        ["c3b3e9cd-ad18-475a-8df1-4562b2a6af19"]="spiders", -- SPIDER_PHASE
+        ["ac54d665-f27c-4f14-8d4c-0df7a337a976"]="spiders", -- ETTERCAP, beside the two above on every web
+        ["9568e56b-27a2-45fc-92c5-fa33eeb6f54c"]="rats", -- RAT
+        ["b875ad18-12ea-4f09-a19b-67988e2eeb73"]="mephits", -- MEPHIT
+    }
+    local filterLogged={}
+    local function onlyFor(entity,id)
+        local filter=component(entity,"InteractionFilter")
+        if not filter or tonumber(soft(function() return filter.field_30 end))~=ALLOW then return nil end
+        local allowed,creature,others={},nil,0
+        soft(function()
+            for k,v in pairs(filter.field_0) do
+                local tag=CREATURES[tostring(v)] and tostring(v) or tostring(k)
+                if CREATURES[tag] then allowed[tag]=true; creature=CREATURES[tag] else others=others+1 end
+            end
+        end)
+        local tags=creature and h.actor and h.actor.entity and soft(function() return h.actor.entity.Tag.Tags end)
+        local isOne=false
+        for _,tag in ipairs(tags or {}) do if allowed[tostring(tag)] then isOne=true end end
+        local shut=creature and others==0 and tags and not isOne and creature or nil
+        local said=tostring(creature).."/"..others.."/"..tostring(isOne).."/"..tostring(shut)
+        if filterLogged[id]~=said then
+            filterLogged[id]=said
+            h.diagnostic("exit-filter",{id=id,creature=creature,others=others,tagsRead=type(tags)~="nil" and tags~=false,isOne=isOne,shut=shut~=nil})
+        end
+        return shut
+    end
     local function record(entity,id,kind)
         local position=_G.Nav.positionOf(entity)
         if not position then return nil end
@@ -2343,6 +2380,9 @@ function M.new()
             elseif components["ecl::Item"] or components.ClientItem then kind="items"
             else return nil end
         end
+        -- A passage for other creatures only is no way out for this character: an object.
+        local creatures=kind=="exits" and onlyFor(entity,id) or nil
+        if creatures then kind="objects" end
         local mark=h.traders and h.traders[id]
         local name=kept.name or (type(mark)=="string" and mark) or h.translate("World" .. kind, kind)
         -- Furniture and tableware have their own subcategories (a11y-world, hideFurnishings).
@@ -2397,7 +2437,7 @@ function M.new()
             locked=type(state)=="table" and state.locked==true or nil,contents=contents,
             story=type(state)=="table" and state.story==true or nil,
             storyInside=type(state)=="table" and state.storyInside==true or nil,
-            clutter=clutter,
+            clutter=clutter,onlyFor=creatures,
             -- One of the player's own party (the client's PartyMember, as partyHolds reads it),
             -- not any ally: the player knows the party by name, an allied stranger they do not.
             party=kind=="allies" and component(entity,"PartyMember")~=nil or nil,
@@ -4629,9 +4669,9 @@ function M.new()
                     if not old or old.name~=item.name or old.kind~=item.kind or type(old.position)~="table"
                         or distance(old.position,item.position)>0.5
                         or old.story~=item.story or old.storyInside~=item.storyInside
-                        or old.clutter~=item.clutter then
+                        or old.clutter~=item.clutter or old.onlyFor~=item.onlyFor then
                         remember({"objects",memoryLevel,"rows",item.id},{name=item.name,kind=item.kind,position=copy(item.position),
-                            story=item.story,storyInside=item.storyInside,clutter=item.clutter})
+                            story=item.story,storyInside=item.storyInside,clutter=item.clutter,onlyFor=item.onlyFor})
                     end
                 end
             end
@@ -4675,7 +4715,7 @@ function M.new()
                     if entity and not item and not gone then remember({"objects",memoryLevel,"rows",id},nil)
                     elseif not gone then
                         item=item or {id=id,name=row.name,kind=row.kind,position=copy(row.position),visible=true,
-                            clutter=row.clutter}
+                            clutter=row.clutter,onlyFor=row.onlyFor}
                         item.remembered=true; item.marker=true; item.near=3
                         item.story=item.story or row.story; item.storyInside=item.storyInside or row.storyInside
                         -- Out of sight a flame or glow is not seen, as a door's state is not.
@@ -4737,14 +4777,24 @@ function M.new()
             -- Doors and ways out standing in or next to this room.
             local claimed={}
             for _,item in ipairs(out) do
-                if item.kind=="doors" or item.kind=="exits" then
+                if item.kind=="doors" or item.kind=="exits" or item.onlyFor then
                     local here,beyond=false,nil
                     for i=0,8 do
                         local a,r=i*math.pi/4,i==0 and 0 or 1.5
                         local at=h.roomAt({item.position[1]+math.sin(a)*r,item.position[2],item.position[3]+math.cos(a)*r})
                         if at==room then here=true elseif at and not beyond then beyond=at end
                     end
-                    if here then
+                    if here and item.onlyFor then
+                        -- The narrow gap beside it stays unsaid as before, unless it is the only
+                        -- opening to where it leads.
+                        for n,exit in ipairs(openings) do
+                            if not claimed[n] and distance(item.position,exit.position)<=2.5 then
+                                for m,other in ipairs(openings) do
+                                    if m~=n and not claimed[m] and other.to==exit.to then claimed[n]=true; break end
+                                end
+                            end
+                        end
+                    elseif here then
                         local nearest,gap
                         for n,exit in ipairs(openings) do
                             local d=distance(item.position,exit.position)

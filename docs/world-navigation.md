@@ -674,6 +674,10 @@ corridor" or "Exit to unexplored room" (the destination's middle still under fog
 A ladder, hatch or tunnel the game's portals name leads to its portal's far end, not to the room
 beside it; a far end on explored ground in no room of the map is not named.
 
+A passage the game keeps for other creatures (its InteractionFilter allows only goblins, spiders,
+rats or mephits, and the acting character carries none of those tags) is no exit: it is listed in
+Everything alone, with ", only for goblins". A character who has taken such a form has it as an exit.
+
 Unexplored openings now cover the whole level instead of the scanner radius, and are named
 "Unexplored space", plus the room they open into when its middle has been seen. Unlike the two
 reference mods, openings the game cannot route to are left out: on the Nautiloid the fog

@@ -1938,6 +1938,49 @@ do
     check(leadsTo()==nil,"explored ground in no room known is not named: "..tostring(leadsTo()))
     _G.WorldFrontier.explored=function(_,x,z) return z>-5 end
     check(leadsTo()=="leads to unexplored room","a far end under fog is not named: "..tostring(leadsTo()))
+    -- The same tunnel's rule (Items/_merged.lsx 1d623ec1: InteractionFilterType 1, allow, with the
+    -- tag GOBLIN; read live 2027-01-01 as field_30 1): an object for others, an exit for a goblin.
+    local GOBLIN="608597d9-bf00-4ede-aabe-767457280925"
+    entities.tunnel.InteractionFilter={field_0={GOBLIN},field_30=1,field_31=0}
+    local actorBefore,who=h.actor,{Tag={Tags={"another-tag"}}}
+    h.actor={entity=who,position={0,0,0}}
+    _G.WorldFrontier.explored=function() return true end
+    local function tunnelRow()
+        for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="tunnel" then return entry end end
+    end
+    local function opening(n,x) return {id="exit/"..n,position={x,0,0},inside={x,0,0},outside={x,0,2},to=hall} end
+    local gaps={opening(1,-2),opening(2,-20)}
+    h.roomExits=function() return gaps end
+    local function exitRows()
+        local ids={}
+        for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.roomExit then ids[#ids+1]=entry.id end end
+        table.sort(ids); return table.concat(ids," ")
+    end
+    local row=tunnelRow()
+    check(row and row.kind=="objects" and row.onlyFor=="goblins" and not row.roomExit and not row.leads,"a goblins' tunnel is an object for who is none")
+    check(not exitRows():find("exit/1",1,true) and exitRows():find("exit/2",1,true),"the gap beside it stays unsaid while another leads there: "..exitRows())
+    gaps={opening(1,-2)}
+    check(exitRows():find("exit/1",1,true),"the only gap to a room is kept: "..exitRows())
+    who.Tag.Tags={"another-tag",GOBLIN}
+    row=tunnelRow()
+    check(row and row.kind=="exits" and row.roomExit and not row.onlyFor,"who becomes a goblin has it as an exit")
+    who.Tag=nil
+    check(tunnelRow().kind=="exits","tags that cannot be read keep no one out")
+    who.Tag={Tags={"another-tag"}}; entities.tunnel.InteractionFilter={field_0={"SPECIFIC_LADDERS"},field_30=2,field_31=0}
+    check(tunnelRow().kind=="exits","a ladder's rule against some creatures changes nothing")
+    -- A web's rule (root templates TOOL_Ladder_Web_*: three tags), for a character and for one in spider form.
+    local SPIDER="8c8932c5-45f7-4d45-8f62-182db82ddcb0"
+    entities.tunnel.InteractionFilter={field_0={SPIDER,"c3b3e9cd-ad18-475a-8df1-4562b2a6af19","ac54d665-f27c-4f14-8d4c-0df7a337a976"},field_30=1,field_31=0}
+    check(tunnelRow().onlyFor=="spiders","a web is only for spiders")
+    who.Tag.Tags={SPIDER}
+    check(tunnelRow().kind=="exits","who takes a spider's form has the web as an exit")
+    -- The prison's escape tunnel allows PLAYABLE: a player's way, whatever the tags say.
+    who.Tag.Tags={"another-tag"}; entities.tunnel.InteractionFilter={field_0={"25bf5042-5bf6-4360-8df8-ab107ccb0d37"},field_30=1,field_31=1}
+    check(tunnelRow().kind=="exits","a passage for playable characters stays an exit")
+    -- The one web whose own list is empty (Items/_merged.lsx 49e352ff).
+    entities.tunnel.InteractionFilter={field_0={},field_30=1,field_31=0}
+    check(tunnelRow().kind=="exits","a rule that names no one keeps no one out")
+    h.actor=actorBefore
     h.visible.tunnel=nil; entities.tunnel=nil
     _G.Nav,_G.WorldFrontier,h.shroud,h.roomAt,h.roomExits,h.roomCentroidSeen,h.roomDescription=nav,frontier,shroud,roomAt,roomExits,centroid,name
 end
