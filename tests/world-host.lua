@@ -1914,6 +1914,33 @@ do
     check(row==nil,"and it stays forgotten")
     entities.bandit=nil
 end
+-- What a tunnel leads to is its portal's far end, not the room beside it. The row is a goblin
+-- tunnel's (navigationPortals.lsf 1d623ec1: from 10 m up to the wall walk at 20 m).
+do
+    local nav,frontier,shroud,roomAt,roomExits,centroid,name=_G.Nav,_G.WorldFrontier,h.shroud,h.roomAt,h.roomExits,h.roomCentroidSeen,h.roomDescription
+    local near,hall,walk={label=1,name="Yard"},{label=2,name="Hall"},{label=3,name="Wall walk"}
+    h.roomAt=function(p) if p[2]>20 then return nil end if p[2]>5 then return walk end return p[3]>1 and hall or near end
+    h.roomExits=function() return {} end; h.roomCentroidSeen=function() return true end
+    h.roomDescription=function(room) return room.name end
+    h.shroud=function() return {} end
+    _G.WorldFrontier=setmetatable({explored=function() return true end},{__index=frontier})
+    entity("tunnel",{0,0,0},{["ecl::Item"]=true,UseAction=true,Ladder=true}); h.visible.tunnel="visible"
+    local rows={}
+    _G.Nav=setmetatable({portalTables=function() return rows end,regionOf=function() return 1 end},{__index=nav})
+    local function leadsTo()
+        for _,entry in ipairs(h.scan({0,0,0},10,actor,options)) do if entry.id=="tunnel" then return entry.leads end end
+        return "not listed"
+    end
+    check(leadsTo()=="leads to Hall","without a portal the room beside it is named: "..tostring(leadsTo()))
+    rows={{0,0,0,1,9,-9,1,1,"tunnel"}}
+    check(leadsTo()=="leads to Wall walk","a tunnel leads to its portal's far end: "..tostring(leadsTo()))
+    rows={{0,0,0,1,30,-9,1,1,"tunnel"}}
+    check(leadsTo()==nil,"explored ground in no room known is not named: "..tostring(leadsTo()))
+    _G.WorldFrontier.explored=function(_,x,z) return z>-5 end
+    check(leadsTo()=="leads to unexplored room","a far end under fog is not named: "..tostring(leadsTo()))
+    h.visible.tunnel=nil; entities.tunnel=nil
+    _G.Nav,_G.WorldFrontier,h.shroud,h.roomAt,h.roomExits,h.roomCentroidSeen,h.roomDescription=nav,frontier,shroud,roomAt,roomExits,centroid,name
+end
 -- A body seen before is still a body once out of sight, and one searched and emptied stays
 -- done with (live 2026-12-03: the looted fisher came back as an unsearched container).
 do

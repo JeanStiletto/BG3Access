@@ -671,6 +671,8 @@ within 1.5 m of the room, with ", leads to Room 4, corridor" or ", leads to unex
 and the gaps to neighbouring rooms that have no door within 2.5 m, as "Exit to Room 4,
 corridor" or "Exit to unexplored room" (the destination's middle still under fog). With none:
 "No exits from this room", or "No room map yet". I or Delete on a gap walks there.
+A ladder, hatch or tunnel the game's portals name leads to its portal's far end, not to the room
+beside it; a far end on explored ground in no room of the map is not named.
 
 Unexplored openings now cover the whole level instead of the scanner radius, and are named
 "Unexplored space", plus the room they open into when its middle has been seen. Unlike the two

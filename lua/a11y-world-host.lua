@@ -4721,6 +4721,19 @@ function M.new()
                 local inside=not shroud or _G.WorldFrontier.explored(shroud,exit.inside[1],exit.inside[3])~=false
                 if inside then openings[#openings+1]=exit end
             end
+            -- An object the game's portals name (a11y-portaldata, the row's ninth value) leads to
+            -- its portal's far end, not to the room beside it: a goblin tunnel in the camp climbs
+            -- 9 m to the wall walk and was said to lead to the room next door (2027-01-01).
+            -- Ground explored but in no room known says nothing.
+            local farEnd={}
+            for _,r in ipairs(_G.Nav and _G.Nav.portalTables and _G.Nav.portalTables() or {}) do
+                if r[9] then farEnd[r[9]]={r[4],r[5],r[6]} end
+            end
+            local function leadsFar(p)
+                local target=h.roomAt(p)
+                target=target and h.roomCentroidSeen(target) and target or nil
+                if target or shroud and _G.WorldFrontier.explored(shroud,p[1],p[3])==false then return leads(target) end
+            end
             -- Doors and ways out standing in or next to this room.
             local claimed={}
             for _,item in ipairs(out) do
@@ -4739,7 +4752,8 @@ function M.new()
                         end
                         if nearest then claimed[nearest]=true; beyond=openings[nearest].to end
                         item.roomExit=true
-                        if item.kind=="doors" or beyond then
+                        if farEnd[item.id] then item.leads=leadsFar(farEnd[item.id])
+                        elseif item.kind=="doors" or beyond then
                             item.leads=leads(beyond and h.roomCentroidSeen(beyond) and beyond or nil)
                         end
                     end
