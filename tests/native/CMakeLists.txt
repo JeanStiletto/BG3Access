@@ -138,6 +138,8 @@ add_test(NAME navigation-native COMMAND navigation-tests "${ROOT}/assets/world-n
 set_tests_properties(navigation-native PROPERTIES TIMEOUT 15)
 add_test(NAME world-navigation COMMAND lua-check "${ROOT}/tests/world-navigation.lua" "${ROOT}")
 set_tests_properties(world-navigation PROPERTIES TIMEOUT 15)
+add_test(NAME pad-aiming COMMAND lua-check "${ROOT}/tests/pad-aiming.lua" "${ROOT}")
+set_tests_properties(pad-aiming PROPERTIES TIMEOUT 15)
 add_test(NAME graph-combat COMMAND lua-check "${ROOT}/tests/graph-combat.lua" "${ROOT}")
 set_tests_properties(graph-combat PROPERTIES TIMEOUT 15)
 add_test(NAME combat COMMAND lua-check "${ROOT}/tests/combat.lua" "${ROOT}")
